@@ -657,7 +657,10 @@ export class ABCEmergencyMapCard extends LitElement {
     this._tileLayer = L.tileLayer(tileConfig.url, {
       attribution: tileConfig.attribution,
       maxZoom: tileConfig.maxZoom,
-      subdomains: tileConfig.subdomains,
+      // Omit undefined so Leaflet can apply its default subdomain list.
+      ...(tileConfig.subdomains !== undefined
+        ? { subdomains: tileConfig.subdomains }
+        : {}),
     }).addTo(this._map);
 
     // Store current config for change detection
