@@ -23,6 +23,7 @@ import { ZoneManager, getAllZones } from "./zone-renderer";
 import { BoundsManager } from "./bounds-manager";
 import { HistoryTrailManager } from "./history-trails";
 import { IncidentPolygonManager } from "./incident-polygons";
+import { StateUpdateTracker, type StateChangedEventLike } from "./state-update-tracker";
 import {
   isCastEnvironment,
   classifyCastError,
@@ -97,6 +98,9 @@ export class ABCEmergencyMapCard extends LitElement {
   /** Previous marker visibility state for change detection */
   private _previousMarkersVisible = true;
 
+  private _stateTracker?: StateUpdateTracker;
+  private _stateEventUnsubscribe?: () => Promise<void>;
+  private _stateEventConnection?: HomeAssistant["connection"];
 
   static styles = styles;
 
@@ -134,6 +138,10 @@ export class ABCEmergencyMapCard extends LitElement {
       show_warning_levels: true,
       ...config,
     };
+    if (this._map && this.hass) {
+      this._configureStateTracker(this.hass);
+      this._updateMapData();
+    }
   }
 
   /**
@@ -315,9 +323,12 @@ export class ABCEmergencyMapCard extends LitElement {
    */
   protected updated(changedProperties: PropertyValues): void {
     super.updated(changedProperties);
-    if (changedProperties.has("hass") && this._map && this.hass) {
+    if (changedProperties.has("hass") && this.hass) {
       const previousHass = changedProperties.get("hass") as HomeAssistant | undefined;
-      const stateChanged = this._hasRelevantStateChanged(previousHass, this.hass);
+      if (this._stateEventConnection !== this.hass.connection) {
+        this._configureStateTracker(this.hass);
+      }
+      const stateChanged = this._stateTracker?.consume() ?? !previousHass;
       const themeChanged = this._isDarkMode() !== this._currentDarkMode;
 
       if (themeChanged) {
@@ -330,43 +341,32 @@ export class ABCEmergencyMapCard extends LitElement {
     }
   }
 
-  /** Only refresh map data when a configured, discovered, or zone state changed. */
-  private _hasRelevantStateChanged(
-    previousHass: HomeAssistant | undefined,
-    currentHass: HomeAssistant
-  ): boolean {
-    if (!previousHass) return true;
-
-    const relevant = new Set<string>([
-      ...(this._config?.entity ? [this._config.entity] : []),
-      ...(this._config?.entities ?? []),
-      ...(this._config?.geo_location_sources ?? []),
-    ]);
-
-    // Sources can dynamically list geo_location entities; include those IDs
-    // from both snapshots so additions and removals trigger a refresh.
-    const ids = new Set([...relevant]);
-    for (const sourceId of this._config?.geo_location_sources ?? []) {
-      for (const hass of [previousHass, currentHass]) {
-        const attrs = hass.states[sourceId]?.attributes;
-        for (const key of ["entity_ids", "containing_entity_ids"]) {
-          const values = attrs?.[key];
-          if (Array.isArray(values)) {
-            for (const id of values) if (typeof id === "string") ids.add(id);
-          }
-        }
+  private _configureStateTracker(hass: HomeAssistant): void {
+    if (!this._config) return;
+    this._stateEventUnsubscribe?.().catch(() => undefined);
+    this._stateEventConnection = hass.connection;
+    this._stateTracker = new StateUpdateTracker(
+      [...(this._config.entity ? [this._config.entity] : []), ...(this._config.entities ?? [])],
+      this._config.geo_location_sources ?? []
+    );
+    for (const sourceId of this._config.geo_location_sources ?? []) {
+      this._stateTracker.seedSource(sourceId, hass.states[sourceId]?.attributes);
+    }
+    if (this._config.show_zones !== false) {
+      for (const entityId of Object.keys(hass.states)) {
+        if (entityId.startsWith("zone.")) this._stateTracker.seedZone(entityId);
       }
-    }
-    for (const hass of [previousHass, currentHass]) {
-      for (const id of Object.keys(hass.states)) {
-        if (id.startsWith("zone.")) ids.add(id);
-      }
+    } else {
+      this._stateTracker.clearZones();
     }
 
-    for (const id of ids) {
-      if (previousHass.states[id] !== currentHass.states[id]) return true;
-    }
-    return false;
+    void hass.connection.subscribeEvents<StateChangedEventLike>(
+      (event) => this._stateTracker?.handle(event),
+      "state_changed"
+    ).then((unsubscribe) => {
+      if (this._stateEventConnection === hass.connection) this._stateEventUnsubscribe = unsubscribe;
+      else void unsubscribe();
+    }).catch(() => undefined);
   }
 
   /**
@@ -389,6 +389,10 @@ export class ABCEmergencyMapCard extends LitElement {
   public disconnectedCallback(): void {
     super.disconnectedCallback();
     this._removeThemeListener();
+    this._stateEventUnsubscribe?.().catch(() => undefined);
+    this._stateEventUnsubscribe = undefined;
+    this._stateEventConnection = undefined;
+    this._stateTracker = undefined;
     this._cleanup();
   }
 
@@ -525,6 +529,7 @@ export class ABCEmergencyMapCard extends LitElement {
 
       // Load initial data if hass is available
       if (this.hass) {
+        this._configureStateTracker(this.hass);
         this._updateMapData();
       }
 
@@ -829,7 +834,7 @@ export class ABCEmergencyMapCard extends LitElement {
     // Update zones (rendered first, below markers)
     if (this._zoneManager) {
       this._zoneManager.updateConfig(this._config);
-      const zones = getAllZones(this.hass);
+      const zones = getAllZones(this.hass, this._stateTracker?.getZoneIds());
       this._zoneManager.updateZones(zones);
     }
 
