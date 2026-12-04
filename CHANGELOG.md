@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.2] - 2026-12-04
+
+### Added
+
+- **Native Home Assistant Geolocation Sources** - Select exact `geo_location.attributes.source` values as native sources, while retaining the existing sensor-list configuration.
+- **History Trail Recorder Compatibility** - Decode compact Home Assistant recorder rows and render valid movement trails without bridging data gaps.
+
+### Changed
+
+- **Viewport Stability** - Avoid refits for unchanged state and preserve manual map framing.
+- **Marker Threshold Documentation** - Clarify that polygon markers appear at or above the bounding-box extent threshold.
+- **State Update Performance and Privacy** - Process relevant Home Assistant state events and remove sensitive debug output.
+
 ## [1.2.1] - 2026-01-10
 
 ### Changed
@@ -90,6 +103,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Keyboard navigation
 - Responsive design
 
+[1.2.2]: https://github.com/troykelly/lovelace-abc-emergency-map/compare/v1.2.1...v1.2.2
 [1.2.1]: https://github.com/troykelly/lovelace-abc-emergency-map/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/troykelly/lovelace-abc-emergency-map/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/troykelly/lovelace-abc-emergency-map/compare/v1.0.0...v1.1.0
