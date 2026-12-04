@@ -148,16 +148,18 @@ By default, when an incident has polygon data, only the polygon is shown (the ma
 |--------|------|---------|-------------|
 | `hide_markers_for_polygons` | boolean | `true` | Hide markers when incident has polygon geometry |
 | `marker_min_zoom` | number | - | Only show markers when zoomed in beyond this level (1-20) |
-| `marker_polygon_threshold` | number | - | Hide markers for polygons larger than this extent in meters |
+| `marker_polygon_threshold` | number | - | Show markers for polygons whose largest bounding-box extent is at least this many meters; hide markers below this extent |
 
 ### Configuration Priority
 
-Options are applied in this order (first match hides the marker):
+Marker rules apply in this order:
 
-1. **`show_warning_levels`** - If `false`, polygons never render (only markers show)
-2. **`hide_markers_for_polygons`** - If `true`, markers hidden for entities with polygon geometry
-3. **`marker_min_zoom`** - If set, markers hidden when zoom level is below threshold
-4. **`marker_polygon_threshold`** - If set, markers hidden for polygons larger than specified meters
+1. **`show_warning_levels`** - If `false`, polygons do not render (only markers show).
+2. **`hide_markers_for_polygons`** - If `false`, polygon entities keep their markers. If `true`, apply the remaining filters.
+3. **`marker_min_zoom`** - If set, hide polygon markers below this zoom level; non-polygon markers are unaffected.
+4. **`marker_polygon_threshold`** - If set, hide polygon markers whose largest bounding-box extent is less than this value in meters. At the threshold and above, show the marker. Polygon rendering is unchanged.
+
+When both filters are set, a polygon marker appears only when the current zoom is at least `marker_min_zoom` and the polygon extent is at least `marker_polygon_threshold`. Equality counts as meeting each threshold. The size extent is the largest width or height of the polygon's bounding box, not its area or perimeter.
 
 ### Example: Show Markers for All Incidents
 
@@ -204,9 +206,9 @@ hide_markers_for_polygons: true
 marker_min_zoom: 12
 ```
 
-### Example: Show Markers for Small Incidents Only
+### Example: Show Markers for Larger Incidents
 
-Hide markers for large incidents (polygon extent > 10km):
+Hide markers for polygons smaller than 10km; show markers at exactly 10km and above. A polygon marker also must pass `marker_min_zoom` when that option is set. Polygons remain visible regardless of marker filters.
 
 ```yaml
 type: custom:abc-emergency-map-card
@@ -218,7 +220,7 @@ marker_polygon_threshold: 10000
 
 ### Example: Combine Zoom and Size Thresholds
 
-Show markers only when zoomed in AND incident is smaller than 5km:
+Show polygon markers only when zoom is 10 or higher AND extent is at least 5km; smaller polygons stay visible without markers:
 
 ```yaml
 type: custom:abc-emergency-map-card

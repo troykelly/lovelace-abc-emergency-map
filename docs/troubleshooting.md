@@ -129,7 +129,7 @@ Common issues and their solutions for the ABC Emergency Map Card.
    | No polygons visible | `show_warning_levels: false` | Set to `true` |
    | No markers visible | `hide_markers_for_polygons: true` | Set to `false` |
    | Markers disappear when zooming out | `marker_min_zoom` set | Lower the value or remove |
-   | Small incidents invisible | Polygon below threshold | Adjust `marker_polygon_threshold` |
+   | Small polygon marker hidden | Polygon extent is below `marker_polygon_threshold` | Lower the threshold; polygons at or above it show markers |
 
 3. **Show both polygons and markers**
 
