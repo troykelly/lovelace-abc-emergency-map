@@ -504,7 +504,6 @@ export class IncidentPolygonManager {
    * Polygons are layered by severity: least severe (minor) at bottom, most severe (extreme) on top.
    */
   public updatePolygonsForEntities(hass: HomeAssistant, entityIds: string[]): void {
-    console.log("ABC Emergency Map: updatePolygonsForEntities called with", entityIds.length, "entities");
     const currentIds = new Set(entityIds);
 
     // Remove layers for entities that are no longer tracked
@@ -529,21 +528,11 @@ export class IncidentPolygonManager {
     for (const entityId of entityIds) {
       const entity = hass.states[entityId];
       if (!entity) {
-        console.log("ABC Emergency Map: Entity not found:", entityId);
         continue;
       }
 
-      // Debug: Show entity attributes
-      console.log("ABC Emergency Map: Entity", entityId, "attributes:", {
-        has_polygon: entity.attributes.has_polygon,
-        geometry_type: entity.attributes.geometry_type,
-        hasGeojson: !!entity.attributes.geojson,
-        hasGeometry: !!entity.attributes.geometry,
-      });
-
       // Only process entities that have polygon/geometry data
       if (!hasPolygonData(entity)) {
-        console.log("ABC Emergency Map: No polygon data for", entityId);
         continue;
       }
 
@@ -552,7 +541,6 @@ export class IncidentPolygonManager {
 
       const geometry = extractGeoJSON(entity);
       if (!geometry) {
-        console.log("ABC Emergency Map: No geometry extracted for", entityId);
         // Remove polygon layer if geometry was removed
         const existingLayer = this._layers.get(entityId);
         if (existingLayer) {
@@ -588,9 +576,6 @@ export class IncidentPolygonManager {
       return getSeverityOrder(a.incident.alert_level) - getSeverityOrder(b.incident.alert_level);
     });
 
-    console.log("ABC Emergency Map: Rendering order (bottom to top):",
-      incidentsToRender.map(i => `${i.entityId} (${i.incident.alert_level})`));
-
     // Second pass: render in severity order
     // Remove all existing layers first to ensure correct z-order
     for (const item of incidentsToRender) {
@@ -603,14 +588,9 @@ export class IncidentPolygonManager {
 
     // Re-add in sorted order (first added = bottom, last added = top)
     for (const item of incidentsToRender) {
-      console.log("ABC Emergency Map: Rendering polygon for", item.entityId,
-        "severity:", item.incident.alert_level, "type:", item.geometry.type);
       this._updatePolygonLayer(item.entityId, item.incident, item.geometry, item.isNew, item.isUpdated);
     }
 
-    console.log("ABC Emergency Map: Polygon rendering complete.",
-      incidentsToRender.length, "entities with polygon data,",
-      this._layers.size, "layers rendered");
   }
 
   /**
@@ -668,9 +648,6 @@ export class IncidentPolygonManager {
       }
     } else {
       // Create new GeoJSON layer
-      console.log("ABC Emergency Map: Creating GeoJSON layer for", entityId);
-      console.log("ABC Emergency Map: Feature:", JSON.stringify(feature, null, 2));
-      console.log("ABC Emergency Map: Style:", style);
 
       try {
         const layer = L.geoJSON(feature as GeoJSON.Feature, {
@@ -680,7 +657,6 @@ export class IncidentPolygonManager {
           },
         }).addTo(this._map);
 
-        console.log("ABC Emergency Map: Layer created, bounds:", layer.getBounds());
 
         this._layers.set(entityId, layer);
 

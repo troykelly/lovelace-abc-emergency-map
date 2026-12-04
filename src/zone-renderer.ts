@@ -62,10 +62,10 @@ export function extractZoneData(
 /**
  * Gets all zone entities from Home Assistant state.
  */
-export function getAllZones(hass: HomeAssistant): ZoneData[] {
+export function getAllZones(hass: HomeAssistant, entityIds?: Iterable<string>): ZoneData[] {
   const zones: ZoneData[] = [];
 
-  for (const entityId of Object.keys(hass.states)) {
+  for (const entityId of entityIds ?? Object.keys(hass.states).filter(isZoneEntity)) {
     if (!isZoneEntity(entityId)) continue;
 
     const entity = hass.states[entityId];

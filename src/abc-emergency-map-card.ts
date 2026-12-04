@@ -23,6 +23,8 @@ import { ZoneManager, getAllZones } from "./zone-renderer";
 import { BoundsManager } from "./bounds-manager";
 import { HistoryTrailManager } from "./history-trails";
 import { IncidentPolygonManager } from "./incident-polygons";
+import { StateUpdateTracker, type StateChangedEventLike } from "./state-update-tracker";
+import { StateEventSubscription } from "./state-event-subscription";
 import {
   isCastEnvironment,
   classifyCastError,
@@ -97,6 +99,10 @@ export class ABCEmergencyMapCard extends LitElement {
   /** Previous marker visibility state for change detection */
   private _previousMarkersVisible = true;
 
+  private _stateTracker?: StateUpdateTracker;
+  private _stateEventSubscription = new StateEventSubscription();
+  private _stateEventConnection?: HomeAssistant["connection"];
+
   static styles = styles;
 
   /**
@@ -133,6 +139,10 @@ export class ABCEmergencyMapCard extends LitElement {
       show_warning_levels: true,
       ...config,
     };
+    if (this._map && this.hass) {
+      this._configureStateTracker(this.hass);
+      this._updateMapData();
+    }
   }
 
   /**
@@ -314,12 +324,51 @@ export class ABCEmergencyMapCard extends LitElement {
    */
   protected updated(changedProperties: PropertyValues): void {
     super.updated(changedProperties);
-    if (changedProperties.has("hass") && this._map) {
-      // Check if theme changed and update tiles if needed
-      this._checkThemeChange();
-      this._updateTileLayer();
-      this._updateMapData();
+    if (changedProperties.has("hass") && this.hass) {
+      const previousHass = changedProperties.get("hass") as HomeAssistant | undefined;
+      if (this._stateEventConnection !== this.hass.connection) {
+        this._configureStateTracker(this.hass);
+      }
+      const stateChanged = this._stateTracker?.consume() ?? !previousHass;
+      const themeChanged = this._isDarkMode() !== this._currentDarkMode;
+
+      if (themeChanged) {
+        this._checkThemeChange();
+        this._updateTileLayer();
+      }
+      if (stateChanged) {
+        this._updateMapData();
+      }
     }
+  }
+
+  private _configureStateTracker(hass: HomeAssistant): void {
+    if (!this._config) return;
+    this._stateEventSubscription.stop();
+    this._stateEventConnection = hass.connection;
+    const tracker = new StateUpdateTracker(
+      [...(this._config.entity ? [this._config.entity] : []), ...(this._config.entities ?? [])],
+      this._config.geo_location_sources ?? [],
+      this._config.show_zones !== false
+    );
+
+    // Subscribe before taking the snapshot. Events that arrive during snapshot
+    // setup are buffered by this tracker and cannot be lost to a race.
+    this._stateTracker = tracker;
+    this._stateEventSubscription.start(
+      (callback) => hass.connection.subscribeEvents<StateChangedEventLike>(callback, "state_changed"),
+      (event) => tracker.handle(event as StateChangedEventLike),
+      () => {
+        if (this._config?.show_zones !== false) {
+          for (const entityId of Object.keys(hass.states)) {
+            if (entityId.startsWith("zone.")) tracker.seedZone(entityId);
+          }
+        }
+        for (const sourceId of this._config?.geo_location_sources ?? []) {
+          tracker.seedSource(sourceId, hass.states[sourceId]?.attributes);
+        }
+      }
+    );
   }
 
   /**
@@ -342,6 +391,9 @@ export class ABCEmergencyMapCard extends LitElement {
   public disconnectedCallback(): void {
     super.disconnectedCallback();
     this._removeThemeListener();
+    this._stateEventSubscription.stop();
+    this._stateEventConnection = undefined;
+    this._stateTracker = undefined;
     this._cleanup();
   }
 
@@ -478,6 +530,7 @@ export class ABCEmergencyMapCard extends LitElement {
 
       // Load initial data if hass is available
       if (this.hass) {
+        this._configureStateTracker(this.hass);
         this._updateMapData();
       }
 
@@ -513,13 +566,10 @@ export class ABCEmergencyMapCard extends LitElement {
       this.hass?.config?.latitude !== undefined &&
       this.hass?.config?.longitude !== undefined
     ) {
-      console.log("ABC Emergency Map: Using HA home location:",
-        this.hass.config.latitude, this.hass.config.longitude);
       return [this.hass.config.latitude, this.hass.config.longitude];
     }
 
     // Fall back to center of Australia
-    console.log("ABC Emergency Map: No HA location, using default:", DEFAULT_CENTER);
     return DEFAULT_CENTER;
   }
 
@@ -785,8 +835,7 @@ export class ABCEmergencyMapCard extends LitElement {
     // Update zones (rendered first, below markers)
     if (this._zoneManager) {
       this._zoneManager.updateConfig(this._config);
-      const zones = getAllZones(this.hass);
-      console.log("ABC Emergency Map: Found zones:", zones.length, zones.map(z => z.entityId));
+      const zones = getAllZones(this.hass, this._stateTracker?.getZoneIds());
       this._zoneManager.updateZones(zones);
     }
 
@@ -794,7 +843,6 @@ export class ABCEmergencyMapCard extends LitElement {
     const allEntities = this._markerManager
       ? getAllEntities(this.hass, this._config)
       : [];
-    console.log("ABC Emergency Map: Found entities:", allEntities.length, allEntities.map(e => e.entityId));
 
     // Determine if we should hide markers for polygon entities
     const hideMarkersForPolygons = this._config.hide_markers_for_polygons ??
@@ -901,9 +949,6 @@ export class ABCEmergencyMapCard extends LitElement {
 
       // Note: History trail positions are not included in bounds calculation
       // to avoid sudden map jumps when history loads
-
-      console.log("ABC Emergency Map: Total positions for bounds:", positions.length, positions);
-      console.log("ABC Emergency Map: Polygon bounds:", polygonBounds?.toBBoxString());
 
       // Fit bounds to show all positions, including polygon bounds
       this._boundsManager.fitToPositionsAndBounds(positions, polygonBounds);
