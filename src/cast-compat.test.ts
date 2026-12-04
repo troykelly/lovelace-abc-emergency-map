@@ -2,9 +2,8 @@
  * Tests for Cast Compatibility Utilities
  */
 
-import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { describe, it, expect, afterEach, vi } from "vitest";
 import {
-  isCastEnvironment,
   classifyCastError,
   getCastErrorMessage,
   CastErrorType,
@@ -12,20 +11,6 @@ import {
 } from "./cast-compat";
 
 describe("Cast Compatibility", () => {
-  // Store original window properties to restore after tests
-  let originalNavigator: Navigator;
-  let originalLocation: Location;
-  let originalCustomElements: typeof customElements;
-
-  beforeEach(() => {
-    originalNavigator = globalThis.navigator;
-    originalLocation = globalThis.location;
-    originalCustomElements = globalThis.customElements;
-
-    // Reset the isCastEnvironment cache by forcing a new module import
-    // This is not ideal but necessary since the module caches the result
-  });
-
   afterEach(() => {
     vi.restoreAllMocks();
   });
