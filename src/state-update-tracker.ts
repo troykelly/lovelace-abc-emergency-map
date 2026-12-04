@@ -11,23 +11,33 @@ export class StateUpdateTracker {
   private readonly members = new Map<string, Set<string>>();
   private readonly zones = new Set<string>();
   private readonly pending = new Set<string>();
+  private readonly changedSources = new Set<string>();
   private pendingRelevant = false;
+  private zonesEnabled: boolean;
+  private readonly changedZoneIds = new Set<string>();
 
-  constructor(configuredIds: Iterable<string>, sourceIds: Iterable<string>) {
+  constructor(configuredIds: Iterable<string>, sourceIds: Iterable<string>, zonesEnabled = true) {
+    this.zonesEnabled = zonesEnabled;
     for (const id of configuredIds) this.configured.add(id);
     for (const id of sourceIds) this.sources.add(id);
   }
 
+  setZonesEnabled(enabled: boolean): void {
+    this.zonesEnabled = enabled;
+    if (!enabled) this.zones.clear();
+  }
+
   seedSource(id: string, attributes?: Record<string, unknown>): void {
-    if (this.sources.has(id)) this.members.set(id, this.readMembers(attributes));
+    if (this.sources.has(id) && !this.changedSources.has(id)) this.members.set(id, this.readMembers(attributes));
   }
 
   seedZone(id: string): void {
-    if (id.startsWith("zone.")) this.zones.add(id);
+    if (this.zonesEnabled && id.startsWith("zone.") && !this.changedZoneIds.has(id)) this.zones.add(id);
   }
 
   clearZones(): void {
     this.zones.clear();
+    this.zonesEnabled = false;
   }
 
   handle(event: StateChangedEventLike): void {
@@ -38,6 +48,7 @@ export class StateUpdateTracker {
       const oldMembers = this.members.get(id) ?? new Set<string>();
       const newMembers = this.readMembers(event.data?.new_state?.attributes);
       this.members.set(id, newMembers);
+      this.changedSources.add(id);
       this.pending.add(id);
       this.pendingRelevant = true;
       for (const member of oldMembers) this.pending.add(member);
@@ -45,6 +56,8 @@ export class StateUpdateTracker {
       return;
     }
     if (id.startsWith("zone.")) {
+      if (!this.zonesEnabled) return;
+      this.changedZoneIds.add(id);
       if (event.data?.new_state === null) this.zones.delete(id);
       else this.zones.add(id);
       this.pending.add(id);
@@ -61,11 +74,9 @@ export class StateUpdateTracker {
   }
 
   consume(): boolean {
-    let relevant = this.pendingRelevant;
-    for (const id of this.pending) {
-      if (this.isRelevant(id) || this.sources.has(id)) relevant = true;
-    }
+    const relevant = this.pendingRelevant || this.pending.size > 0;
     this.pending.clear();
+    this.changedSources.clear();
     this.pendingRelevant = false;
     return relevant;
   }

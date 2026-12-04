@@ -24,6 +24,7 @@ import { BoundsManager } from "./bounds-manager";
 import { HistoryTrailManager } from "./history-trails";
 import { IncidentPolygonManager } from "./incident-polygons";
 import { StateUpdateTracker, type StateChangedEventLike } from "./state-update-tracker";
+import { StateEventSubscription } from "./state-event-subscription";
 import {
   isCastEnvironment,
   classifyCastError,
@@ -99,7 +100,7 @@ export class ABCEmergencyMapCard extends LitElement {
   private _previousMarkersVisible = true;
 
   private _stateTracker?: StateUpdateTracker;
-  private _stateEventUnsubscribe?: () => Promise<void>;
+  private _stateEventSubscription = new StateEventSubscription();
   private _stateEventConnection?: HomeAssistant["connection"];
 
   static styles = styles;
@@ -343,30 +344,31 @@ export class ABCEmergencyMapCard extends LitElement {
 
   private _configureStateTracker(hass: HomeAssistant): void {
     if (!this._config) return;
-    this._stateEventUnsubscribe?.().catch(() => undefined);
+    this._stateEventSubscription.stop();
     this._stateEventConnection = hass.connection;
-    this._stateTracker = new StateUpdateTracker(
+    const tracker = new StateUpdateTracker(
       [...(this._config.entity ? [this._config.entity] : []), ...(this._config.entities ?? [])],
-      this._config.geo_location_sources ?? []
+      this._config.geo_location_sources ?? [],
+      this._config.show_zones !== false
     );
-    for (const sourceId of this._config.geo_location_sources ?? []) {
-      this._stateTracker.seedSource(sourceId, hass.states[sourceId]?.attributes);
-    }
-    if (this._config.show_zones !== false) {
-      for (const entityId of Object.keys(hass.states)) {
-        if (entityId.startsWith("zone.")) this._stateTracker.seedZone(entityId);
-      }
-    } else {
-      this._stateTracker.clearZones();
-    }
 
-    void hass.connection.subscribeEvents<StateChangedEventLike>(
-      (event) => this._stateTracker?.handle(event),
-      "state_changed"
-    ).then((unsubscribe) => {
-      if (this._stateEventConnection === hass.connection) this._stateEventUnsubscribe = unsubscribe;
-      else void unsubscribe();
-    }).catch(() => undefined);
+    // Subscribe before taking the snapshot. Events that arrive during snapshot
+    // setup are buffered by this tracker and cannot be lost to a race.
+    this._stateTracker = tracker;
+    this._stateEventSubscription.start(
+      (callback) => hass.connection.subscribeEvents<StateChangedEventLike>(callback, "state_changed"),
+      (event) => tracker.handle(event as StateChangedEventLike),
+      () => {
+        if (this._config?.show_zones !== false) {
+          for (const entityId of Object.keys(hass.states)) {
+            if (entityId.startsWith("zone.")) tracker.seedZone(entityId);
+          }
+        }
+        for (const sourceId of this._config?.geo_location_sources ?? []) {
+          tracker.seedSource(sourceId, hass.states[sourceId]?.attributes);
+        }
+      }
+    );
   }
 
   /**
@@ -389,8 +391,7 @@ export class ABCEmergencyMapCard extends LitElement {
   public disconnectedCallback(): void {
     super.disconnectedCallback();
     this._removeThemeListener();
-    this._stateEventUnsubscribe?.().catch(() => undefined);
-    this._stateEventUnsubscribe = undefined;
+    this._stateEventSubscription.stop();
     this._stateEventConnection = undefined;
     this._stateTracker = undefined;
     this._cleanup();
