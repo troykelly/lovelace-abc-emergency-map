@@ -16,6 +16,7 @@ import type {
   ConfigWarning,
 } from "./types";
 import { ALERT_COLOR_PRESETS, ALERT_COLORS, validateVisibilityConfig } from "./types";
+import { NativeGeoLocationSourceIndex } from "./entity-markers";
 
 /** Available tile provider options */
 const TILE_PROVIDERS: { value: TileProviderId; label: string }[] = [
@@ -92,6 +93,19 @@ export class ABCEmergencyMapCardEditor extends LitElement {
 
     ha-entity-picker {
       width: 100%;
+    }
+
+    .source-options {
+      display: grid;
+      gap: 8px;
+    }
+
+    .source-option {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-height: 40px;
+      color: var(--primary-text-color);
     }
 
     .toggle-row {
@@ -290,6 +304,18 @@ export class ABCEmergencyMapCardEditor extends LitElement {
 
   public setConfig(config: ABCEmergencyMapCardConfig): void {
     this._config = config;
+  }
+
+  private _nativeSourceIndex?: NativeGeoLocationSourceIndex;
+  private _nativeSourceUnsubscribe?: () => Promise<void>;
+
+  public disconnectedCallback(): void {
+    super.disconnectedCallback();
+    if (this._nativeSourceUnsubscribe) {
+      void this._nativeSourceUnsubscribe();
+      this._nativeSourceUnsubscribe = undefined;
+    }
+    this._nativeSourceIndex = undefined;
   }
 
   protected render(): TemplateResult {
@@ -533,9 +559,28 @@ export class ABCEmergencyMapCardEditor extends LitElement {
             ></ha-textfield>
           </div>
 
+          <div class="form-row">
+            <div class="help-text" id="native-source-help">Native Home Assistant source values from geo_location attributes.source. If two integrations use the same value, all matching entities appear.</div>
+            <div class="source-options" role="group" aria-label="Native Home Assistant geolocation sources">
+              ${this._getNativeSourceOptions().length === 0
+                ? html`<div class="help-text">No native source values are available yet.</div>`
+                : this._getNativeSourceOptions().map(({ source, entityCount }) => html`
+                    <label class="source-option">
+                      <input
+                        type="checkbox"
+                        aria-describedby="native-source-help"
+                        .checked=${(this._config?.native_geo_location_sources ?? []).includes(source)}
+                        @change=${(ev: Event) => this._nativeGeoLocationSourceChanged(ev, source)}
+                      />
+                      <span>${source} (${entityCount} entities)</span>
+                    </label>
+                  `)}
+            </div>
+          </div>
+
           <div class="source-help">
             <div class="help-text">
-              Configure sensors or binary_sensors that expose lists of geo_location entities:
+              Legacy sensor/binary_sensor sources above remain supported. They expose lists of geo_location entities:
             </div>
             <ul class="help-list">
               <li><code>sensor.*_incidents_total</code> - All incidents</li>
@@ -821,6 +866,37 @@ export class ABCEmergencyMapCardEditor extends LitElement {
   private _sliderChanged(ev: Event, configKey: string): void {
     const target = ev.target as HTMLInputElement;
     this._updateConfig({ [configKey]: Number(target.value) });
+  }
+
+  private _getNativeSourceOptions(): Array<{ source: string; entityCount: number }> {
+    if (!this.hass?.states) return [];
+    if (!this._nativeSourceIndex) {
+      this._nativeSourceIndex = new NativeGeoLocationSourceIndex(this.hass.states);
+      void this.hass.connection.subscribeEvents(
+        (event: { data?: { entity_id?: string; new_state?: import("home-assistant-js-websocket").HassEntity | null } }) => {
+          const entityId = event.data?.entity_id;
+          if (!entityId) return;
+          this._nativeSourceIndex?.apply({ entity_id: entityId, new_state: event.data?.new_state ?? null });
+          if (entityId.startsWith("geo_location.")) this.requestUpdate();
+        },
+        "state_changed"
+      ).then((unsubscribe) => { this._nativeSourceUnsubscribe = unsubscribe; });
+    }
+    const counts = new Map<string, number>();
+    for (const source of this._nativeSourceIndex?.getSourceNames() ?? []) {
+      counts.set(source, this._nativeSourceIndex?.getEntityIds([source]).length ?? 0);
+    }
+    return [...counts.entries()]
+      .map(([source, entityCount]) => ({ source, entityCount }))
+      .sort((a, b) => a.source.localeCompare(b.source));
+  }
+
+  private _nativeGeoLocationSourceChanged(ev: Event, source: string): void {
+    const checked = (ev.currentTarget as HTMLInputElement).checked;
+    const sources = new Set(this._config?.native_geo_location_sources ?? []);
+    if (checked) sources.add(source);
+    else sources.delete(source);
+    this._updateConfig({ native_geo_location_sources: sources.size ? [...sources] : undefined });
   }
 
   /**
