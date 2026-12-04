@@ -6,6 +6,7 @@ import {
   HistoryTrailManager,
 } from "./history-trails";
 import type { HomeAssistant } from "custom-card-helpers";
+import type { Map as LeafletMap } from "leaflet";
 import type { ABCEmergencyMapCardConfig } from "./types";
 
 describe("decodeHistoryRows", () => {
@@ -58,7 +59,7 @@ describe("HistoryTrailManager WebSocket integration", () => {
   });
 
   function makeHarness() {
-    const map = {} as L.Map;
+    const map = {} as LeafletMap;
     const addedLayers: Array<{ points: unknown; options: unknown }> = [];
     const remove = vi.fn();
     vi.stubGlobal("L", {
