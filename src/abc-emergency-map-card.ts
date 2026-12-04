@@ -369,6 +369,7 @@ export class ABCEmergencyMapCard extends LitElement {
         const entityId = stateEvent.data?.entity_id;
         if (entityId?.startsWith("geo_location.")) {
           nativeSourceIndex.apply(entityId, (stateEvent.data?.new_state as import("home-assistant-js-websocket").HassEntity | null) ?? null);
+          tracker.markRelevant(entityId);
         }
       },
       () => {

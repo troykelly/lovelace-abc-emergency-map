@@ -82,6 +82,11 @@ export class StateUpdateTracker {
     this.zonesEnabled = false;
   }
 
+  public markRelevant(entityId: string): void {
+    this.pending.add(entityId);
+    this.pendingRelevant = true;
+  }
+
   handle(event: StateChangedEventLike): void {
     const id = event.data?.entity_id;
     if (!id) return;
