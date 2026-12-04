@@ -19,6 +19,7 @@ import { isPolygonGeometryType, polygonExtentCache } from "./geometry-utils";
 import { loadLeaflet, injectLeafletCSS } from "./leaflet-loader";
 import { resolveTileProvider } from "./tile-providers";
 import { EntityMarkerManager, getAllEntities, NativeGeoLocationSourceIndex } from "./entity-markers";
+import { NativeSourceSubscription } from "./native-source-subscription";
 import { ZoneManager, getAllZones } from "./zone-renderer";
 import { BoundsManager } from "./bounds-manager";
 import { HistoryTrailManager } from "./history-trails";
@@ -68,9 +69,7 @@ export class ABCEmergencyMapCard extends LitElement {
 
   /** Native source index, updated incrementally from HA state_changed events. */
   private _nativeSourceIndex?: NativeGeoLocationSourceIndex;
-  private _nativeSourceUnsubscribe?: () => Promise<void>;
-  private _nativeSourceConnection?: HomeAssistant["connection"];
-  private _nativeSourceGeneration = 0;
+  private _nativeSourceSubscription = new NativeSourceSubscription();
 
   /** Zone renderer manager */
   private _zoneManager?: ZoneManager;
@@ -379,40 +378,13 @@ export class ABCEmergencyMapCard extends LitElement {
   }
 
   private _ensureNativeSourceSubscription(): void {
-    if (!this.hass?.connection || this._nativeSourceConnection === this.hass.connection) return;
-
-    const connection = this.hass.connection;
-    const generation = ++this._nativeSourceGeneration;
-    this._nativeSourceConnection = connection;
-    this._nativeSourceIndex = new NativeGeoLocationSourceIndex(this.hass.states);
-    if (this._nativeSourceUnsubscribe) {
-      void this._nativeSourceUnsubscribe();
-      this._nativeSourceUnsubscribe = undefined;
-    }
-
-    void connection.subscribeEvents(
-      (event: { data?: { entity_id?: string; new_state?: import("home-assistant-js-websocket").HassEntity | null } }) => {
-        if (generation !== this._nativeSourceGeneration || connection !== this.hass?.connection) return;
-        const entityId = event.data?.entity_id;
-        if (!entityId) return;
-        this._nativeSourceIndex?.apply({
-          entity_id: entityId,
-          new_state: event.data?.new_state ?? null,
-        });
-        if (entityId.startsWith("geo_location.") && this._map) this._updateMapData();
-      },
-      "state_changed"
-    ).then((unsubscribe) => {
-      if (generation !== this._nativeSourceGeneration || connection !== this.hass?.connection) {
-        void unsubscribe();
-        return;
-      }
-      this._nativeSourceUnsubscribe = unsubscribe;
-    }).catch((error: unknown) => {
-      if (generation === this._nativeSourceGeneration) {
-        console.warn("ABC Emergency Map: Native geolocation source subscription failed", error);
-        this._nativeSourceConnection = undefined;
-      }
+    if (!this.hass?.connection) return;
+    if (!this._nativeSourceIndex) this._nativeSourceIndex = new NativeGeoLocationSourceIndex(this.hass.states);
+    this._nativeSourceSubscription.start(this.hass.connection, (event) => {
+      const entityId = event.data?.entity_id;
+      if (!entityId) return;
+      this._nativeSourceIndex?.apply({ entity_id: entityId, new_state: event.data?.new_state ?? null });
+      if (entityId.startsWith("geo_location.") && this._map) this._updateMapData();
     });
   }
 
@@ -772,13 +744,7 @@ export class ABCEmergencyMapCard extends LitElement {
       this._tileLayer = undefined;
     }
 
-    // Invalidate callbacks, including subscriptions still awaiting resolution.
-    this._nativeSourceGeneration += 1;
-    this._nativeSourceConnection = undefined;
-    if (this._nativeSourceUnsubscribe) {
-      void this._nativeSourceUnsubscribe();
-      this._nativeSourceUnsubscribe = undefined;
-    }
+    this._nativeSourceSubscription.stop();
     this._nativeSourceIndex = undefined;
 
     // Destroy marker manager

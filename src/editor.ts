@@ -17,6 +17,7 @@ import type {
 } from "./types";
 import { ALERT_COLOR_PRESETS, ALERT_COLORS, validateVisibilityConfig } from "./types";
 import { NativeGeoLocationSourceIndex } from "./entity-markers";
+import { NativeSourceSubscription } from "./native-source-subscription";
 
 /** Available tile provider options */
 const TILE_PROVIDERS: { value: TileProviderId; label: string }[] = [
@@ -307,19 +308,17 @@ export class ABCEmergencyMapCardEditor extends LitElement {
   }
 
   private _nativeSourceIndex?: NativeGeoLocationSourceIndex;
-  private _nativeSourceUnsubscribe?: () => Promise<void>;
-  private _nativeSourceConnection?: HomeAssistant["connection"];
-  private _nativeSourceGeneration = 0;
+  private _nativeSourceSubscription = new NativeSourceSubscription();
 
   public disconnectedCallback(): void {
     super.disconnectedCallback();
-    this._nativeSourceGeneration += 1;
-    this._nativeSourceConnection = undefined;
-    if (this._nativeSourceUnsubscribe) {
-      void this._nativeSourceUnsubscribe();
-      this._nativeSourceUnsubscribe = undefined;
-    }
+    this._nativeSourceSubscription.stop();
     this._nativeSourceIndex = undefined;
+  }
+
+  public connectedCallback(): void {
+    super.connectedCallback();
+    this._ensureNativeSourceSubscription();
   }
 
   protected render(): TemplateResult {
@@ -873,37 +872,13 @@ export class ABCEmergencyMapCardEditor extends LitElement {
   }
 
   private _ensureNativeSourceSubscription(): void {
-    if (!this.hass?.connection || this._nativeSourceConnection === this.hass.connection) return;
-
-    const connection = this.hass.connection;
-    const generation = ++this._nativeSourceGeneration;
-    this._nativeSourceConnection = connection;
-    this._nativeSourceIndex = new NativeGeoLocationSourceIndex(this.hass.states);
-    if (this._nativeSourceUnsubscribe) {
-      void this._nativeSourceUnsubscribe();
-      this._nativeSourceUnsubscribe = undefined;
-    }
-
-    void connection.subscribeEvents(
-      (event: { data?: { entity_id?: string; new_state?: import("home-assistant-js-websocket").HassEntity | null } }) => {
-        if (generation !== this._nativeSourceGeneration || connection !== this.hass?.connection) return;
-        const entityId = event.data?.entity_id;
-        if (!entityId) return;
-        this._nativeSourceIndex?.apply({ entity_id: entityId, new_state: event.data?.new_state ?? null });
-        if (entityId.startsWith("geo_location.")) this.requestUpdate();
-      },
-      "state_changed"
-    ).then((unsubscribe) => {
-      if (generation !== this._nativeSourceGeneration || connection !== this.hass?.connection) {
-        void unsubscribe();
-        return;
-      }
-      this._nativeSourceUnsubscribe = unsubscribe;
-    }).catch((error: unknown) => {
-      if (generation === this._nativeSourceGeneration) {
-        console.warn("ABC Emergency Map: Editor source subscription failed", error);
-        this._nativeSourceConnection = undefined;
-      }
+    if (!this.hass?.connection) return;
+    if (!this._nativeSourceIndex) this._nativeSourceIndex = new NativeGeoLocationSourceIndex(this.hass.states);
+    this._nativeSourceSubscription.start(this.hass.connection, (event) => {
+      const entityId = event.data?.entity_id;
+      if (!entityId) return;
+      this._nativeSourceIndex?.apply({ entity_id: entityId, new_state: event.data?.new_state ?? null });
+      if (entityId.startsWith("geo_location.")) this.requestUpdate();
     });
   }
 
