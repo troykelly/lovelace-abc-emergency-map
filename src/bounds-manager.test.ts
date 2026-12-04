@@ -60,7 +60,7 @@ function fakeMap() {
       (handlers[event] ??= []).push(wrapped);
     }),
     fire(event: string) {
-      handlers[event]?.forEach((handler) => handler());
+      [...(handlers[event] ?? [])].forEach((handler) => handler());
     },
   };
 }
@@ -119,6 +119,44 @@ describe("BoundsManager auto-fit", () => {
     manager.fitToPositions([[-35, 150], [-36, 149]]);
     map.fire("zoomstart");
     vi.advanceTimersByTime(300);
+    expect(map.fitBounds).toHaveBeenCalledTimes(1);
+    manager.destroy();
+  });
+
+  it("ignores programmatic zoom events, then preserves user zoom after moveend", () => {
+    const map = fakeMap();
+    const manager = new BoundsManager(map as never, config);
+
+    manager.fitToPositions([[-33.9, 151.2], [-34, 151.1]]);
+    vi.advanceTimersByTime(300);
+    expect(map.fitBounds).toHaveBeenCalledTimes(1);
+
+    // Leaflet starts the fit animation with zoomstart; this must not mark
+    // user intent. Once the animation ends, a later zoomstart is user input.
+    map.fire("zoomstart");
+    map.fire("moveend");
+    map.fire("zoomstart");
+    manager.fitToPositions([[-35, 150], [-36, 149]]);
+    vi.advanceTimersByTime(300);
+
+    expect(map.fitBounds).toHaveBeenCalledTimes(1);
+    manager.destroy();
+  });
+
+  it("preserves a user pan that interrupts an active fit animation", () => {
+    const map = fakeMap();
+    const manager = new BoundsManager(map as never, config);
+
+    manager.fitToPositions([[-33.9, 151.2], [-34, 151.1]]);
+    vi.advanceTimersByTime(300);
+    expect(map.fitBounds).toHaveBeenCalledTimes(1);
+
+    // A drag can interrupt the fit animation before Leaflet emits moveend.
+    map.fire("dragstart");
+    map.fire("moveend");
+    manager.fitToPositions([[-35, 150], [-36, 149]]);
+    vi.advanceTimersByTime(300);
+
     expect(map.fitBounds).toHaveBeenCalledTimes(1);
     manager.destroy();
   });
