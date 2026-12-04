@@ -1,9 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   decodeHistoryRows,
   MAX_GAP_MINUTES,
   splitByGaps,
+  HistoryTrailManager,
 } from "./history-trails";
+import type { HomeAssistant } from "custom-card-helpers";
+import type { ABCEmergencyMapCardConfig } from "./types";
 
 describe("decodeHistoryRows", () => {
   it("decodes Home Assistant compact recorder rows with seconds timestamps", () => {
@@ -45,6 +48,97 @@ describe("decodeHistoryRows", () => {
       ]),
     ).toHaveLength(1);
     expect(decodeHistoryRows(undefined)).toEqual([]);
+  });
+});
+
+describe("HistoryTrailManager WebSocket integration", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  function makeHarness() {
+    const map = {} as L.Map;
+    const addedLayers: Array<{ points: unknown; options: unknown }> = [];
+    const remove = vi.fn();
+    vi.stubGlobal("L", {
+      polyline: (points: unknown, options: unknown) => {
+        addedLayers.push({ points, options });
+        return { addTo: () => ({ remove }) };
+      },
+    });
+    const config: ABCEmergencyMapCardConfig = {
+      type: "custom:abc-emergency-map-card",
+      show_history: true,
+      hours_to_show: 24,
+    };
+    const manager = new HistoryTrailManager(map, config);
+    const callWS = vi.fn().mockResolvedValue({
+      "person.walker": [
+        { lu: 1764800100, a: { latitude: -33.8, longitude: 151.2 } },
+        { lu: 1764800160, a: { latitude: -33.7, longitude: 151.3 } },
+        { lu: 1764804000, a: { latitude: -33.6, longitude: 151.4 } },
+        { lu: 1764804060, a: { latitude: -33.5, longitude: 151.5 } },
+      ],
+    });
+    return {
+      manager,
+      addedLayers,
+      remove,
+      callWS,
+      hass: { callWS } as unknown as HomeAssistant,
+    };
+  }
+
+  it("fetches compact recorder rows and adds separate polylines across >30 minute gaps", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-04T00:00:00Z"));
+    const { manager, addedLayers, callWS, hass } = makeHarness();
+
+    await manager.updateTrails(hass, ["person.walker"]);
+
+    expect(callWS).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "history/history_during_period",
+        entity_ids: ["person.walker"],
+        minimal_response: false,
+      }),
+    );
+    expect(addedLayers).toHaveLength(2);
+    expect(addedLayers.map((layer) => layer.points)).toEqual([
+      [
+        [-33.8, 151.2],
+        [-33.7, 151.3],
+      ],
+      [
+        [-33.6, 151.4],
+        [-33.5, 151.5],
+      ],
+    ]);
+    expect(manager.trailCount).toBe(1);
+    expect(manager.getTrailPositions()).toHaveLength(4);
+    manager.destroy();
+  });
+
+  it("renders no path when history is missing or the WebSocket is unavailable", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-04T00:00:00Z"));
+    const { manager, addedLayers, callWS, hass } = makeHarness();
+    callWS.mockResolvedValueOnce({});
+    await manager.updateTrails(hass, ["person.walker"]);
+    expect(addedLayers).toHaveLength(0);
+    expect(manager.trailCount).toBe(0);
+    expect(manager.getTrailPositions()).toEqual([]);
+
+    manager.destroy();
+    vi.setSystemTime(new Date("2026-12-04T00:01:00Z"));
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    callWS.mockRejectedValueOnce(new Error("Recorder is unavailable"));
+    await manager.updateTrails(hass, ["person.walker"]);
+    expect(addedLayers).toHaveLength(0);
+    expect(manager.trailCount).toBe(0);
+    expect(manager.getTrailPositions()).toEqual([]);
+    manager.destroy();
   });
 });
 
