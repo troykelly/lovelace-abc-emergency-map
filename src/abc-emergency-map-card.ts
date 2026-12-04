@@ -19,6 +19,7 @@ import { isPolygonGeometryType, polygonExtentCache } from "./geometry-utils";
 import { loadLeaflet, injectLeafletCSS } from "./leaflet-loader";
 import { resolveTileProvider } from "./tile-providers";
 import { EntityMarkerManager, getAllEntities } from "./entity-markers";
+import { NativeGeoLocationSourceIndex } from "./state-update-tracker";
 import { ZoneManager, getAllZones } from "./zone-renderer";
 import { BoundsManager } from "./bounds-manager";
 import { HistoryTrailManager } from "./history-trails";
@@ -65,6 +66,9 @@ export class ABCEmergencyMapCard extends LitElement {
 
   /** Entity marker manager */
   private _markerManager?: EntityMarkerManager;
+
+  /** Native source index, updated by the existing bounded StateUpdateTracker stream. */
+  private _nativeSourceIndex?: NativeGeoLocationSourceIndex;
 
   /** Zone renderer manager */
   private _zoneManager?: ZoneManager;
@@ -346,6 +350,8 @@ export class ABCEmergencyMapCard extends LitElement {
     if (!this._config) return;
     this._stateEventSubscription.stop();
     this._stateEventConnection = hass.connection;
+    const nativeSourceIndex = new NativeGeoLocationSourceIndex(hass.states);
+    this._nativeSourceIndex = nativeSourceIndex;
     const tracker = new StateUpdateTracker(
       [...(this._config.entity ? [this._config.entity] : []), ...(this._config.entities ?? [])],
       this._config.geo_location_sources ?? [],
@@ -357,7 +363,15 @@ export class ABCEmergencyMapCard extends LitElement {
     this._stateTracker = tracker;
     this._stateEventSubscription.start(
       (callback) => hass.connection.subscribeEvents<StateChangedEventLike>(callback, "state_changed"),
-      (event) => tracker.handle(event as StateChangedEventLike),
+      (event) => {
+        const stateEvent = event as StateChangedEventLike;
+        tracker.handle(stateEvent);
+        const entityId = stateEvent.data?.entity_id;
+        if (entityId?.startsWith("geo_location.")) {
+          nativeSourceIndex.apply(entityId, (stateEvent.data?.new_state as import("home-assistant-js-websocket").HassEntity | null) ?? null);
+          tracker.markRelevant(entityId);
+        }
+      },
       () => {
         if (this._config?.show_zones !== false) {
           for (const entityId of Object.keys(hass.states)) {
@@ -498,6 +512,7 @@ export class ABCEmergencyMapCard extends LitElement {
       // Add the tile layer using the configured provider
       this._updateTileLayer();
 
+      // Native source index is seeded and updated by the bounded state tracker.
       // Initialize entity marker manager
       this._markerManager = new EntityMarkerManager(this._map);
 
@@ -724,6 +739,8 @@ export class ABCEmergencyMapCard extends LitElement {
       this._tileLayer = undefined;
     }
 
+    this._nativeSourceIndex = undefined;
+
     // Destroy marker manager
     if (this._markerManager) {
       this._markerManager.destroy();
@@ -844,7 +861,7 @@ export class ABCEmergencyMapCard extends LitElement {
 
     // Update entity markers (includes both static entities and geo_location_sources)
     const allEntities = this._markerManager
-      ? getAllEntities(this.hass, this._config)
+      ? getAllEntities(this.hass, this._config, this._nativeSourceIndex)
       : [];
 
     // Determine if we should hide markers for polygon entities

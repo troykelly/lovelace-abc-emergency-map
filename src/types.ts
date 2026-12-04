@@ -172,6 +172,11 @@ export interface ABCEmergencyMapCardConfig extends LovelaceCardConfig {
    */
   geo_location_sources?: string[];
   /**
+   * Exact native Home Assistant `geo_location` entity `attributes.source`
+   * values to include. All matching entities are included, even across instances.
+   */
+  native_geo_location_sources?: string[];
+  /**
    * Color preset for alert levels.
    * Built-in options: "australian" (default), "us_nws", "eu_meteo", "high_contrast"
    */

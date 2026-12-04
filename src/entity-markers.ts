@@ -14,6 +14,8 @@ import type {
   ABCEmergencyMapCardConfig,
 } from "./types";
 import { DOMAIN_COLORS, DOMAIN_ICONS } from "./types";
+import type { NativeGeoLocationSourceIndex } from "./state-update-tracker";
+export { NativeGeoLocationSourceIndex } from "./state-update-tracker";
 
 /** Domains that support location tracking */
 const LOCATION_DOMAINS: MarkerEntityDomain[] = [
@@ -133,6 +135,18 @@ export function getEntityIdsFromSources(
 }
 
 /**
+ * Gets geo_location entity IDs whose native Home Assistant source matches the
+ * configured source names. Matching all entities with the same source value is
+ * intentional: an integration can expose the source across multiple entries.
+ */
+export function getEntityIdsFromNativeSources(
+  index: NativeGeoLocationSourceIndex,
+  sourceNames: string[]
+): string[] {
+  return index.getEntityIds(sourceNames);
+}
+
+/**
  * Gets explicitly configured entities from card config.
  */
 export function getConfiguredEntities(
@@ -170,7 +184,7 @@ export function getConfiguredEntities(
 /**
  * Gets all entities to display, combining:
  * 1. Explicitly configured entities (entity, entities)
- * 2. Dynamically discovered entities from geo_location_sources
+ * 2. Entities discovered from legacy list sources or native source names
  *
  * This allows cards to be configured with both static entity IDs and
  * dynamic sources that discover entities based on filter criteria.
@@ -181,7 +195,8 @@ export function getConfiguredEntities(
  */
 export function getAllEntities(
   hass: HomeAssistant,
-  config: ABCEmergencyMapCardConfig
+  config: ABCEmergencyMapCardConfig,
+  nativeSourceIndex?: NativeGeoLocationSourceIndex
 ): EntityMarkerData[] {
   const processedIds = new Set<string>();
   const entities: EntityMarkerData[] = [];
@@ -195,7 +210,7 @@ export function getAllEntities(
     }
   }
 
-  // 2. Add entities discovered from geo_location_sources
+  // 2. Add entities discovered from legacy sensor/binary_sensor list sources.
   if (config.geo_location_sources && config.geo_location_sources.length > 0) {
     const sourceEntityIds = getEntityIdsFromSources(hass, config.geo_location_sources);
 
@@ -215,6 +230,18 @@ export function getAllEntities(
       } else {
         console.warn(`ABC Emergency Map: Entity ${entityId} has no valid coordinates`);
       }
+    }
+  }
+
+  // 3. Add native Home Assistant geolocation entities by exact source value.
+  const nativeSourceNames = config.native_geo_location_sources ?? [];
+  if (nativeSourceNames.length > 0 && nativeSourceIndex) {
+    for (const entityId of getEntityIdsFromNativeSources(nativeSourceIndex, nativeSourceNames)) {
+      if (processedIds.has(entityId)) continue;
+      processedIds.add(entityId);
+      const entity = hass.states[entityId];
+      const data = entity && extractEntityMarkerData(entityId, entity);
+      if (data) entities.push(data);
     }
   }
 

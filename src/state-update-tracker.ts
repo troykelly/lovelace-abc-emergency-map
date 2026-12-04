@@ -4,6 +4,48 @@ export interface StateChangedEventLike {
 
 const MEMBER_KEYS = ["entity_ids", "containing_entity_ids"] as const;
 
+export class NativeGeoLocationSourceIndex {
+  private readonly sourceByEntity = new Map<string, string>();
+  private readonly entitiesBySource = new Map<string, Set<string>>();
+
+  constructor(states: Record<string, { attributes: Record<string, unknown> }>) {
+    for (const [entityId, state] of Object.entries(states)) this.apply(entityId, state);
+  }
+
+  public apply(entityId: string, state: { attributes?: Record<string, unknown> } | null): void;
+  public apply(event: { data?: { entity_id?: string; new_state?: { attributes?: Record<string, unknown> } | null } }): void;
+  public apply(
+    entityOrEvent: string | StateChangedEventLike,
+    state?: { attributes?: Record<string, unknown> } | null
+  ): void {
+    const entityId = typeof entityOrEvent === "string" ? entityOrEvent : entityOrEvent.data?.entity_id;
+    if (!entityId?.startsWith("geo_location.")) return;
+    const oldSource = this.sourceByEntity.get(entityId);
+    if (oldSource) {
+      this.sourceByEntity.delete(entityId);
+      const oldEntities = this.entitiesBySource.get(oldSource);
+      oldEntities?.delete(entityId);
+      if (oldEntities?.size === 0) this.entitiesBySource.delete(oldSource);
+    }
+    const source = (typeof entityOrEvent === "string" ? state : entityOrEvent.data?.new_state)?.attributes?.source;
+    if (typeof source !== "string" || !source.trim()) return;
+    this.sourceByEntity.set(entityId, source);
+    const ids = this.entitiesBySource.get(source) ?? new Set<string>();
+    ids.add(entityId);
+    this.entitiesBySource.set(source, ids);
+  }
+
+  public getSourceNames(): string[] {
+    return [...this.entitiesBySource.keys()].sort((a, b) => a.localeCompare(b));
+  }
+
+  public getEntityIds(sources: Iterable<string>): string[] {
+    const result = new Set<string>();
+    for (const source of sources) for (const id of this.entitiesBySource.get(source) ?? []) result.add(id);
+    return [...result];
+  }
+}
+
 /** Tracks relevant HA state events without enumerating the global state map. */
 export class StateUpdateTracker {
   private readonly configured = new Set<string>();
@@ -38,6 +80,11 @@ export class StateUpdateTracker {
   clearZones(): void {
     this.zones.clear();
     this.zonesEnabled = false;
+  }
+
+  public markRelevant(entityId: string): void {
+    this.pending.add(entityId);
+    this.pendingRelevant = true;
   }
 
   handle(event: StateChangedEventLike): void {
