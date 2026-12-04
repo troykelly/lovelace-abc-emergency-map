@@ -1,0 +1,137 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { BoundsManager } from "./bounds-manager";
+
+interface FakeBounds {
+  points: [number, number][];
+  isValid: () => boolean;
+  extend: (point: [number, number]) => FakeBounds;
+  getNorthEast: () => { lat: number; lng: number; distanceTo: (other: { lat: number; lng: number }) => number };
+  getSouthWest: () => { lat: number; lng: number };
+  getCenter: () => [number, number];
+}
+
+function makeBounds(points: [number, number][] = []): FakeBounds {
+  const bounds: FakeBounds = {
+    points,
+    isValid: () => bounds.points.length > 0,
+    extend(point) {
+      bounds.points.push(point);
+      return bounds;
+    },
+    getSouthWest() {
+      return {
+        lat: Math.min(...bounds.points.map(([lat]) => lat)),
+        lng: Math.min(...bounds.points.map(([, lng]) => lng)),
+      };
+    },
+    getNorthEast() {
+      const northEast = {
+        lat: Math.max(...bounds.points.map(([lat]) => lat)),
+        lng: Math.max(...bounds.points.map(([, lng]) => lng)),
+      };
+      return {
+        ...northEast,
+        distanceTo: (other) => Math.hypot(northEast.lat - other.lat, northEast.lng - other.lng) * 111_000,
+      };
+    },
+    getCenter() {
+      const southWest = bounds.getSouthWest();
+      const northEast = bounds.getNorthEast();
+      return [(southWest.lat + northEast.lat) / 2, (southWest.lng + northEast.lng) / 2];
+    },
+  };
+  return bounds;
+}
+
+function fakeMap() {
+  const handlers: Record<string, (() => void)[]> = {};
+  return {
+    handlers,
+    fitBounds: vi.fn(),
+    setView: vi.fn(),
+    on: vi.fn((event: string, handler: () => void) => {
+      (handlers[event] ??= []).push(handler);
+    }),
+    once: vi.fn((event: string, handler: () => void) => {
+      const wrapped = () => {
+        handlers[event] = handlers[event].filter((registered) => registered !== wrapped);
+        handler();
+      };
+      (handlers[event] ??= []).push(wrapped);
+    }),
+    fire(event: string) {
+      handlers[event]?.forEach((handler) => handler());
+    },
+  };
+}
+
+const config = { type: "custom:abc-emergency-map-card" as const, auto_fit: true, default_zoom: 10 };
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.stubGlobal("L", {
+    latLngBounds: (points: [number, number][] = []) => makeBounds([...points]),
+  });
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe("BoundsManager auto-fit", () => {
+  it("fits initially but ignores unchanged extents and unrelated state updates", () => {
+    const map = fakeMap();
+    const manager = new BoundsManager(map as never, config);
+    const positions: [number, number][] = [[-33.9, 151.2], [-34, 151.1]];
+
+    manager.fitToPositions(positions);
+    vi.advanceTimersByTime(300);
+    expect(map.fitBounds).toHaveBeenCalledTimes(1);
+    map.fire("moveend");
+
+    manager.fitToPositions([...positions]);
+    manager.fitToPositions([...positions]);
+    vi.advanceTimersByTime(1000);
+    expect(map.fitBounds).toHaveBeenCalledTimes(1);
+    manager.destroy();
+  });
+
+  it("fits a genuinely changed extent once", () => {
+    const map = fakeMap();
+    const manager = new BoundsManager(map as never, config);
+    manager.fitToPositions([[-33.9, 151.2], [-34, 151.1]]);
+    vi.advanceTimersByTime(300);
+    manager.fitToPositions([[-33.9, 151.2], [-34, 151.1], [-35, 150]]);
+    vi.advanceTimersByTime(300);
+    expect(map.fitBounds).toHaveBeenCalledTimes(2);
+    manager.destroy();
+  });
+
+  it("does not run a pending auto-fit after the user changes zoom", () => {
+    const map = fakeMap();
+    const manager = new BoundsManager(map as never, config);
+    manager.fitToPositions([[-33.9, 151.2], [-34, 151.1]]);
+    vi.advanceTimersByTime(300);
+    expect(map.fitBounds).toHaveBeenCalledTimes(1);
+    map.fire("moveend");
+
+    manager.fitToPositions([[-35, 150], [-36, 149]]);
+    map.fire("zoomstart");
+    vi.advanceTimersByTime(300);
+    expect(map.fitBounds).toHaveBeenCalledTimes(1);
+    manager.destroy();
+  });
+
+  it("allows explicit fit after manual interaction", () => {
+    const map = fakeMap();
+    const manager = new BoundsManager(map as never, config);
+    manager.fitToPositions([[-33.9, 151.2], [-34, 151.1]]);
+    vi.advanceTimersByTime(300);
+    map.fire("zoomstart");
+    manager.fitToPositions([[-35, 150], [-36, 149]], true);
+    vi.advanceTimersByTime(0);
+    expect(map.fitBounds).toHaveBeenCalledTimes(2);
+    manager.destroy();
+  });
+});
