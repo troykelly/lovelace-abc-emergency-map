@@ -97,6 +97,7 @@ export class ABCEmergencyMapCard extends LitElement {
   /** Previous marker visibility state for change detection */
   private _previousMarkersVisible = true;
 
+
   static styles = styles;
 
   /**
@@ -314,12 +315,58 @@ export class ABCEmergencyMapCard extends LitElement {
    */
   protected updated(changedProperties: PropertyValues): void {
     super.updated(changedProperties);
-    if (changedProperties.has("hass") && this._map) {
-      // Check if theme changed and update tiles if needed
-      this._checkThemeChange();
-      this._updateTileLayer();
-      this._updateMapData();
+    if (changedProperties.has("hass") && this._map && this.hass) {
+      const previousHass = changedProperties.get("hass") as HomeAssistant | undefined;
+      const stateChanged = this._hasRelevantStateChanged(previousHass, this.hass);
+      const themeChanged = this._isDarkMode() !== this._currentDarkMode;
+
+      if (themeChanged) {
+        this._checkThemeChange();
+        this._updateTileLayer();
+      }
+      if (stateChanged) {
+        this._updateMapData();
+      }
     }
+  }
+
+  /** Only refresh map data when a configured, discovered, or zone state changed. */
+  private _hasRelevantStateChanged(
+    previousHass: HomeAssistant | undefined,
+    currentHass: HomeAssistant
+  ): boolean {
+    if (!previousHass) return true;
+
+    const relevant = new Set<string>([
+      ...(this._config?.entity ? [this._config.entity] : []),
+      ...(this._config?.entities ?? []),
+      ...(this._config?.geo_location_sources ?? []),
+    ]);
+
+    // Sources can dynamically list geo_location entities; include those IDs
+    // from both snapshots so additions and removals trigger a refresh.
+    const ids = new Set([...relevant]);
+    for (const sourceId of this._config?.geo_location_sources ?? []) {
+      for (const hass of [previousHass, currentHass]) {
+        const attrs = hass.states[sourceId]?.attributes;
+        for (const key of ["entity_ids", "containing_entity_ids"]) {
+          const values = attrs?.[key];
+          if (Array.isArray(values)) {
+            for (const id of values) if (typeof id === "string") ids.add(id);
+          }
+        }
+      }
+    }
+    for (const hass of [previousHass, currentHass]) {
+      for (const id of Object.keys(hass.states)) {
+        if (id.startsWith("zone.")) ids.add(id);
+      }
+    }
+
+    for (const id of ids) {
+      if (previousHass.states[id] !== currentHass.states[id]) return true;
+    }
+    return false;
   }
 
   /**
@@ -786,7 +833,6 @@ export class ABCEmergencyMapCard extends LitElement {
     if (this._zoneManager) {
       this._zoneManager.updateConfig(this._config);
       const zones = getAllZones(this.hass);
-      console.log("ABC Emergency Map: Found zones:", zones.length, zones.map(z => z.entityId));
       this._zoneManager.updateZones(zones);
     }
 
@@ -794,7 +840,6 @@ export class ABCEmergencyMapCard extends LitElement {
     const allEntities = this._markerManager
       ? getAllEntities(this.hass, this._config)
       : [];
-    console.log("ABC Emergency Map: Found entities:", allEntities.length, allEntities.map(e => e.entityId));
 
     // Determine if we should hide markers for polygon entities
     const hideMarkersForPolygons = this._config.hide_markers_for_polygons ??
@@ -901,9 +946,6 @@ export class ABCEmergencyMapCard extends LitElement {
 
       // Note: History trail positions are not included in bounds calculation
       // to avoid sudden map jumps when history loads
-
-      console.log("ABC Emergency Map: Total positions for bounds:", positions.length, positions);
-      console.log("ABC Emergency Map: Polygon bounds:", polygonBounds?.toBBoxString());
 
       // Fit bounds to show all positions, including polygon bounds
       this._boundsManager.fitToPositionsAndBounds(positions, polygonBounds);
