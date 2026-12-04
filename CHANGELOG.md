@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Viewport Stability** - Avoid refits for unchanged state and preserve manual map framing.
 - **Marker Threshold Documentation** - Clarify that polygon markers appear at or above the bounding-box extent threshold.
+- **Tile Provider Defaults** - Preserve Leaflet's default subdomains for Mapbox and custom tile URLs when no subdomains are configured.
 - **State Update Performance and Privacy** - Process relevant Home Assistant state events and remove sensitive debug output.
 
 ## [1.2.1] - 2026-01-10
