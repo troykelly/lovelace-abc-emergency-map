@@ -69,6 +69,8 @@ export class ABCEmergencyMapCard extends LitElement {
   /** Native source index, updated incrementally from HA state_changed events. */
   private _nativeSourceIndex?: NativeGeoLocationSourceIndex;
   private _nativeSourceUnsubscribe?: () => Promise<void>;
+  private _nativeSourceConnection?: HomeAssistant["connection"];
+  private _nativeSourceGeneration = 0;
 
   /** Zone renderer manager */
   private _zoneManager?: ZoneManager;
@@ -333,6 +335,7 @@ export class ABCEmergencyMapCard extends LitElement {
       if (this._stateEventConnection !== this.hass.connection) {
         this._configureStateTracker(this.hass);
       }
+      this._ensureNativeSourceSubscription();
       const stateChanged = this._stateTracker?.consume() ?? !previousHass;
       const themeChanged = this._isDarkMode() !== this._currentDarkMode;
 
@@ -373,6 +376,44 @@ export class ABCEmergencyMapCard extends LitElement {
         }
       }
     );
+  }
+
+  private _ensureNativeSourceSubscription(): void {
+    if (!this.hass?.connection || this._nativeSourceConnection === this.hass.connection) return;
+
+    const connection = this.hass.connection;
+    const generation = ++this._nativeSourceGeneration;
+    this._nativeSourceConnection = connection;
+    this._nativeSourceIndex = new NativeGeoLocationSourceIndex(this.hass.states);
+    if (this._nativeSourceUnsubscribe) {
+      void this._nativeSourceUnsubscribe();
+      this._nativeSourceUnsubscribe = undefined;
+    }
+
+    void connection.subscribeEvents(
+      (event: { data?: { entity_id?: string; new_state?: import("home-assistant-js-websocket").HassEntity | null } }) => {
+        if (generation !== this._nativeSourceGeneration || connection !== this.hass?.connection) return;
+        const entityId = event.data?.entity_id;
+        if (!entityId) return;
+        this._nativeSourceIndex?.apply({
+          entity_id: entityId,
+          new_state: event.data?.new_state ?? null,
+        });
+        if (entityId.startsWith("geo_location.") && this._map) this._updateMapData();
+      },
+      "state_changed"
+    ).then((unsubscribe) => {
+      if (generation !== this._nativeSourceGeneration || connection !== this.hass?.connection) {
+        void unsubscribe();
+        return;
+      }
+      this._nativeSourceUnsubscribe = unsubscribe;
+    }).catch((error: unknown) => {
+      if (generation === this._nativeSourceGeneration) {
+        console.warn("ABC Emergency Map: Native geolocation source subscription failed", error);
+        this._nativeSourceConnection = undefined;
+      }
+    });
   }
 
   /**
@@ -502,20 +543,8 @@ export class ABCEmergencyMapCard extends LitElement {
       // Add the tile layer using the configured provider
       this._updateTileLayer();
 
-      // Seed native source lookup once, then maintain it from HA events.
-      this._nativeSourceIndex = new NativeGeoLocationSourceIndex(this.hass.states);
-      this._nativeSourceUnsubscribe = await this.hass.connection.subscribeEvents(
-        (event: { data?: { entity_id?: string; new_state?: import("home-assistant-js-websocket").HassEntity | null } }) => {
-          const entityId = event.data?.entity_id;
-          if (!entityId) return;
-          this._nativeSourceIndex?.apply({
-            entity_id: entityId,
-            new_state: event.data?.new_state ?? null,
-          });
-          if (entityId.startsWith("geo_location.") && this._map) this._updateMapData();
-        },
-        "state_changed"
-      );
+      // Seed and subscribe to native geolocation source changes.
+      this._ensureNativeSourceSubscription();
 
       // Initialize entity marker manager
       this._markerManager = new EntityMarkerManager(this._map);
@@ -743,7 +772,9 @@ export class ABCEmergencyMapCard extends LitElement {
       this._tileLayer = undefined;
     }
 
-    // Stop the native source event subscription before map resources are removed.
+    // Invalidate callbacks, including subscriptions still awaiting resolution.
+    this._nativeSourceGeneration += 1;
+    this._nativeSourceConnection = undefined;
     if (this._nativeSourceUnsubscribe) {
       void this._nativeSourceUnsubscribe();
       this._nativeSourceUnsubscribe = undefined;

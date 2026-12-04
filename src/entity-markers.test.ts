@@ -28,21 +28,22 @@ function geo(source: string, latitude: number, longitude: number): State {
 }
 
 describe("native geolocation sources", () => {
-  it("matches exact source values and unions same-name collisions", () => {
-    const first = geo("ABC Emergency", -33.86, 151.2);
-    const second = geo("ABC Emergency", -37.81, 144.96);
-    const other = geo("Other provider", -27.47, 153.02);
+  it("matches exact source values across two instances and resolves same-name collisions", () => {
     const hass = hassWith({
-      "geo_location.incident_nsw": first,
-      "geo_location.incident_vic": second,
-      "geo_location.incident_other": other,
-      "sensor.abc_source": { ...geo("ABC Emergency", 0, 0), attributes: { entity_ids: [] } },
+      "geo_location.instance_a_incident": geo("ABC Emergency", -33.86, 151.2),
+      "geo_location.instance_b_incident": geo("ABC Emergency", -37.81, 144.96),
+      "geo_location.other_instance_incident": geo("Other provider", -27.47, 153.02),
     });
+    const index = new NativeGeoLocationSourceIndex(hass.states);
 
-    expect(getEntityIdsFromNativeSources(new NativeGeoLocationSourceIndex(hass.states), ["ABC Emergency"])).toEqual([
-      "geo_location.incident_nsw",
-      "geo_location.incident_vic",
+    expect(getEntityIdsFromNativeSources(index, ["ABC Emergency"])).toEqual([
+      "geo_location.instance_a_incident",
+      "geo_location.instance_b_incident",
     ]);
+    expect(getEntityIdsFromNativeSources(index, ["Other provider"])).toEqual([
+      "geo_location.other_instance_incident",
+    ]);
+    expect(getEntityIdsFromNativeSources(index, ["ABC Emergency", "Other provider"])).toHaveLength(3);
   });
 
   it("returns no matches for empty or missing source selections", () => {
