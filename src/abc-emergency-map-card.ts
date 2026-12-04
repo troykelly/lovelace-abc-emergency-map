@@ -560,13 +560,10 @@ export class ABCEmergencyMapCard extends LitElement {
       this.hass?.config?.latitude !== undefined &&
       this.hass?.config?.longitude !== undefined
     ) {
-      console.log("ABC Emergency Map: Using HA home location:",
-        this.hass.config.latitude, this.hass.config.longitude);
       return [this.hass.config.latitude, this.hass.config.longitude];
     }
 
     // Fall back to center of Australia
-    console.log("ABC Emergency Map: No HA location, using default:", DEFAULT_CENTER);
     return DEFAULT_CENTER;
   }
 
