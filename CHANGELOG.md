@@ -53,7 +53,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Marker Visibility Controls** - New configuration options for controlling entity marker display
   - `hide_markers_for_polygons` - Hide markers for entities that have polygon boundaries (default: `true`)
-  - `marker_polygon_threshold` - Size threshold in meters; polygons larger than this still show markers
+  - `marker_polygon_threshold` - Minimum bounding-box extent in meters for showing a marker; polygons at or above the threshold show markers
   - `marker_min_zoom` / `marker_max_zoom` - Control marker visibility based on zoom level
 - **Screen Reader Announcements** - Announces marker count changes for accessibility
 - **Semantic Popup HTML** - Improved popup structure for screen readers with proper headings and landmarks

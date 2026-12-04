@@ -109,12 +109,11 @@ export interface ABCEmergencyMapCardConfig extends LovelaceCardConfig {
    */
   marker_min_zoom?: number;
   /**
-   * Size threshold in meters for hiding markers based on polygon size.
-   * Markers are hidden for polygons smaller than this extent.
-   * Large polygons (weather warnings) benefit from centroid markers,
-   * while small polygons (bushfire perimeters) are obscured by markers.
+   * Minimum polygon bounding-box extent in meters for showing a marker.
+   * Polygons below this extent hide their marker; equality and larger extents show it.
+   * The polygon itself remains visible regardless of this marker filter.
    * When undefined, all polygon sizes use the same visibility logic.
-   * @example marker_polygon_threshold: 5000 // Hide markers for polygons < 5km extent
+   * @example marker_polygon_threshold: 5000 // Show markers for extents >= 5km
    */
   marker_polygon_threshold?: number;
   /** Tile provider identifier or 'custom' for custom URL */
