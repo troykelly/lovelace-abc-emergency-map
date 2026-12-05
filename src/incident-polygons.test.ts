@@ -578,3 +578,92 @@ describe("IncidentPolygonManager popup DOM (#127)", () => {
     expect(el.querySelector("a")).toBeNull();
   });
 });
+
+describe("IncidentPolygonManager polygon enable/disable (#115)", () => {
+  const polygon = {
+    type: "Polygon",
+    coordinates: [[[151, -33], [152, -33], [152, -34], [151, -34], [151, -33]]],
+  };
+
+  function makeEntity(id: string) {
+    return {
+      entity_id: id,
+      state: "active",
+      attributes: {
+        friendly_name: "Fire",
+        latitude: -33.5,
+        longitude: 151.5,
+        alert_level: "severe",
+        geojson: polygon,
+      },
+      last_changed: "2026-01-01T00:00:00Z",
+      last_updated: "2026-01-01T00:00:00Z",
+      context: { id: "t", parent_id: null, user_id: null },
+    };
+  }
+
+  let created: Array<{ remove: ReturnType<typeof vi.fn>; addTo: () => unknown }>;
+
+  beforeEach(() => {
+    created = [];
+    vi.stubGlobal("L", {
+      geoJSON: () => {
+        const layer = {
+          remove: vi.fn(),
+          addData: vi.fn(),
+          clearLayers: vi.fn(),
+          setStyle: vi.fn(),
+          bindPopup: vi.fn(),
+          eachLayer: vi.fn(),
+          getBounds: vi.fn(() => ({ isValid: () => true, extend: vi.fn() })),
+          addTo() {
+            created.push(layer);
+            return layer;
+          },
+        };
+        return layer;
+      },
+    });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("removes footprints when polygons are disabled at runtime", () => {
+    const manager = new IncidentPolygonManager({} as never, { type: "custom:abc-emergency-map-card" } as never);
+    const id = "geo_location.a";
+    const hass = { states: { [id]: makeEntity(id) } } as never;
+    manager.updatePolygonsForEntities(hass, [id]);
+    expect(manager.polygonCount).toBe(1);
+
+    manager.setPolygonsEnabled(false);
+    expect(created[0].remove).toHaveBeenCalled();
+    expect(manager.polygonCount).toBe(0);
+    expect(manager.getPolygonBounds()).toBeNull();
+  });
+
+  it("creates no duplicate footprint when polygons are re-enabled", () => {
+    const manager = new IncidentPolygonManager({} as never, { type: "custom:abc-emergency-map-card" } as never);
+    const id = "geo_location.a";
+    const hass = { states: { [id]: makeEntity(id) } } as never;
+    manager.updatePolygonsForEntities(hass, [id]);
+    manager.setPolygonsEnabled(false);
+    manager.updatePolygonsForEntities(hass, [id]); // disabled: no drawing
+    expect(manager.polygonCount).toBe(0);
+
+    manager.setPolygonsEnabled(true);
+    manager.updatePolygonsForEntities(hass, [id]);
+    expect(manager.polygonCount).toBe(1);
+  });
+
+  it("never draws a footprint while polygons are disabled from startup", () => {
+    const manager = new IncidentPolygonManager({} as never, { type: "custom:abc-emergency-map-card" } as never);
+    manager.setPolygonsEnabled(false);
+    const id = "geo_location.a";
+    manager.updatePolygonsForEntities({ states: { [id]: makeEntity(id) } } as never, [id]);
+    expect(created).toHaveLength(0);
+    expect(manager.polygonCount).toBe(0);
+    expect(manager.getIncidentPositions()).toEqual([]);
+  });
+});
