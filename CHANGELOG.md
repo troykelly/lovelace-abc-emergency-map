@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **Stale geo-location markers while unavailable** - `geo_location` entities in `unavailable` or `unknown` state no longer render their retained last coordinates as a current map marker (fixes #162)
+- **Stale geo-location markers while unavailable** - `geo_location` entities in `unavailable` or `unknown` state no longer render their retained last coordinates as a current map marker
   - `device_tracker` and `person` markers are unchanged
 - **Unchanged-state viewport refits** - Unrelated Home Assistant state updates no longer move the map (fixes #114)
   - Auto-fit compares the complete extent, including polygon bounds, instead of the HA snapshot identity
