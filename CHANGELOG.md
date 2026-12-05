@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.7] - 2026-12-05
+
 ### Fixed
 
 - **Batched trail history and discarded late results** - History is requested in batches of up to 10 entities per `history/history_during_period` call (one request per batch, not one per entity), and unchanged selections are not refetched on unrelated state churn (#119)
