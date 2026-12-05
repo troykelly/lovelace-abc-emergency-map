@@ -32,11 +32,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [1.2.2] - 2026-12-04
 
-### Added
-
-- **Native Home Assistant Geolocation Sources** - Select exact `geo_location.attributes.source` values as native sources, while retaining the existing sensor-list configuration.
-- **History Trail Recorder Compatibility** - Decode compact Home Assistant recorder rows and render valid movement trails without bridging data gaps.
-
 ### Changed
 
 - **Viewport Stability** - Avoid refits for unchanged state and preserve manual map framing.
