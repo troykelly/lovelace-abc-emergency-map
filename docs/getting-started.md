@@ -102,7 +102,7 @@ geo_location_sources:
   - sensor.abc_emergency_YOUR_INSTANCE_incidents_total
 ```
 
-Replace `YOUR_INSTANCE` with your ABC Emergency integration instance name.
+Replace `YOUR_INSTANCE` with the identifier in your sensor entity ID. This legacy field accepts sensor or binary_sensor entity IDs that expose incident entity lists.
 
 ---
 
@@ -118,6 +118,17 @@ geo_location_sources:
 ```
 
 > **Important:** You must configure `geo_location_sources` to tell the card where to find incident data. This is the sensor entity from the ABC Emergency integration that lists incident entity IDs. Without this, the map will be empty.
+
+### Use Native Home Assistant Geolocation Sources
+
+You can select native Home Assistant source names instead of sensor entity IDs. Find the exact `source` value in a `geo_location` entity's attributes. The card includes all matching entities, including entities from two integrations that share one value.
+
+```yaml
+native_geo_location_sources:
+  - "ABC Emergency"
+```
+
+Keep `geo_location_sources` unchanged when your dashboard already uses sensor or binary_sensor entity IDs.
 
 ### Finding Your Sensor Name
 

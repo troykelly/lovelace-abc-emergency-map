@@ -1,0 +1,97 @@
+import { describe, expect, it } from "vitest";
+import { getAllEntities, getEntityIdsFromNativeSources, NativeGeoLocationSourceIndex } from "./entity-markers";
+import type { ABCEmergencyMapCardConfig } from "./types";
+import type { HomeAssistant } from "custom-card-helpers";
+
+type State = {
+  entity_id: string;
+  state: string;
+  attributes: Record<string, unknown>;
+  last_updated: string;
+};
+
+function hassWith(states: Record<string, State>): HomeAssistant {
+  return { states } as unknown as HomeAssistant;
+}
+
+const baseConfig: ABCEmergencyMapCardConfig = {
+  type: "custom:abc-emergency-map-card",
+};
+
+function geo(source: string, latitude: number, longitude: number): State {
+  return {
+    entity_id: "",
+    state: "active",
+    attributes: { source, latitude, longitude },
+    last_updated: "2026-01-01T00:00:00Z",
+  };
+}
+
+describe("native geolocation sources", () => {
+  it("matches exact source values across two instances and resolves same-name collisions", () => {
+    const hass = hassWith({
+      "geo_location.instance_a_incident": geo("ABC Emergency", -33.86, 151.2),
+      "geo_location.instance_b_incident": geo("ABC Emergency", -37.81, 144.96),
+      "geo_location.other_instance_incident": geo("Other provider", -27.47, 153.02),
+    });
+    const index = new NativeGeoLocationSourceIndex(hass.states);
+
+    expect(getEntityIdsFromNativeSources(index, ["ABC Emergency"])).toEqual([
+      "geo_location.instance_a_incident",
+      "geo_location.instance_b_incident",
+    ]);
+    expect(getEntityIdsFromNativeSources(index, ["Other provider"])).toEqual([
+      "geo_location.other_instance_incident",
+    ]);
+    expect(getEntityIdsFromNativeSources(index, ["ABC Emergency", "Other provider"])).toHaveLength(3);
+  });
+
+  it("returns no matches for empty or missing source selections", () => {
+    const hass = hassWith({ "geo_location.a": geo("Present", -33, 151) });
+    const index = new NativeGeoLocationSourceIndex(hass.states);
+    expect(getEntityIdsFromNativeSources(index, [])).toEqual([]);
+    expect(getEntityIdsFromNativeSources(index, ["Missing"])).toEqual([]);
+  });
+
+  it("deduplicates native discoveries against explicit and legacy entities", () => {
+    const target = geo("ABC Emergency", -33.86, 151.2);
+    const source = {
+      entity_id: "sensor.list",
+      state: "1",
+      attributes: { entity_ids: ["geo_location.incident"] },
+      last_updated: "2026-01-01T00:00:00Z",
+    };
+    const hass = hassWith({
+      "geo_location.incident": target,
+      "sensor.list": source,
+    });
+    const result = getAllEntities(hass, {
+      ...baseConfig,
+      entity: "geo_location.incident",
+      geo_location_sources: ["sensor.list"],
+      native_geo_location_sources: ["ABC Emergency"],
+    }, new NativeGeoLocationSourceIndex(hass.states));
+    expect(result.map((entity) => entity.entityId)).toEqual(["geo_location.incident"]);
+  });
+
+  it("reflects source membership changes from current HA states", () => {
+    const first = hassWith({ "geo_location.old": geo("ABC Emergency", -33, 151) });
+    const second = hassWith({ "geo_location.new": geo("ABC Emergency", -34, 150) });
+    const firstIndex = new NativeGeoLocationSourceIndex(first.states);
+    const secondIndex = new NativeGeoLocationSourceIndex(first.states);
+    secondIndex.apply({ entity_id: "geo_location.old", new_state: null });
+    secondIndex.apply({ entity_id: "geo_location.new", new_state: second.states["geo_location.new"] });
+    expect(getEntityIdsFromNativeSources(firstIndex, ["ABC Emergency"])).toEqual(["geo_location.old"]);
+    expect(getEntityIdsFromNativeSources(secondIndex, ["ABC Emergency"])).toEqual(["geo_location.new"]);
+  });
+
+  it("does not match non-geolocation entities with the same source attribute", () => {
+    const hass = hassWith({
+      "sensor.abc_source": {
+        ...geo("ABC Emergency", -33.86, 151.2),
+        attributes: { source: "ABC Emergency", latitude: -33.86, longitude: 151.2 },
+      },
+    });
+    expect(getEntityIdsFromNativeSources(new NativeGeoLocationSourceIndex(hass.states), ["ABC Emergency"])).toEqual([]);
+  });
+});
