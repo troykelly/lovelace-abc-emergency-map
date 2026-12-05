@@ -470,3 +470,111 @@ describe("IncidentPolygonManager keeps one representation per incident (#115)", 
     expect(manager.polygonCount).toBe(1);
   });
 });
+
+/**
+ * Regression test for #127: incident popup content is a DOM node. Untrusted
+ * labels are text only; links are set only for allowed protocols; invalid links
+ * are omitted while the textual details remain.
+ */
+describe("IncidentPolygonManager popup DOM (#127)", () => {
+  const polygon = {
+    type: "Polygon",
+    coordinates: [[[151, -33], [152, -33], [152, -34], [151, -34], [151, -33]]],
+  };
+
+  function makeEntity(extra: Record<string, unknown>) {
+    return {
+      entity_id: "geo_location.a",
+      state: "active",
+      attributes: {
+        friendly_name: `Fire "A" <i>x</i>`,
+        latitude: -33.5,
+        longitude: 151.5,
+        alert_level: "severe",
+        alert_text: `Leave "now" & <b>act</b>`,
+        event_type: "Bushfire",
+        geojson: polygon,
+        ...extra,
+      },
+      last_changed: "2026-01-01T00:00:00Z",
+      last_updated: "2026-01-01T00:00:00Z",
+      context: { id: "t", parent_id: null, user_id: null },
+    };
+  }
+
+  let popups: unknown[];
+
+  beforeEach(() => {
+    popups = [];
+    vi.stubGlobal("L", {
+      geoJSON: (feature: unknown, options: { onEachFeature?: (f: unknown, l: unknown) => void }) => {
+        const layer = {
+          remove: vi.fn(),
+          addData: vi.fn(),
+          clearLayers: vi.fn(),
+          setStyle: vi.fn(),
+          bindPopup: vi.fn((content: unknown) => popups.push(content)),
+          eachLayer: vi.fn(),
+          getBounds: vi.fn(),
+          addTo() {
+            // Mirror Leaflet: onEachFeature runs once per feature on creation.
+            options?.onEachFeature?.(feature, layer);
+            return layer;
+          },
+        };
+        return layer;
+      },
+    });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  function popupFor(extra: Record<string, unknown>): HTMLElement {
+    const manager = new IncidentPolygonManager(
+      {} as never,
+      { type: "custom:abc-emergency-map-card" } as never
+    );
+    const hass = { states: { "geo_location.a": makeEntity(extra) } };
+    manager.updatePolygonsForEntities(hass as never, ["geo_location.a"]);
+    expect(popups).toHaveLength(1);
+    return popups[0] as HTMLElement;
+  }
+
+  it("builds the popup as a DOM element with textContent labels", () => {
+    const el = popupFor({});
+    expect(el).toBeInstanceOf(HTMLElement);
+    const title = el.querySelector(".incident-popup-title") as HTMLElement;
+    expect(title.textContent).toBe(`Fire "A" <i>x</i>`);
+    expect(title.querySelector("i")).toBeNull();
+    const advice = el.querySelector(".incident-popup-advice") as HTMLElement;
+    expect(advice.textContent).toBe(`Leave "now" & <b>act</b>`);
+    expect(advice.querySelector("b")).toBeNull();
+  });
+
+  it("sets an https link href as a DOM property", () => {
+    const el = popupFor({ external_link: "https://example.com/incident/1" });
+    const link = el.querySelector(".incident-popup-link a") as HTMLAnchorElement;
+    expect(link.href).toBe("https://example.com/incident/1");
+    expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+  });
+
+  it("accepts a relative Home Assistant path link", () => {
+    const el = popupFor({ external_link: "/local/incident.html" });
+    const link = el.querySelector(".incident-popup-link a") as HTMLAnchorElement;
+    expect(link.getAttribute("href")).toBe("/local/incident.html");
+  });
+
+  it("omits a javascript: link but keeps the textual details", () => {
+    const el = popupFor({ external_link: "javascript:alert(1)" });
+    expect(el.querySelector(".incident-popup-link")).toBeNull();
+    expect(el.querySelector(".incident-popup-title")?.textContent).toContain("Fire");
+    expect(el.querySelector(".incident-popup-advice")?.textContent).toContain("Leave");
+  });
+
+  it("omits a protocol-relative link", () => {
+    const el = popupFor({ external_link: "//evil.example/x" });
+    expect(el.querySelector("a")).toBeNull();
+  });
+});

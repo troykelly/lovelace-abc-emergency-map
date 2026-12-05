@@ -82,18 +82,31 @@ export function getAllZones(hass: HomeAssistant, entityIds?: Iterable<string>): 
 /**
  * Creates popup content for a zone.
  */
-function createZonePopup(zone: ZoneData): string {
-  const parts: string[] = [
-    `<strong>${zone.name}</strong>`,
-    `<br><small>${zone.entityId}</small>`,
-    `<br>Radius: ${zone.radius}m`,
-  ];
+export function createZonePopup(zone: ZoneData): HTMLElement {
+  // Untrusted name and entity ID are set with textContent, never as markup (#127).
+  const root = document.createElement("div");
+  root.className = "zone-popup";
+
+  const name = document.createElement("strong");
+  name.textContent = zone.name;
+  root.appendChild(name);
+
+  root.appendChild(document.createElement("br"));
+  const id = document.createElement("small");
+  id.textContent = zone.entityId;
+  root.appendChild(id);
+
+  root.appendChild(document.createElement("br"));
+  root.appendChild(document.createTextNode(`Radius: ${zone.radius}m`));
 
   if (zone.passive) {
-    parts.push("<br><em>Passive zone</em>");
+    root.appendChild(document.createElement("br"));
+    const passive = document.createElement("em");
+    passive.textContent = "Passive zone";
+    root.appendChild(passive);
   }
 
-  return `<div class="zone-popup">${parts.join("")}</div>`;
+  return root;
 }
 
 /**

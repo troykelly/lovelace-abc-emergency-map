@@ -14,6 +14,7 @@ import type {
   ABCEmergencyMapCardConfig,
 } from "./types";
 import { DOMAIN_COLORS, DOMAIN_ICONS } from "./types";
+import { createElement as createSafeElement, finiteNumber, safeUrl } from "./safe-content";
 
 /** Domains that support location tracking */
 const LOCATION_DOMAINS: MarkerEntityDomain[] = [
@@ -310,95 +311,88 @@ export function getAllEntities(
 }
 
 /**
- * Creates a CSS style string for a marker icon.
+ * Builds the DOM for a marker icon. The picture URL is validated and applied as
+ * a DOM style property; it is never interpolated into CSS text (#127). An
+ * invalid picture falls back to the domain-coloured icon.
  */
-function createMarkerIconStyle(
-  data: EntityMarkerData,
-  size: number
-): string {
+export function createMarkerIconElement(data: EntityMarkerData, size: number): HTMLElement {
   const color = DOMAIN_COLORS[data.domain];
-  const hasImage = !!data.picture;
+  const picture = safeUrl(data.picture);
 
-  if (hasImage) {
-    return `
-      width: ${size}px;
-      height: ${size}px;
-      border-radius: 50%;
-      border: 3px solid ${color};
-      background-image: url('${data.picture}');
-      background-size: cover;
-      background-position: center;
-      box-shadow: 0 2px 6px rgba(0,0,0,0.3);
-    `;
+  const root = document.createElement("div");
+  root.style.width = `${size}px`;
+  root.style.height = `${size}px`;
+  root.style.borderRadius = "50%";
+  root.style.boxShadow = "0 2px 6px rgba(0,0,0,0.3)";
+
+  if (picture) {
+    root.style.border = `3px solid ${color}`;
+    root.style.backgroundSize = "cover";
+    root.style.backgroundPosition = "center";
+    // The URL passed safeUrl, which rejects quotes-adjacent control characters and
+    // whitespace; it is set as a DOM style property, never spliced into markup.
+    root.style.backgroundImage = `url("${picture}")`;
+    return root;
   }
 
-  return `
-    width: ${size}px;
-    height: ${size}px;
-    border-radius: 50%;
-    background-color: ${color};
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    box-shadow: 0 2px 6px rgba(0,0,0,0.3);
-    color: white;
-    font-size: ${size * 0.5}px;
-  `;
+  root.style.backgroundColor = color;
+  root.style.display = "flex";
+  root.style.alignItems = "center";
+  root.style.justifyContent = "center";
+  root.style.color = "white";
+  root.style.fontSize = `${size * 0.5}px`;
+
+  // Fallback icon name comes from app-owned DOMAIN_ICONS, set as a DOM attribute.
+  const icon = document.createElement("ha-icon");
+  icon.setAttribute("icon", DOMAIN_ICONS[data.domain]);
+  icon.style.setProperty("--mdc-icon-size", `${size * 0.6}px`);
+  root.appendChild(icon);
+  return root;
 }
 
 /**
- * Creates the inner HTML for a marker icon.
+ * Creates the DOM popup content for an entity marker (#127). Untrusted text
+ * (name, state, entity ID) is set with textContent. Numeric telemetry is shown
+ * only when it is a finite number.
  */
-function createMarkerIconHtml(data: EntityMarkerData, size: number): string {
-  const style = createMarkerIconStyle(data, size);
+export function createPopupContent(data: EntityMarkerData): HTMLElement {
+  const uniqueId = `popup-${data.entityId.replace(/\./g, "-")}`;
 
-  if (data.picture) {
-    return `<div style="${style}"></div>`;
+  const article = document.createElement("article");
+  article.className = "entity-popup";
+  article.setAttribute("role", "dialog");
+  article.setAttribute("aria-labelledby", uniqueId);
+
+  const title = createSafeElement("h3", "entity-popup-title", data.name);
+  title.id = uniqueId;
+  article.appendChild(title);
+
+  article.appendChild(createSafeElement("small", "entity-popup-id", data.entityId));
+
+  const list = document.createElement("dl");
+  list.className = "entity-popup-details";
+
+  const addRow = (label: string, value: string, labelClass?: string) => {
+    const dt = createSafeElement("dt", labelClass, label);
+    const dd = createSafeElement("dd", undefined, value);
+    list.appendChild(dt);
+    list.appendChild(dd);
+  };
+
+  addRow("State", data.state, "sr-only");
+
+  const battery = finiteNumber(data.battery);
+  if (battery !== undefined) {
+    addRow("Battery", `${battery}%`);
   }
 
-  // Use MDI icon mapping for fallback
-  const iconName = DOMAIN_ICONS[data.domain];
-  // Convert mdi:icon-name to ha-icon format
-  return `
-    <div style="${style}">
-      <ha-icon icon="${iconName}" style="--mdc-icon-size: ${size * 0.6}px;"></ha-icon>
-    </div>
-  `;
-}
-
-/**
- * Creates a popup content HTML for an entity marker.
- * Uses semantic HTML for accessibility (dl/dt/dd structure).
- */
-export function createPopupContent(data: EntityMarkerData): string {
-  // Escape HTML to prevent XSS
-  const escape = (str: string) =>
-    str.replace(/[&<>"']/g, (c) =>
-      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c] || c)
-    );
-
-  const safeEntityId = escape(data.entityId);
-  const uniqueId = `popup-${safeEntityId.replace(/\./g, "-")}`;
-
-  const items: string[] = [
-    `<dt class="sr-only">State</dt><dd>${escape(data.state)}</dd>`,
-  ];
-
-  if (data.battery !== undefined) {
-    items.push(`<dt>Battery</dt><dd>${data.battery}%</dd>`);
+  const accuracy = finiteNumber(data.gpsAccuracy);
+  if (accuracy !== undefined) {
+    addRow("GPS Accuracy", `${accuracy}m`);
   }
 
-  if (data.gpsAccuracy !== undefined) {
-    items.push(`<dt>GPS Accuracy</dt><dd>${data.gpsAccuracy}m</dd>`);
-  }
-
-  return `
-    <article class="entity-popup" role="dialog" aria-labelledby="${uniqueId}">
-      <h3 id="${uniqueId}" class="entity-popup-title">${escape(data.name)}</h3>
-      <small class="entity-popup-id">${safeEntityId}</small>
-      <dl class="entity-popup-details">${items.join("")}</dl>
-    </article>
-  `;
+  article.appendChild(list);
+  return article;
 }
 
 /**
@@ -474,7 +468,7 @@ export class EntityMarkerManager {
   private _createIcon(data: EntityMarkerData): DivIcon {
     return L.divIcon({
       className: "entity-marker",
-      html: createMarkerIconHtml(data, this._markerSize),
+      html: createMarkerIconElement(data, this._markerSize),
       iconSize: [this._markerSize, this._markerSize],
       iconAnchor: [this._markerSize / 2, this._markerSize / 2],
       popupAnchor: [0, -this._markerSize / 2],

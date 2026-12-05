@@ -16,6 +16,7 @@ import type {
 } from "leaflet";
 import type { ABCEmergencyMapCardConfig, EmergencyIncident } from "./types";
 import { isRenderablePolygon } from "./geometry-utils";
+import { safeUrl } from "./safe-content";
 import {
   getAlertColor,
   DEFAULT_ANIMATIONS_ENABLED,
@@ -737,52 +738,83 @@ export class IncidentPolygonManager {
   }
 
   /**
-   * Binds a popup to a polygon layer.
+   * Binds a popup to a polygon layer. Content is built as DOM nodes: untrusted
+   * text uses textContent, and the link is set only when its URL is allowed (#127).
    */
   private _bindPopup(layer: Layer, incident: EmergencyIncident): void {
     const alertColor = getAlertColor(incident.alert_level, this._config);
     const alertLabel = this._getAlertLabel(incident.alert_level);
     const relativeTime = formatRelativeTime(incident.last_updated);
 
-    // Build popup content with all available information
-    const typeInfo = incident.event_type && incident.event_type !== "unknown"
-      ? `<div class="incident-popup-row"><span class="incident-popup-label">Type:</span> ${this._escapeHtml(incident.event_type)}</div>`
-      : "";
-
-    const timeInfo = relativeTime
-      ? `<div class="incident-popup-row"><span class="incident-popup-label">Updated:</span> ${relativeTime}</div>`
-      : "";
-
-    const adviceInfo = incident.alert_text
-      ? `<div class="incident-popup-advice">${this._escapeHtml(incident.alert_text)}</div>`
-      : "";
-
-    const linkInfo = incident.external_link
-      ? `<div class="incident-popup-link"><a href="${this._escapeHtml(incident.external_link)}" target="_blank" rel="noopener noreferrer">More Info →</a></div>`
-      : "";
-
     // Create unique ID for ARIA labelling
     const popupId = `incident-popup-${incident.id.replace(/[^a-zA-Z0-9]/g, "-")}`;
 
-    const content = `
-      <article class="incident-popup" role="dialog" aria-labelledby="${popupId}-title">
-        <header class="incident-popup-header" style="border-left: 4px solid ${alertColor}; padding-left: 8px;">
-          <h3 id="${popupId}-title" class="incident-popup-title">${this._escapeHtml(incident.headline)}</h3>
-        </header>
-        <div class="incident-popup-body">
-          <div class="incident-alert-badge" style="background: ${alertColor}; color: ${this._getContrastColor(alertColor)};" role="status" aria-label="Alert level: ${alertLabel}">
-            <span aria-hidden="true">${alertLabel}</span>
-          </div>
-          ${typeInfo}
-          ${timeInfo}
-          ${adviceInfo}
-          ${linkInfo}
-        </div>
-      </article>
-    `;
+    const article = document.createElement("article");
+    article.className = "incident-popup";
+    article.setAttribute("role", "dialog");
+    article.setAttribute("aria-labelledby", `${popupId}-title`);
 
-    (layer as Layer & { bindPopup: (content: string, options?: object) => void }).bindPopup(
-      content,
+    const header = document.createElement("header");
+    header.className = "incident-popup-header";
+    header.style.borderLeft = `4px solid ${alertColor}`;
+    header.style.paddingLeft = "8px";
+
+    const title = document.createElement("h3");
+    title.id = `${popupId}-title`;
+    title.className = "incident-popup-title";
+    title.textContent = incident.headline;
+    header.appendChild(title);
+    article.appendChild(header);
+
+    const body = document.createElement("div");
+    body.className = "incident-popup-body";
+
+    const badge = document.createElement("div");
+    badge.className = "incident-alert-badge";
+    badge.style.background = alertColor;
+    badge.style.color = this._getContrastColor(alertColor);
+    badge.setAttribute("role", "status");
+    badge.setAttribute("aria-label", `Alert level: ${alertLabel}`);
+    const badgeText = document.createElement("span");
+    badgeText.setAttribute("aria-hidden", "true");
+    badgeText.textContent = alertLabel;
+    badge.appendChild(badgeText);
+    body.appendChild(badge);
+
+    if (incident.event_type && incident.event_type !== "unknown") {
+      body.appendChild(this._createRow("Type:", incident.event_type));
+    }
+
+    if (relativeTime) {
+      body.appendChild(this._createRow("Updated:", relativeTime));
+    }
+
+    if (incident.alert_text) {
+      const advice = document.createElement("div");
+      advice.className = "incident-popup-advice";
+      advice.textContent = incident.alert_text;
+      body.appendChild(advice);
+    }
+
+    // Link only when the URL uses an allowed protocol (http, https, or a relative
+    // Home Assistant path). Invalid links are omitted; the text above remains.
+    const href = safeUrl(incident.external_link);
+    if (href) {
+      const linkWrap = document.createElement("div");
+      linkWrap.className = "incident-popup-link";
+      const link = document.createElement("a");
+      link.href = href;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.textContent = "More Info →";
+      linkWrap.appendChild(link);
+      body.appendChild(linkWrap);
+    }
+
+    article.appendChild(body);
+
+    (layer as Layer & { bindPopup: (content: HTMLElement, options?: object) => void }).bindPopup(
+      article,
       {
         maxWidth: 300,
         minWidth: 200,
@@ -792,12 +824,18 @@ export class IncidentPolygonManager {
   }
 
   /**
-   * Escapes HTML special characters to prevent XSS.
+   * Creates a labelled detail row; the value is set with textContent only.
    */
-  private _escapeHtml(text: string): string {
-    const div = document.createElement("div");
-    div.textContent = text;
-    return div.innerHTML;
+  private _createRow(label: string, value: string): HTMLElement {
+    const row = document.createElement("div");
+    row.className = "incident-popup-row";
+    const labelEl = document.createElement("span");
+    labelEl.className = "incident-popup-label";
+    labelEl.textContent = label;
+    row.appendChild(labelEl);
+    row.appendChild(document.createTextNode(" "));
+    row.appendChild(document.createTextNode(value));
+    return row;
   }
 
   /**
