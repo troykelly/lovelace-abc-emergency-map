@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **One valid incident representation** - When an incident's boundary changes to a point, becomes empty or malformed, or polygons are disabled, its old polygon footprint is removed from the map and from fit bounds (#115)
   - Incidents with valid coordinates stay visible as point markers when polygons are disabled (`show_warning_levels: false`); a polygon's marker is hidden only while that polygon is actually drawn
-  - Malformed or empty geometry no longer aborts the update for other incidents
+  - Malformed or empty geometry no longer aborts the update for other incidents; a polygon is drawn only when its coordinates are structurally valid (finite numeric positions, rings of at least four), otherwise the incident keeps its point marker
   - Verified in unit tests against the manager and marker rules; the rendered map (visible outline removal, marker placement) is not verified in a real browser or Home Assistant
 - **Safe popup and marker content** - Incident, entity and zone popups, and marker icons are built as DOM nodes; untrusted names, labels and alert text are shown as text (#127)
   - Links are shown only for `http`, `https` and relative Home Assistant paths; other links (for example `javascript:` or `//host` URLs) are omitted and the rest of the popup remains
