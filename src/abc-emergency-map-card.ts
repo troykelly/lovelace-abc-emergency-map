@@ -15,7 +15,7 @@ import {
   DEFAULT_HIDE_MARKERS_FOR_POLYGONS,
   validateVisibilityConfig,
 } from "./types";
-import { isPolygonGeometryType, polygonExtentCache } from "./geometry-utils";
+import { isMarkerHiddenByPolygon, polygonExtentCache } from "./geometry-utils";
 import { loadLeaflet, injectLeafletCSS } from "./leaflet-loader";
 import { waitForElementById } from "./wait-for-element";
 import { resolveTileProvider } from "./tile-providers";
@@ -877,46 +877,42 @@ export class ABCEmergencyMapCard extends LitElement {
     // Determine if we should hide markers for polygon entities
     const hideMarkersForPolygons = this._config.hide_markers_for_polygons ??
       DEFAULT_HIDE_MARKERS_FOR_POLYGONS;
+    // Polygons are drawn only when warning levels are enabled. A polygon marker
+    // may be hidden only when its polygon is actually drawn, otherwise the
+    // incident would have no representation at all (#115).
+    const polygonsRendered = this._config.show_warning_levels !== false;
     const polygonThreshold = this._config.marker_polygon_threshold;
 
     // Filter out entities that have polygon/multipolygon data (if configured)
     // Point-only geometry should always render as markers since they have no polygon bounds
-    const entitiesForMarkers = hideMarkersForPolygons
+    const entitiesForMarkers = hideMarkersForPolygons && polygonsRendered
       ? allEntities.filter(e => {
           const entity = this.hass.states[e.entityId];
           if (!entity) return true; // Keep if not found (shouldn't happen)
 
-          // Check if entity has geometry data
           const geojson = entity.attributes.geojson || entity.attributes.geometry;
           if (!geojson) return true; // No geometry = render as marker
 
-          // Check geometry type - only filter out actual polygon types
-          // Point geometry should render as a marker, not as a bare GeoJSON point
           const geometryType = (geojson as { type?: string }).type ||
             (entity.attributes.geometry_type as string);
 
-          if (isPolygonGeometryType(geometryType)) {
-            // If polygon threshold is configured, check polygon size
-            if (polygonThreshold !== undefined) {
-              const extent = polygonExtentCache.getExtent(e.entityId, geojson as GeoJSON.GeoJSON);
-              // Large polygons (>= threshold) get markers, small ones don't
-              if (extent >= polygonThreshold) {
-                console.log("ABC Emergency Map: Large polygon, showing marker:", e.entityId, "extent:", Math.round(extent), "m");
-                return true; // Show marker for large polygon
-              }
-              console.log("ABC Emergency Map: Small polygon, hiding marker:", e.entityId, "extent:", Math.round(extent), "m, threshold:", polygonThreshold, "m");
-              return false; // Hide marker for small polygon
+          if (!isMarkerHiddenByPolygon(geojson, geometryType, polygonsRendered, hideMarkersForPolygons)) {
+            return true; // Not drawn as a polygon: keep the marker (#115)
+          }
+
+          if (polygonThreshold !== undefined) {
+            const extent = polygonExtentCache.getExtent(e.entityId, geojson as GeoJSON.GeoJSON);
+            // Large polygons (>= threshold) get markers, small ones don't
+            if (extent >= polygonThreshold) {
+              console.log("ABC Emergency Map: Large polygon, showing marker:", e.entityId, "extent:", Math.round(extent), "m");
+              return true; // Show marker for large polygon
             }
-
-            console.log("ABC Emergency Map: Skipping marker for polygon entity:", e.entityId, "type:", geometryType);
-            return false; // Filter out - will be rendered as polygon
+            console.log("ABC Emergency Map: Small polygon, hiding marker:", e.entityId, "extent:", Math.round(extent), "m, threshold:", polygonThreshold, "m");
+            return false; // Hide marker for small polygon
           }
 
-          // Point or unknown geometry type - render as marker
-          if (geometryType === "Point") {
-            console.log("ABC Emergency Map: Rendering Point geometry as marker:", e.entityId);
-          }
-          return true;
+          console.log("ABC Emergency Map: Skipping marker for polygon entity:", e.entityId, "type:", geometryType);
+          return false; // Filter out - will be rendered as polygon
         })
       : allEntities; // Show all entities as markers when hide_markers_for_polygons is false
 
@@ -952,10 +948,13 @@ export class ABCEmergencyMapCard extends LitElement {
     }
 
     // Update polygons for entities that have GeoJSON data
-    if (this._incidentManager && this._config.show_warning_levels !== false) {
+    // Always sync polygon layers: when polygons are disabled the manager has no
+    // entity updates to apply, so it must clear footprints drawn earlier (#115).
+    if (this._incidentManager) {
       this._incidentManager.updateConfig(this._config);
       // Pass all entities - polygon manager will filter to only those with GeoJSON
       const entityIds = allEntities.map(e => e.entityId);
+      this._incidentManager.setPolygonsEnabled(polygonsRendered);
       this._incidentManager.updatePolygonsForEntities(this.hass, entityIds);
     }
 

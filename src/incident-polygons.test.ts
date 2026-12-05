@@ -337,3 +337,136 @@ describe("IncidentPolygonManager keeps unchanged popups open (#98)", () => {
     expect(layers.length).toBeGreaterThan(1);
   });
 });
+
+/**
+ * Regression test for #115: an incident boundary that is replaced by a point
+ * under the same entity ID must not leave its old footprint on the map or in
+ * the fit bounds.
+ */
+describe("IncidentPolygonManager keeps one representation per incident (#115)", () => {
+  const polygon = {
+    type: "Polygon",
+    coordinates: [[[151, -33], [152, -33], [152, -34], [151, -34], [151, -33]]],
+  };
+
+  function makeEntity(id: string, geojson: unknown, extra: Record<string, unknown> = {}) {
+    return {
+      entity_id: id,
+      state: "active",
+      attributes: {
+        friendly_name: "Fire A",
+        latitude: -33.5,
+        longitude: 151.5,
+        alert_level: "severe",
+        ...(geojson === undefined ? {} : { geojson }),
+        ...extra,
+      },
+      last_changed: "2026-01-01T00:00:00Z",
+      last_updated: "2026-01-01T00:00:00Z",
+      context: { id: "t", parent_id: null, user_id: null },
+    };
+  }
+
+  let layers: Array<{
+    remove: ReturnType<typeof vi.fn>;
+    addData: ReturnType<typeof vi.fn>;
+    clearLayers: ReturnType<typeof vi.fn>;
+    setStyle: ReturnType<typeof vi.fn>;
+    bindPopup: ReturnType<typeof vi.fn>;
+    eachLayer: ReturnType<typeof vi.fn>;
+    getBounds: ReturnType<typeof vi.fn>;
+    addTo: () => unknown;
+  }>;
+
+  beforeEach(() => {
+    layers = [];
+    vi.stubGlobal("L", {
+      geoJSON: () => {
+        const layer = {
+          remove: vi.fn(),
+          addData: vi.fn(),
+          clearLayers: vi.fn(),
+          setStyle: vi.fn(),
+          bindPopup: vi.fn(),
+          eachLayer: vi.fn(),
+          getBounds: vi.fn(() => ({ isValid: () => true, extend: vi.fn() })),
+          addTo() {
+            return layer;
+          },
+        };
+        layers.push(layer);
+        return layer;
+      },
+    });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  function makeManager() {
+    return new IncidentPolygonManager(
+      {} as never,
+      { type: "custom:abc-emergency-map-card" } as never
+    );
+  }
+
+  it("removes the old footprint when a polygon is replaced by a point under the same ID", () => {
+    const manager = makeManager();
+    const id = "geo_location.a";
+    manager.updatePolygonsForEntities(
+      { states: { [id]: makeEntity(id, polygon) } } as never,
+      [id]
+    );
+    expect(layers).toHaveLength(1);
+    expect(manager.polygonCount).toBe(1);
+
+    // Same ID now carries only a point geometry.
+    manager.updatePolygonsForEntities(
+      {
+        states: {
+          [id]: makeEntity(id, { type: "Point", coordinates: [151.5, -33.5] }),
+        },
+      } as never,
+      [id]
+    );
+
+    expect(layers[0].remove).toHaveBeenCalled();
+    expect(manager.polygonCount).toBe(0);
+    expect(manager.getPolygonBounds()).toBeNull();
+  });
+
+  it("removes the old footprint when the polygon is replaced by empty geometry", () => {
+    const manager = makeManager();
+    const id = "geo_location.a";
+    manager.updatePolygonsForEntities(
+      { states: { [id]: makeEntity(id, polygon) } } as never,
+      [id]
+    );
+
+    manager.updatePolygonsForEntities(
+      { states: { [id]: makeEntity(id, { type: "Polygon", coordinates: [] }) } } as never,
+      [id]
+    );
+
+    expect(layers[0].remove).toHaveBeenCalled();
+    expect(manager.polygonCount).toBe(0);
+  });
+
+  it("does not let one malformed incident abort the update for other incidents", () => {
+    const manager = makeManager();
+    const good = "geo_location.good";
+    const bad = "geo_location.bad";
+    const hass = {
+      states: {
+        [good]: makeEntity(good, polygon),
+        [bad]: makeEntity(bad, { type: "Polygon", coordinates: [] }),
+      },
+    };
+
+    expect(() =>
+      manager.updatePolygonsForEntities(hass as never, [good, bad])
+    ).not.toThrow();
+    expect(manager.polygonCount).toBe(1);
+  });
+});

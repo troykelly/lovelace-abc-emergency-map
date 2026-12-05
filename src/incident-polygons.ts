@@ -15,6 +15,7 @@ import type {
   LatLngBounds,
 } from "leaflet";
 import type { ABCEmergencyMapCardConfig, EmergencyIncident } from "./types";
+import { isRenderablePolygon } from "./geometry-utils";
 import {
   getAlertColor,
   DEFAULT_ANIMATIONS_ENABLED,
@@ -164,6 +165,8 @@ function isValidGeometry(obj: unknown): obj is GeoJSONGeometry {
   if (!Array.isArray(geo.coordinates)) return false;
 
   const validTypes = ["Polygon", "MultiPolygon", "Point"];
+  // Empty coordinates cannot be drawn and would abort the Leaflet update (#115).
+  if (geo.coordinates.length === 0) return false;
   return validTypes.includes(geo.type);
 }
 
@@ -253,6 +256,8 @@ export class IncidentPolygonManager {
   private _incidentHashes: Map<string, string> = new Map();
   /** Track known entity IDs to detect new incidents */
   private _knownEntityIds: Set<string> = new Set();
+  /** Whether polygon footprints are rendered at all (show_warning_levels) */
+  private _polygonsEnabled = true;
   /** Track previous geometry for smooth transitions */
   private _previousGeometries: Map<string, GeoJSONGeometry> = new Map();
   /** Track active geometry transitions (animation frame IDs) */
@@ -492,6 +497,19 @@ export class IncidentPolygonManager {
   }
 
   /**
+   * Enables or disables polygon rendering. When disabled, every existing
+   * footprint is removed so no stale polygon outlines or bounds remain (#115).
+   */
+  public setPolygonsEnabled(enabled: boolean): void {
+    this._polygonsEnabled = enabled;
+    if (!enabled) {
+      for (const entityId of [...this._layers.keys()]) {
+        this._removeIncidentPolygon(entityId);
+      }
+    }
+  }
+
+  /**
    * Updates the configuration.
    */
   public updateConfig(config: ABCEmergencyMapCardConfig): void {
@@ -505,12 +523,15 @@ export class IncidentPolygonManager {
    */
   public updatePolygonsForEntities(hass: HomeAssistant, entityIds: string[]): void {
     const currentIds = new Set(entityIds);
+    if (!this._polygonsEnabled) {
+      // Polygons disabled: nothing is drawn; the card keeps the point markers.
+      return;
+    }
 
     // Remove layers for entities that are no longer tracked
-    for (const [entityId, layer] of this._layers) {
+    for (const entityId of [...this._layers.keys()]) {
       if (!currentIds.has(entityId)) {
-        layer.remove();
-        this._layers.delete(entityId);
+        this._removeIncidentPolygon(entityId);
         this._incidents.delete(entityId);
       }
     }
@@ -527,26 +548,24 @@ export class IncidentPolygonManager {
 
     for (const entityId of entityIds) {
       const entity = hass.states[entityId];
-      if (!entity) {
-        continue;
-      }
-
-      // Only process entities that have polygon/geometry data
-      if (!hasPolygonData(entity)) {
+      // A missing entity, or one whose boundary is now a point (or malformed,
+      // or empty), has no polygon representation. Drop any footprint that was
+      // previously drawn for this ID so it cannot linger on the map or in the
+      // fit bounds (#115). The point marker is handled by the card.
+      if (!entity || !hasPolygonData(entity) || !isRenderablePolygon(entity.attributes.geojson || entity.attributes.geometry)) {
+        this._removeIncidentPolygon(entityId);
         continue;
       }
 
       const incident = extractIncidentData(entityId, entity);
-      if (!incident) continue;
+      if (!incident) {
+        this._removeIncidentPolygon(entityId);
+        continue;
+      }
 
       const geometry = extractGeoJSON(entity);
       if (!geometry) {
-        // Remove polygon layer if geometry was removed
-        const existingLayer = this._layers.get(entityId);
-        if (existingLayer) {
-          existingLayer.remove();
-          this._layers.delete(entityId);
-        }
+        this._removeIncidentPolygon(entityId);
         continue;
       }
 
@@ -607,6 +626,26 @@ export class IncidentPolygonManager {
       this._updatePolygonLayer(item.entityId, item.incident, item.geometry, item.isNew, item.isUpdated);
     }
 
+  }
+
+  /**
+   * Removes an incident's polygon footprint and its change-tracking state, if
+   * any. Safe to call for an ID that has no polygon. Leaves the incident's
+   * point-marker representation (owned by the card) untouched.
+   */
+  private _removeIncidentPolygon(entityId: string): void {
+    const existingLayer = this._layers.get(entityId);
+    if (existingLayer) {
+      existingLayer.remove();
+      this._layers.delete(entityId);
+    }
+    const transition = this._activeTransitions.get(entityId);
+    if (transition !== undefined) {
+      cancelAnimationFrame(transition);
+      this._activeTransitions.delete(entityId);
+    }
+    this._previousGeometries.delete(entityId);
+    this._incidentHashes.delete(entityId);
   }
 
   /**

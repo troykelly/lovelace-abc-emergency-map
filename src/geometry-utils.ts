@@ -208,3 +208,42 @@ export function getGeometryType(
     undefined
   );
 }
+
+/**
+ * Checks whether a geometry value can be drawn as a polygon: an object of type
+ * Polygon or MultiPolygon with a non-empty coordinates array. Malformed or
+ * empty geometry is not renderable, so the entity keeps its point marker (#115).
+ *
+ * @param geojson - Untrusted geometry value from entity attributes
+ * @returns True only for a non-empty Polygon or MultiPolygon
+ */
+export function isRenderablePolygon(geojson: unknown): boolean {
+  if (!geojson || typeof geojson !== "object") return false;
+  const geo = geojson as { type?: unknown; coordinates?: unknown };
+  if (geo.type !== "Polygon" && geo.type !== "MultiPolygon") return false;
+  return Array.isArray(geo.coordinates) && geo.coordinates.length > 0;
+}
+
+/**
+ * Decides whether an incident's point marker is suppressed because its polygon
+ * is drawn instead. A marker is suppressed only when polygons are rendered, the
+ * marker-hiding option is on, and the geometry is renderable as a polygon.
+ * Malformed, empty or point geometry always keeps the marker (#115).
+ *
+ * @param geojson - Geometry value from entity attributes (may be undefined)
+ * @param geometryType - Fallback geometry type (geometry_type attribute)
+ * @param polygonsRendered - Whether polygon rendering is enabled
+ * @param hideMarkersForPolygons - Whether polygon entities hide their marker
+ * @returns True when the marker must be hidden because a polygon replaces it
+ */
+export function isMarkerHiddenByPolygon(
+  geojson: unknown,
+  geometryType: string | undefined,
+  polygonsRendered: boolean,
+  hideMarkersForPolygons: boolean
+): boolean {
+  if (!polygonsRendered || !hideMarkersForPolygons) return false;
+  if (!geojson) return false;
+  const type = (geojson as { type?: string }).type || geometryType;
+  return isPolygonGeometryType(type) && isRenderablePolygon(geojson);
+}
