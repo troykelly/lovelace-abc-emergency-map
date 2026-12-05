@@ -124,6 +124,15 @@ show_badge: true
 show_new_indicator: true
 ```
 
+### Allowed Link and Picture URLs
+
+Links in incident popups (the "More Info" link from `external_link`) and entity marker pictures (from `entity_picture`) are used only when the URL is one of:
+
+- an absolute `http:` or `https:` URL
+- a relative path that starts with a single `/`, such as `/local/image.png` (protocol-relative `//host` URLs are not allowed)
+
+Leading and trailing whitespace is trimmed first. Any other value is omitted: `javascript:`, `data:` and other schemes, URLs containing quotes, backslashes, whitespace inside the URL or control characters, and values that cannot be parsed. An invalid link is left out of the popup, and an invalid picture falls back to the domain-coloured marker icon. The rest of the popup and the marker are still shown.
+
 ---
 
 ## Marker Visibility
