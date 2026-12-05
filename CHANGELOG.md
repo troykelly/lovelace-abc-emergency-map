@@ -16,9 +16,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **Stale geo-location markers while unavailable** - `geo_location` entities in `unavailable` or `unknown` state no longer render their retained last coordinates as a current map marker
+- **Stale geo-location markers while unavailable** - `geo_location` entities in `unavailable` or `unknown` state no longer render their retained last coordinates as a current map marker (#153)
   - `device_tracker` and `person` markers are unchanged
-- **Unchanged-state viewport refits** - Unrelated Home Assistant state updates no longer move the map (fixes #114)
+- **Unchanged-state viewport refits** - Unrelated Home Assistant state updates no longer move the map (fixes #114, PR #142)
   - Auto-fit compares the complete extent, including polygon bounds, instead of the HA snapshot identity
   - Config changes to fit-affecting options (`auto_fit`, `fit_padding`, `fit_max_zoom`, `default_zoom`) still refit an unchanged extent
   - The programmatic-fit fallback timer is cleared on `destroy()` and cannot end suppression of a newer fit
