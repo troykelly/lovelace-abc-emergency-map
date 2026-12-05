@@ -731,3 +731,98 @@ describe("IncidentPolygonManager polygon enable/disable (#115)", () => {
     expect(manager.getIncidentPositions()).toEqual([]);
   });
 });
+
+describe("IncidentPolygonManager unknown severity (#179)", () => {
+  const polygon = {
+    type: "Polygon",
+    coordinates: [[[151, -33], [152, -33], [152, -34], [151, -34], [151, -33]]],
+  };
+
+  function makeEntity(extra: Record<string, unknown>) {
+    const attributes: Record<string, unknown> = {
+      friendly_name: "Unlevelled fire",
+      latitude: -33.5,
+      longitude: 151.5,
+      alert_text: "Check local advice",
+      event_type: "Bushfire",
+      geojson: polygon,
+      ...extra,
+    };
+    return {
+      entity_id: "geo_location.a",
+      state: "active",
+      attributes,
+      last_changed: "2026-01-01T00:00:00Z",
+      last_updated: "2026-01-01T00:00:00Z",
+      context: { id: "t", parent_id: null, user_id: null },
+    };
+  }
+
+  let popups: unknown[];
+
+  beforeEach(() => {
+    popups = [];
+    vi.stubGlobal("L", {
+      geoJSON: (feature: unknown, options: { onEachFeature?: (f: unknown, l: unknown) => void }) => {
+        const layer = {
+          remove: vi.fn(),
+          addData: vi.fn(),
+          clearLayers: vi.fn(),
+          setStyle: vi.fn(),
+          bindPopup: vi.fn((content: unknown) => popups.push(content)),
+          eachLayer: vi.fn(),
+          getBounds: vi.fn(),
+          addTo() {
+            options?.onEachFeature?.(feature, layer);
+            return layer;
+          },
+        };
+        return layer;
+      },
+    });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  function badgeFor(extra: Record<string, unknown>): HTMLElement {
+    popups.length = 0;
+    const manager = new IncidentPolygonManager(
+      {} as never,
+      { type: "custom:abc-emergency-map-card" } as never
+    );
+    const hass = { states: { "geo_location.a": makeEntity(extra) } };
+    manager.updatePolygonsForEntities(hass as never, ["geo_location.a"]);
+    expect(popups).toHaveLength(1);
+    return (popups[0] as HTMLElement).querySelector(".incident-alert-badge") as HTMLElement;
+  }
+
+  it("polygon: a missing alert_level is labelled Severity unknown, not Information", () => {
+    const badge = badgeFor({});
+    expect(badge.textContent).toBe("Severity unknown");
+    expect(badge.textContent).not.toBe("Information");
+    expect(badge.getAttribute("aria-label")).toBe("Alert level: Severity unknown");
+  });
+
+  it("polygon: an unrecognised alert_level is labelled Severity unknown, not Information", () => {
+    const badge = badgeFor({ alert_level: "catastrophic" });
+    expect(badge.textContent).toBe("Severity unknown");
+    expect(badge.getAttribute("aria-label")).toBe("Alert level: Severity unknown");
+  });
+
+  it("polygon: a known alert_level keeps its own label", () => {
+    expect(badgeFor({ alert_level: "minor" }).textContent).toBe("Information");
+    expect(badgeFor({ alert_level: "severe" }).textContent).toBe("Watch and Act");
+  });
+
+  it("point: a point-only entity with no alert_level draws no polygon and no severity label", () => {
+    const manager = new IncidentPolygonManager(
+      {} as never,
+      { type: "custom:abc-emergency-map-card" } as never
+    );
+    const point = makeEntity({ geojson: { type: "Point", coordinates: [151.5, -33.5] } });
+    manager.updatePolygonsForEntities({ states: { "geo_location.a": point } } as never, ["geo_location.a"]);
+    expect(popups).toHaveLength(0);
+  });
+});
