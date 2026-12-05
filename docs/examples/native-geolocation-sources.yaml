@@ -1,0 +1,11 @@
+# Native Home Assistant source names match exact geo_location attributes.source values.
+# All entities with this source value are included, even if two instances share it.
+type: custom:abc-emergency-map-card
+title: Native Emergency Sources
+native_geo_location_sources:
+  - "ABC Emergency"
+  - "ABC Emergency Victoria"
+
+# Existing sensor-list YAML remains supported as a separate option:
+# geo_location_sources:
+#   - sensor.abc_emergency_auremer_incidents_total

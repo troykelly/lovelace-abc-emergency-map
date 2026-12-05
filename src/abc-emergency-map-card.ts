@@ -18,7 +18,8 @@ import {
 import { isPolygonGeometryType, polygonExtentCache } from "./geometry-utils";
 import { loadLeaflet, injectLeafletCSS } from "./leaflet-loader";
 import { resolveTileProvider } from "./tile-providers";
-import { EntityMarkerManager, getAllEntities } from "./entity-markers";
+import { EntityMarkerManager, getAllEntities, NativeGeoLocationSourceIndex } from "./entity-markers";
+import { NativeSourceSubscription } from "./native-source-subscription";
 import { ZoneManager, getAllZones } from "./zone-renderer";
 import { BoundsManager } from "./bounds-manager";
 import { HistoryTrailManager } from "./history-trails";
@@ -65,6 +66,10 @@ export class ABCEmergencyMapCard extends LitElement {
 
   /** Entity marker manager */
   private _markerManager?: EntityMarkerManager;
+
+  /** Native source index, updated incrementally from HA state_changed events. */
+  private _nativeSourceIndex?: NativeGeoLocationSourceIndex;
+  private _nativeSourceSubscription = new NativeSourceSubscription();
 
   /** Zone renderer manager */
   private _zoneManager?: ZoneManager;
@@ -329,6 +334,7 @@ export class ABCEmergencyMapCard extends LitElement {
       if (this._stateEventConnection !== this.hass.connection) {
         this._configureStateTracker(this.hass);
       }
+      this._ensureNativeSourceSubscription();
       const stateChanged = this._stateTracker?.consume() ?? !previousHass;
       const themeChanged = this._isDarkMode() !== this._currentDarkMode;
 
@@ -369,6 +375,17 @@ export class ABCEmergencyMapCard extends LitElement {
         }
       }
     );
+  }
+
+  private _ensureNativeSourceSubscription(): void {
+    if (!this.hass?.connection) return;
+    if (!this._nativeSourceIndex) this._nativeSourceIndex = new NativeGeoLocationSourceIndex(this.hass.states);
+    this._nativeSourceSubscription.start(this.hass.connection, (event) => {
+      const entityId = event.data?.entity_id;
+      if (!entityId) return;
+      this._nativeSourceIndex?.apply({ entity_id: entityId, new_state: event.data?.new_state ?? null });
+      if (entityId.startsWith("geo_location.") && this._map) this._updateMapData();
+    });
   }
 
   /**
@@ -497,6 +514,9 @@ export class ABCEmergencyMapCard extends LitElement {
 
       // Add the tile layer using the configured provider
       this._updateTileLayer();
+
+      // Seed and subscribe to native geolocation source changes.
+      this._ensureNativeSourceSubscription();
 
       // Initialize entity marker manager
       this._markerManager = new EntityMarkerManager(this._map);
@@ -724,6 +744,9 @@ export class ABCEmergencyMapCard extends LitElement {
       this._tileLayer = undefined;
     }
 
+    this._nativeSourceSubscription.stop();
+    this._nativeSourceIndex = undefined;
+
     // Destroy marker manager
     if (this._markerManager) {
       this._markerManager.destroy();
@@ -844,7 +867,7 @@ export class ABCEmergencyMapCard extends LitElement {
 
     // Update entity markers (includes both static entities and geo_location_sources)
     const allEntities = this._markerManager
-      ? getAllEntities(this.hass, this._config)
+      ? getAllEntities(this.hass, this._config, this._nativeSourceIndex)
       : [];
 
     // Determine if we should hide markers for polygon entities
