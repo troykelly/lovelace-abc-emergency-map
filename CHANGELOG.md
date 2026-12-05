@@ -14,6 +14,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Config changes to fit-affecting options (`auto_fit`, `fit_padding`, `fit_max_zoom`, `default_zoom`) still refit an unchanged extent
   - The programmatic-fit fallback timer is cleared on `destroy()` and cannot end suppression of a newer fit
 
+## [1.2.3] - 2026-12-05
+
+### Fixed
+
+- **Map Initialisation Race** - Wait for the `#map` container to render before initialising Leaflet, so the card no longer shows "Map container not found in shadow DOM" when the render races the lookup (#155).
+
+## [1.2.2] - 2026-12-04
+
+### Added
+
+- **Native Home Assistant Geolocation Sources** - Select exact `geo_location.attributes.source` values as native sources, while retaining the existing sensor-list configuration.
+- **History Trail Recorder Compatibility** - Decode compact Home Assistant recorder rows and render valid movement trails without bridging data gaps.
+
+### Changed
+
+- **Viewport Stability** - Avoid refits for unchanged state and preserve manual map framing.
+- **Marker Threshold Documentation** - Clarify that polygon markers appear at or above the bounding-box extent threshold.
+- **Tile Provider Defaults** - Preserve Leaflet's default subdomains for Mapbox and custom tile URLs when no subdomains are configured.
+- **State Update Performance and Privacy** - Process relevant Home Assistant state events and remove sensitive debug output.
+
 ## [1.2.1] - 2026-01-10
 
 ### Changed
@@ -99,6 +119,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Keyboard navigation
 - Responsive design
 
+[1.2.2]: https://github.com/troykelly/lovelace-abc-emergency-map/compare/v1.2.1...v1.2.2
 [1.2.1]: https://github.com/troykelly/lovelace-abc-emergency-map/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/troykelly/lovelace-abc-emergency-map/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/troykelly/lovelace-abc-emergency-map/compare/v1.0.0...v1.1.0
