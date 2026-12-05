@@ -67,6 +67,12 @@ export function extractEntityMarkerData(
     return null;
   }
 
+  // Geo-location entities may retain their last coordinates when their source
+  // loses GPS. Do not present that stale point as a current map location.
+  if (domain === "geo_location" && (entity.state === "unavailable" || entity.state === "unknown")) {
+    return null;
+  }
+
   if (!hasValidCoordinates(entity)) {
     return null;
   }
