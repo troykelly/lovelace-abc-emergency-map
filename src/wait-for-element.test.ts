@@ -42,6 +42,25 @@ describe("waitForElementById", () => {
     expect(awaitRender).toHaveBeenCalledTimes(2);
   });
 
+  it("finds an element committed by a scheduled render even when awaitRender resolves immediately (#155 F2)", async () => {
+    // updateComplete can resolve at once when no update is pending. The render
+    // that adds #map is scheduled as a macrotask. Without yielding to a
+    // macrotask between attempts, all lookups run in one microtask chain and
+    // the element is never seen.
+    const root = document.createElement("div");
+    setTimeout(() => {
+      const map = document.createElement("div");
+      map.id = "map";
+      root.appendChild(map);
+    }, 0);
+    const awaitRender = vi.fn(async () => {});
+
+    const result = await waitForElementById(() => root, "map", awaitRender);
+
+    expect(result).not.toBeNull();
+    expect(result?.id).toBe("map");
+  });
+
   it("returns null when the element never appears within maxAttempts", async () => {
     const root = document.createElement("div");
     const awaitRender = vi.fn(async () => {});

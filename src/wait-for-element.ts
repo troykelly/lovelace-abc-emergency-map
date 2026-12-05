@@ -7,6 +7,11 @@
  * single lookup can return null. This helper re-checks after each render
  * cycle, up to `maxAttempts` times, before giving up.
  *
+ * Between attempts the helper also yields to a macrotask. `updateComplete`
+ * can resolve immediately when no update is pending, so without this yield
+ * all attempts could run inside one microtask chain and never give Lit's
+ * scheduled render a chance to commit.
+ *
  * @param getRoot - Returns the root to search (typically `this.shadowRoot`).
  * @param id - Element id to look up.
  * @param awaitRender - Resolves once a render cycle has completed.
@@ -25,6 +30,9 @@ export async function waitForElementById(
       return element;
     }
     await awaitRender();
+    // Yield to a macrotask so a scheduled Lit render can commit before the
+    // next lookup, even when awaitRender resolved immediately.
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
   }
   return null;
 }
