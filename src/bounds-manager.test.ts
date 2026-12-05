@@ -172,4 +172,78 @@ describe("BoundsManager auto-fit", () => {
     expect(map.fitBounds).toHaveBeenCalledTimes(2);
     manager.destroy();
   });
+
+  it("does not let a stale fallback timer end a newer fit's suppression", () => {
+    const map = fakeMap();
+    const manager = new BoundsManager(map as never, config);
+
+    manager.fitToPositions([[-33.9, 151.2], [-34, 151.1]]);
+    vi.advanceTimersByTime(300); // first fit at t=300, fallback timer due t=1300
+    expect(map.fitBounds).toHaveBeenCalledTimes(1);
+
+    vi.advanceTimersByTime(500); // t=800
+    manager.fitToPositions([[-35, 150], [-36, 149]]); // second fit performs at t=1100
+    vi.advanceTimersByTime(300);
+    expect(map.fitBounds).toHaveBeenCalledTimes(2);
+
+    // The first fit's 1000 ms fallback would fire at t=1300. The second fit's
+    // animation is still in flight (no moveend yet), so this zoomstart is
+    // programmatic and must not mark user interaction. A new fit must still run.
+    vi.advanceTimersByTime(200);
+    map.fire("zoomstart");
+    manager.fitToPositions([[-30, 145], [-31, 146]]);
+    vi.advanceTimersByTime(300);
+    expect(map.fitBounds).toHaveBeenCalledTimes(3);
+    manager.destroy();
+  });
+
+  it("clears the programmatic-fit fallback timer on destroy", () => {
+    const map = fakeMap();
+    const manager = new BoundsManager(map as never, config);
+    manager.fitToPositions([[-33.9, 151.2], [-34, 151.1]]);
+    vi.advanceTimersByTime(300);
+    expect(vi.getTimerCount()).toBe(1);
+
+    manager.destroy();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("refits an unchanged extent when a fit-affecting config option changes", () => {
+    const map = fakeMap();
+    const manager = new BoundsManager(map as never, config);
+    const positions: [number, number][] = [[-33.9, 151.2], [-34, 151.1]];
+
+    manager.fitToPositions(positions);
+    vi.advanceTimersByTime(300);
+    map.fire("moveend");
+    expect(map.fitBounds).toHaveBeenCalledTimes(1);
+
+    manager.updateConfig({ ...config, fit_padding: 20 });
+    manager.fitToPositions([...positions]);
+    vi.advanceTimersByTime(300);
+    expect(map.fitBounds).toHaveBeenCalledTimes(2);
+    map.fire("moveend");
+
+    manager.updateConfig({ ...config, fit_max_zoom: 12 });
+    manager.fitToPositions([...positions]);
+    vi.advanceTimersByTime(300);
+    expect(map.fitBounds).toHaveBeenCalledTimes(3);
+    manager.destroy();
+  });
+
+  it("does not refit an unchanged extent when the config is re-supplied unchanged", () => {
+    const map = fakeMap();
+    const manager = new BoundsManager(map as never, config);
+    const positions: [number, number][] = [[-33.9, 151.2], [-34, 151.1]];
+
+    manager.fitToPositions(positions);
+    vi.advanceTimersByTime(300);
+    map.fire("moveend");
+
+    manager.updateConfig({ ...config });
+    manager.fitToPositions([...positions]);
+    vi.advanceTimersByTime(300);
+    expect(map.fitBounds).toHaveBeenCalledTimes(1);
+    manager.destroy();
+  });
 });
