@@ -15,6 +15,8 @@ import type {
   LatLngBounds,
 } from "leaflet";
 import type { ABCEmergencyMapCardConfig, EmergencyIncident } from "./types";
+import { isRenderablePolygon } from "./geometry-utils";
+import { safeUrl } from "./safe-content";
 import {
   getAlertColor,
   DEFAULT_ANIMATIONS_ENABLED,
@@ -164,6 +166,8 @@ function isValidGeometry(obj: unknown): obj is GeoJSONGeometry {
   if (!Array.isArray(geo.coordinates)) return false;
 
   const validTypes = ["Polygon", "MultiPolygon", "Point"];
+  // Empty coordinates cannot be drawn and would abort the Leaflet update (#115).
+  if (geo.coordinates.length === 0) return false;
   return validTypes.includes(geo.type);
 }
 
@@ -253,6 +257,8 @@ export class IncidentPolygonManager {
   private _incidentHashes: Map<string, string> = new Map();
   /** Track known entity IDs to detect new incidents */
   private _knownEntityIds: Set<string> = new Set();
+  /** Whether polygon footprints are rendered at all (show_warning_levels) */
+  private _polygonsEnabled = true;
   /** Track previous geometry for smooth transitions */
   private _previousGeometries: Map<string, GeoJSONGeometry> = new Map();
   /** Track active geometry transitions (animation frame IDs) */
@@ -469,10 +475,17 @@ export class IncidentPolygonManager {
       const interpolatedGeometry = this._interpolateGeometry(fromGeometry, toGeometry, t);
       const feature = createFeature(incident, interpolatedGeometry);
 
-      // Update layer with interpolated geometry
-      layer.clearLayers();
-      layer.addData(feature as GeoJSON.Feature);
-      layer.setStyle(style);
+      // Update layer with interpolated geometry. A failure here must not leave
+      // a stale footprint or escape the animation frame (#115).
+      try {
+        layer.clearLayers();
+        layer.addData(feature as GeoJSON.Feature);
+        layer.setStyle(style);
+      } catch (error) {
+        console.error("ABC Emergency Map: Error animating GeoJSON layer:", error);
+        this._removeIncidentPolygon(entityId);
+        return;
+      }
 
       if (progress < 1) {
         // Continue animation
@@ -492,6 +505,19 @@ export class IncidentPolygonManager {
   }
 
   /**
+   * Enables or disables polygon rendering. When disabled, every existing
+   * footprint is removed so no stale polygon outlines or bounds remain (#115).
+   */
+  public setPolygonsEnabled(enabled: boolean): void {
+    this._polygonsEnabled = enabled;
+    if (!enabled) {
+      for (const entityId of [...this._layers.keys()]) {
+        this._removeIncidentPolygon(entityId);
+      }
+    }
+  }
+
+  /**
    * Updates the configuration.
    */
   public updateConfig(config: ABCEmergencyMapCardConfig): void {
@@ -505,12 +531,15 @@ export class IncidentPolygonManager {
    */
   public updatePolygonsForEntities(hass: HomeAssistant, entityIds: string[]): void {
     const currentIds = new Set(entityIds);
+    if (!this._polygonsEnabled) {
+      // Polygons disabled: nothing is drawn; the card keeps the point markers.
+      return;
+    }
 
     // Remove layers for entities that are no longer tracked
-    for (const [entityId, layer] of this._layers) {
+    for (const entityId of [...this._layers.keys()]) {
       if (!currentIds.has(entityId)) {
-        layer.remove();
-        this._layers.delete(entityId);
+        this._removeIncidentPolygon(entityId);
         this._incidents.delete(entityId);
       }
     }
@@ -527,26 +556,24 @@ export class IncidentPolygonManager {
 
     for (const entityId of entityIds) {
       const entity = hass.states[entityId];
-      if (!entity) {
-        continue;
-      }
-
-      // Only process entities that have polygon/geometry data
-      if (!hasPolygonData(entity)) {
+      // A missing entity, or one whose boundary is now a point (or malformed,
+      // or empty), has no polygon representation. Drop any footprint that was
+      // previously drawn for this ID so it cannot linger on the map or in the
+      // fit bounds (#115). The point marker is handled by the card.
+      if (!entity || !hasPolygonData(entity) || !isRenderablePolygon(entity.attributes.geojson || entity.attributes.geometry)) {
+        this._removeIncidentPolygon(entityId);
         continue;
       }
 
       const incident = extractIncidentData(entityId, entity);
-      if (!incident) continue;
+      if (!incident) {
+        this._removeIncidentPolygon(entityId);
+        continue;
+      }
 
       const geometry = extractGeoJSON(entity);
       if (!geometry) {
-        // Remove polygon layer if geometry was removed
-        const existingLayer = this._layers.get(entityId);
-        if (existingLayer) {
-          existingLayer.remove();
-          this._layers.delete(entityId);
-        }
+        this._removeIncidentPolygon(entityId);
         continue;
       }
 
@@ -610,6 +637,26 @@ export class IncidentPolygonManager {
   }
 
   /**
+   * Removes an incident's polygon footprint and its change-tracking state, if
+   * any. Safe to call for an ID that has no polygon. Leaves the incident's
+   * point-marker representation (owned by the card) untouched.
+   */
+  private _removeIncidentPolygon(entityId: string): void {
+    const existingLayer = this._layers.get(entityId);
+    if (existingLayer) {
+      existingLayer.remove();
+      this._layers.delete(entityId);
+    }
+    const transition = this._activeTransitions.get(entityId);
+    if (transition !== undefined) {
+      cancelAnimationFrame(transition);
+      this._activeTransitions.delete(entityId);
+    }
+    this._previousGeometries.delete(entityId);
+    this._incidentHashes.delete(entityId);
+  }
+
+  /**
    * Updates or creates a polygon layer for an incident.
    */
   private _updatePolygonLayer(
@@ -649,10 +696,18 @@ export class IncidentPolygonManager {
           this._applyAnimation(existingLayer, incident, "updated");
         }
       } else {
-        // Update immediately without transition
-        existingLayer.clearLayers();
-        existingLayer.addData(feature as GeoJSON.Feature);
-        existingLayer.setStyle(style);
+        // Update immediately without transition. A geometry Leaflet cannot draw
+        // must not abort the update for other incidents, and must not leave the
+        // old footprint behind (#115): drop this incident's polygon instead.
+        try {
+          existingLayer.clearLayers();
+          existingLayer.addData(feature as GeoJSON.Feature);
+          existingLayer.setStyle(style);
+        } catch (error) {
+          console.error("ABC Emergency Map: Error updating GeoJSON layer:", error);
+          this._removeIncidentPolygon(entityId);
+          return;
+        }
 
         // Store current geometry for future transitions
         this._previousGeometries.set(entityId, geometry);
@@ -684,7 +739,9 @@ export class IncidentPolygonManager {
           this._applyAnimation(layer, incident, "new");
         }
       } catch (error) {
+        // Leave no footprint for an incident that cannot be drawn (#115).
         console.error("ABC Emergency Map: Error creating GeoJSON layer:", error);
+        this._removeIncidentPolygon(entityId);
       }
     }
 
@@ -698,52 +755,83 @@ export class IncidentPolygonManager {
   }
 
   /**
-   * Binds a popup to a polygon layer.
+   * Binds a popup to a polygon layer. Content is built as DOM nodes: untrusted
+   * text uses textContent, and the link is set only when its URL is allowed (#127).
    */
   private _bindPopup(layer: Layer, incident: EmergencyIncident): void {
     const alertColor = getAlertColor(incident.alert_level, this._config);
     const alertLabel = this._getAlertLabel(incident.alert_level);
     const relativeTime = formatRelativeTime(incident.last_updated);
 
-    // Build popup content with all available information
-    const typeInfo = incident.event_type && incident.event_type !== "unknown"
-      ? `<div class="incident-popup-row"><span class="incident-popup-label">Type:</span> ${this._escapeHtml(incident.event_type)}</div>`
-      : "";
-
-    const timeInfo = relativeTime
-      ? `<div class="incident-popup-row"><span class="incident-popup-label">Updated:</span> ${relativeTime}</div>`
-      : "";
-
-    const adviceInfo = incident.alert_text
-      ? `<div class="incident-popup-advice">${this._escapeHtml(incident.alert_text)}</div>`
-      : "";
-
-    const linkInfo = incident.external_link
-      ? `<div class="incident-popup-link"><a href="${this._escapeHtml(incident.external_link)}" target="_blank" rel="noopener noreferrer">More Info →</a></div>`
-      : "";
-
     // Create unique ID for ARIA labelling
     const popupId = `incident-popup-${incident.id.replace(/[^a-zA-Z0-9]/g, "-")}`;
 
-    const content = `
-      <article class="incident-popup" role="dialog" aria-labelledby="${popupId}-title">
-        <header class="incident-popup-header" style="border-left: 4px solid ${alertColor}; padding-left: 8px;">
-          <h3 id="${popupId}-title" class="incident-popup-title">${this._escapeHtml(incident.headline)}</h3>
-        </header>
-        <div class="incident-popup-body">
-          <div class="incident-alert-badge" style="background: ${alertColor}; color: ${this._getContrastColor(alertColor)};" role="status" aria-label="Alert level: ${alertLabel}">
-            <span aria-hidden="true">${alertLabel}</span>
-          </div>
-          ${typeInfo}
-          ${timeInfo}
-          ${adviceInfo}
-          ${linkInfo}
-        </div>
-      </article>
-    `;
+    const article = document.createElement("article");
+    article.className = "incident-popup";
+    article.setAttribute("role", "dialog");
+    article.setAttribute("aria-labelledby", `${popupId}-title`);
 
-    (layer as Layer & { bindPopup: (content: string, options?: object) => void }).bindPopup(
-      content,
+    const header = document.createElement("header");
+    header.className = "incident-popup-header";
+    header.style.borderLeft = `4px solid ${alertColor}`;
+    header.style.paddingLeft = "8px";
+
+    const title = document.createElement("h3");
+    title.id = `${popupId}-title`;
+    title.className = "incident-popup-title";
+    title.textContent = incident.headline;
+    header.appendChild(title);
+    article.appendChild(header);
+
+    const body = document.createElement("div");
+    body.className = "incident-popup-body";
+
+    const badge = document.createElement("div");
+    badge.className = "incident-alert-badge";
+    badge.style.background = alertColor;
+    badge.style.color = this._getContrastColor(alertColor);
+    badge.setAttribute("role", "status");
+    badge.setAttribute("aria-label", `Alert level: ${alertLabel}`);
+    const badgeText = document.createElement("span");
+    badgeText.setAttribute("aria-hidden", "true");
+    badgeText.textContent = alertLabel;
+    badge.appendChild(badgeText);
+    body.appendChild(badge);
+
+    if (incident.event_type && incident.event_type !== "unknown") {
+      body.appendChild(this._createRow("Type:", incident.event_type));
+    }
+
+    if (relativeTime) {
+      body.appendChild(this._createRow("Updated:", relativeTime));
+    }
+
+    if (incident.alert_text) {
+      const advice = document.createElement("div");
+      advice.className = "incident-popup-advice";
+      advice.textContent = incident.alert_text;
+      body.appendChild(advice);
+    }
+
+    // Link only when the URL uses an allowed protocol (http, https, or a relative
+    // Home Assistant path). Invalid links are omitted; the text above remains.
+    const href = safeUrl(incident.external_link);
+    if (href) {
+      const linkWrap = document.createElement("div");
+      linkWrap.className = "incident-popup-link";
+      const link = document.createElement("a");
+      link.href = href;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.textContent = "More Info →";
+      linkWrap.appendChild(link);
+      body.appendChild(linkWrap);
+    }
+
+    article.appendChild(body);
+
+    (layer as Layer & { bindPopup: (content: HTMLElement, options?: object) => void }).bindPopup(
+      article,
       {
         maxWidth: 300,
         minWidth: 200,
@@ -753,12 +841,18 @@ export class IncidentPolygonManager {
   }
 
   /**
-   * Escapes HTML special characters to prevent XSS.
+   * Creates a labelled detail row; the value is set with textContent only.
    */
-  private _escapeHtml(text: string): string {
-    const div = document.createElement("div");
-    div.textContent = text;
-    return div.innerHTML;
+  private _createRow(label: string, value: string): HTMLElement {
+    const row = document.createElement("div");
+    row.className = "incident-popup-row";
+    const labelEl = document.createElement("span");
+    labelEl.className = "incident-popup-label";
+    labelEl.textContent = label;
+    row.appendChild(labelEl);
+    row.appendChild(document.createTextNode(" "));
+    row.appendChild(document.createTextNode(value));
+    return row;
   }
 
   /**
@@ -885,6 +979,14 @@ export class IncidentPolygonManager {
    */
   public get polygonCount(): number {
     return this._layers.size;
+  }
+
+  /**
+   * Whether an incident's polygon is currently drawn on the map. A marker may be
+   * hidden only while this is true (#115).
+   */
+  public isPolygonDrawn(entityId: string): boolean {
+    return this._layers.has(entityId);
   }
 
   /**

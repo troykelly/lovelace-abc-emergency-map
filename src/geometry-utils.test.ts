@@ -7,6 +7,8 @@ import {
   isPolygonGeometryType,
   getGeometryType,
   polygonExtentCache,
+  isMarkerHiddenByPolygon,
+  isRenderablePolygon,
 } from "./geometry-utils";
 
 // Note: getPolygonExtentMeters requires Leaflet which is loaded at runtime
@@ -474,5 +476,99 @@ describe("polygonExtentCache", () => {
 
       debugSpy.mockRestore();
     });
+  });
+});
+
+describe("isMarkerHiddenByPolygon and isRenderablePolygon (#115)", () => {
+  const square = {
+    type: "Polygon",
+    coordinates: [[[151, -33], [152, -33], [152, -34], [151, -34], [151, -33]]],
+  };
+
+  it("hides a marker only when a renderable polygon is drawn", () => {
+    expect(isMarkerHiddenByPolygon(square, undefined, true, true)).toBe(true);
+  });
+
+  it("keeps the marker when polygons are disabled (show_warning_levels false)", () => {
+    expect(isMarkerHiddenByPolygon(square, undefined, false, true)).toBe(false);
+  });
+
+  it("keeps the marker when hide_markers_for_polygons is off", () => {
+    expect(isMarkerHiddenByPolygon(square, undefined, true, false)).toBe(false);
+  });
+
+  it("keeps the marker for point geometry", () => {
+    expect(
+      isMarkerHiddenByPolygon({ type: "Point", coordinates: [151, -33] }, undefined, true, true)
+    ).toBe(false);
+  });
+
+  it("keeps the marker for empty or malformed polygon geometry", () => {
+    expect(isMarkerHiddenByPolygon({ type: "Polygon", coordinates: [] }, undefined, true, true)).toBe(false);
+    expect(isMarkerHiddenByPolygon({ type: "Polygon", coordinates: "bad" }, undefined, true, true)).toBe(false);
+    expect(isMarkerHiddenByPolygon(undefined, "Polygon", true, true)).toBe(false);
+  });
+
+  it("isRenderablePolygon accepts only non-empty Polygon and MultiPolygon", () => {
+    expect(isRenderablePolygon(square)).toBe(true);
+    expect(
+      isRenderablePolygon({
+        type: "MultiPolygon",
+        coordinates: [[[[0, 0], [1, 0], [1, 1], [0, 0]]]],
+      })
+    ).toBe(true);
+    expect(isRenderablePolygon({ type: "Polygon", coordinates: [] })).toBe(false);
+    expect(isRenderablePolygon({ type: "Point", coordinates: [0, 0] })).toBe(false);
+    expect(isRenderablePolygon(null)).toBe(false);
+  });
+
+  // F1 (#115): a polygon the map cannot draw must keep its marker visible.
+  it("keeps the marker visible for non-numeric polygon coordinates without throwing", () => {
+    const nonNumeric = {
+      type: "Polygon",
+      coordinates: [[["a", "b"], ["c", "d"], ["e", "f"]]],
+    };
+    expect(() =>
+      isMarkerHiddenByPolygon(nonNumeric, undefined, true, true)
+    ).not.toThrow();
+    expect(isMarkerHiddenByPolygon(nonNumeric, undefined, true, true)).toBe(false);
+    expect(isRenderablePolygon(nonNumeric)).toBe(false);
+  });
+
+  it("rejects NaN and Infinity positions", () => {
+    expect(
+      isRenderablePolygon({
+        type: "Polygon",
+        coordinates: [[[NaN, 0], [1, 0], [1, 1], [NaN, 0]]],
+      })
+    ).toBe(false);
+    expect(
+      isRenderablePolygon({
+        type: "Polygon",
+        coordinates: [[[Infinity, 0], [1, 0], [1, 1], [Infinity, 0]]],
+      })
+    ).toBe(false);
+  });
+
+  it("keeps the marker visible for empty and malformed-shape polygons", () => {
+    const malformed: unknown[] = [
+      { type: "Polygon", coordinates: [[]] },
+      { type: "Polygon", coordinates: [1, 2] },
+      { type: "Polygon", coordinates: [[1, 2]] },
+      { type: "Polygon", coordinates: [[[0, 0], [1, 0], [1, 1]]] }, // ring of 3
+      { type: "Polygon", coordinates: [[[0], [1], [2], [3]]] }, // positions with one number
+      { type: "MultiPolygon", coordinates: [[[]]] },
+      { type: "MultiPolygon", coordinates: [[[[0, 0]]]] },
+      { type: "MultiPolygon", coordinates: [] },
+    ];
+    for (const geojson of malformed) {
+      expect(isRenderablePolygon(geojson)).toBe(false);
+      expect(isMarkerHiddenByPolygon(geojson, undefined, true, true)).toBe(false);
+    }
+
+    // Control: a structurally valid polygon with extra properties is still drawn.
+    const valid = { type: "Polygon", coordinates: [[[0, 0], [1, 0], [1, 1], [0, 0]]], extra: "ok" };
+    expect(isRenderablePolygon(valid)).toBe(true);
+    expect(isMarkerHiddenByPolygon(valid, undefined, true, true)).toBe(true);
   });
 });

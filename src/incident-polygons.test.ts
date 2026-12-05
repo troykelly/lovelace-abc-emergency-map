@@ -337,3 +337,397 @@ describe("IncidentPolygonManager keeps unchanged popups open (#98)", () => {
     expect(layers.length).toBeGreaterThan(1);
   });
 });
+
+/**
+ * Regression test for #115: an incident boundary that is replaced by a point
+ * under the same entity ID must not leave its old footprint on the map or in
+ * the fit bounds.
+ */
+describe("IncidentPolygonManager keeps one representation per incident (#115)", () => {
+  const polygon = {
+    type: "Polygon",
+    coordinates: [[[151, -33], [152, -33], [152, -34], [151, -34], [151, -33]]],
+  };
+
+  function makeEntity(id: string, geojson: unknown, extra: Record<string, unknown> = {}) {
+    return {
+      entity_id: id,
+      state: "active",
+      attributes: {
+        friendly_name: "Fire A",
+        latitude: -33.5,
+        longitude: 151.5,
+        alert_level: "severe",
+        ...(geojson === undefined ? {} : { geojson }),
+        ...extra,
+      },
+      last_changed: "2026-01-01T00:00:00Z",
+      last_updated: "2026-01-01T00:00:00Z",
+      context: { id: "t", parent_id: null, user_id: null },
+    };
+  }
+
+  let layers: Array<{
+    remove: ReturnType<typeof vi.fn>;
+    addData: ReturnType<typeof vi.fn>;
+    clearLayers: ReturnType<typeof vi.fn>;
+    setStyle: ReturnType<typeof vi.fn>;
+    bindPopup: ReturnType<typeof vi.fn>;
+    eachLayer: ReturnType<typeof vi.fn>;
+    getBounds: ReturnType<typeof vi.fn>;
+    addTo: () => unknown;
+  }>;
+
+  beforeEach(() => {
+    layers = [];
+    vi.stubGlobal("L", {
+      geoJSON: () => {
+        const layer = {
+          remove: vi.fn(),
+          addData: vi.fn(),
+          clearLayers: vi.fn(),
+          setStyle: vi.fn(),
+          bindPopup: vi.fn(),
+          eachLayer: vi.fn(),
+          getBounds: vi.fn(() => ({ isValid: () => true, extend: vi.fn() })),
+          addTo() {
+            return layer;
+          },
+        };
+        layers.push(layer);
+        return layer;
+      },
+    });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  function makeManager() {
+    return new IncidentPolygonManager(
+      {} as never,
+      { type: "custom:abc-emergency-map-card" } as never
+    );
+  }
+
+  it("removes the old footprint when a polygon is replaced by a point under the same ID", () => {
+    const manager = makeManager();
+    const id = "geo_location.a";
+    manager.updatePolygonsForEntities(
+      { states: { [id]: makeEntity(id, polygon) } } as never,
+      [id]
+    );
+    expect(layers).toHaveLength(1);
+    expect(manager.polygonCount).toBe(1);
+
+    // Same ID now carries only a point geometry.
+    manager.updatePolygonsForEntities(
+      {
+        states: {
+          [id]: makeEntity(id, { type: "Point", coordinates: [151.5, -33.5] }),
+        },
+      } as never,
+      [id]
+    );
+
+    expect(layers[0].remove).toHaveBeenCalled();
+    expect(manager.polygonCount).toBe(0);
+    expect(manager.getPolygonBounds()).toBeNull();
+  });
+
+  it("removes the old footprint when the polygon is replaced by empty geometry", () => {
+    const manager = makeManager();
+    const id = "geo_location.a";
+    manager.updatePolygonsForEntities(
+      { states: { [id]: makeEntity(id, polygon) } } as never,
+      [id]
+    );
+
+    manager.updatePolygonsForEntities(
+      { states: { [id]: makeEntity(id, { type: "Polygon", coordinates: [] }) } } as never,
+      [id]
+    );
+
+    expect(layers[0].remove).toHaveBeenCalled();
+    expect(manager.polygonCount).toBe(0);
+  });
+
+  it("does not let one malformed incident abort the update for other incidents", () => {
+    const manager = makeManager();
+    const good = "geo_location.good";
+    const bad = "geo_location.bad";
+    const hass = {
+      states: {
+        [good]: makeEntity(good, polygon),
+        [bad]: makeEntity(bad, { type: "Polygon", coordinates: [] }),
+      },
+    };
+
+    expect(() =>
+      manager.updatePolygonsForEntities(hass as never, [good, bad])
+    ).not.toThrow();
+    expect(manager.polygonCount).toBe(1);
+  });
+
+  // F1 (#115): a throw while drawing one incident must not abort the update for
+  // other incidents, and must leave that incident with no footprint.
+  it("does not let a throwing layer update abort other incidents, and leaves no footprint", () => {
+    const manager = makeManager();
+    const a = "geo_location.a";
+    const b = "geo_location.b";
+    // Both incidents draw normally at first.
+    const first = {
+      states: {
+        [a]: makeEntity(a, polygon),
+        [b]: makeEntity(b, polygon),
+      },
+    };
+    manager.updatePolygonsForEntities(first as never, [a, b]);
+    expect(manager.polygonCount).toBe(2);
+
+    // From now on Leaflet rejects incident `a` (the review's non-numeric
+    // geometry path); `b` must still draw. The incident data changes so every
+    // layer is rebuilt in the next pass.
+    const original = (globalThis as unknown as { L: { geoJSON: (...args: unknown[]) => unknown } }).L.geoJSON;
+    vi.stubGlobal("L", {
+      geoJSON: (feature: { properties?: { id?: string } }, options: unknown) => {
+        if (feature.properties?.id === a) {
+          throw new Error("Invalid LatLng object");
+        }
+        return original(feature, options);
+      },
+    });
+
+    // friendly_name feeds the incident headline, which is part of the change hash.
+    const changed = {
+      states: {
+        [a]: makeEntity(a, polygon, { friendly_name: "Fire A (updated)" }),
+        [b]: makeEntity(b, polygon, { friendly_name: "Fire B (updated)" }),
+      },
+    };
+    expect(() =>
+      manager.updatePolygonsForEntities(changed as never, [a, b])
+    ).not.toThrow();
+
+    // `a` has no footprint; `b` was still drawn.
+    expect(manager.isPolygonDrawn(a)).toBe(false);
+    expect(manager.isPolygonDrawn(b)).toBe(true);
+    expect(manager.polygonCount).toBe(1);
+    expect(manager.getPolygonBounds()).not.toBeNull();
+  });
+
+  // F1 (#115): no layer is ever drawn for a geometry Leaflet cannot render, and
+  // the marker-hiding predicate agrees with what is drawn.
+  it("draws no footprint for non-numeric polygon coordinates and reports it as not drawn", () => {
+    const manager = makeManager();
+    const id = "geo_location.nonnumeric";
+    const bad = { type: "Polygon", coordinates: [[["a", "b"], ["c", "d"], ["e", "f"]]] };
+
+    expect(() =>
+      manager.updatePolygonsForEntities({ states: { [id]: makeEntity(id, bad) } } as never, [id])
+    ).not.toThrow();
+
+    expect(manager.polygonCount).toBe(0);
+    expect(manager.isPolygonDrawn(id)).toBe(false);
+    expect(manager.getPolygonBounds()).toBeNull();
+    expect(layers).toHaveLength(0);
+  });
+});
+
+/**
+ * Regression test for #127: incident popup content is a DOM node. Untrusted
+ * labels are text only; links are set only for allowed protocols; invalid links
+ * are omitted while the textual details remain.
+ */
+describe("IncidentPolygonManager popup DOM (#127)", () => {
+  const polygon = {
+    type: "Polygon",
+    coordinates: [[[151, -33], [152, -33], [152, -34], [151, -34], [151, -33]]],
+  };
+
+  function makeEntity(extra: Record<string, unknown>) {
+    return {
+      entity_id: "geo_location.a",
+      state: "active",
+      attributes: {
+        friendly_name: `Fire "A" <i>x</i>`,
+        latitude: -33.5,
+        longitude: 151.5,
+        alert_level: "severe",
+        alert_text: `Leave "now" & <b>act</b>`,
+        event_type: "Bushfire",
+        geojson: polygon,
+        ...extra,
+      },
+      last_changed: "2026-01-01T00:00:00Z",
+      last_updated: "2026-01-01T00:00:00Z",
+      context: { id: "t", parent_id: null, user_id: null },
+    };
+  }
+
+  let popups: unknown[];
+
+  beforeEach(() => {
+    popups = [];
+    vi.stubGlobal("L", {
+      geoJSON: (feature: unknown, options: { onEachFeature?: (f: unknown, l: unknown) => void }) => {
+        const layer = {
+          remove: vi.fn(),
+          addData: vi.fn(),
+          clearLayers: vi.fn(),
+          setStyle: vi.fn(),
+          bindPopup: vi.fn((content: unknown) => popups.push(content)),
+          eachLayer: vi.fn(),
+          getBounds: vi.fn(),
+          addTo() {
+            // Mirror Leaflet: onEachFeature runs once per feature on creation.
+            options?.onEachFeature?.(feature, layer);
+            return layer;
+          },
+        };
+        return layer;
+      },
+    });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  function popupFor(extra: Record<string, unknown>): HTMLElement {
+    const manager = new IncidentPolygonManager(
+      {} as never,
+      { type: "custom:abc-emergency-map-card" } as never
+    );
+    const hass = { states: { "geo_location.a": makeEntity(extra) } };
+    manager.updatePolygonsForEntities(hass as never, ["geo_location.a"]);
+    expect(popups).toHaveLength(1);
+    return popups[0] as HTMLElement;
+  }
+
+  it("builds the popup as a DOM element with textContent labels", () => {
+    const el = popupFor({});
+    expect(el).toBeInstanceOf(HTMLElement);
+    const title = el.querySelector(".incident-popup-title") as HTMLElement;
+    expect(title.textContent).toBe(`Fire "A" <i>x</i>`);
+    expect(title.querySelector("i")).toBeNull();
+    const advice = el.querySelector(".incident-popup-advice") as HTMLElement;
+    expect(advice.textContent).toBe(`Leave "now" & <b>act</b>`);
+    expect(advice.querySelector("b")).toBeNull();
+  });
+
+  it("sets an https link href as a DOM property", () => {
+    const el = popupFor({ external_link: "https://example.com/incident/1" });
+    const link = el.querySelector(".incident-popup-link a") as HTMLAnchorElement;
+    expect(link.href).toBe("https://example.com/incident/1");
+    expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+  });
+
+  it("accepts a relative Home Assistant path link", () => {
+    const el = popupFor({ external_link: "/local/incident.html" });
+    const link = el.querySelector(".incident-popup-link a") as HTMLAnchorElement;
+    expect(link.getAttribute("href")).toBe("/local/incident.html");
+  });
+
+  it("omits a javascript: link but keeps the textual details", () => {
+    const el = popupFor({ external_link: "javascript:alert(1)" });
+    expect(el.querySelector(".incident-popup-link")).toBeNull();
+    expect(el.querySelector(".incident-popup-title")?.textContent).toContain("Fire");
+    expect(el.querySelector(".incident-popup-advice")?.textContent).toContain("Leave");
+  });
+
+  it("omits a protocol-relative link", () => {
+    const el = popupFor({ external_link: "//evil.example/x" });
+    expect(el.querySelector("a")).toBeNull();
+  });
+});
+
+describe("IncidentPolygonManager polygon enable/disable (#115)", () => {
+  const polygon = {
+    type: "Polygon",
+    coordinates: [[[151, -33], [152, -33], [152, -34], [151, -34], [151, -33]]],
+  };
+
+  function makeEntity(id: string) {
+    return {
+      entity_id: id,
+      state: "active",
+      attributes: {
+        friendly_name: "Fire",
+        latitude: -33.5,
+        longitude: 151.5,
+        alert_level: "severe",
+        geojson: polygon,
+      },
+      last_changed: "2026-01-01T00:00:00Z",
+      last_updated: "2026-01-01T00:00:00Z",
+      context: { id: "t", parent_id: null, user_id: null },
+    };
+  }
+
+  let created: Array<{ remove: ReturnType<typeof vi.fn>; addTo: () => unknown }>;
+
+  beforeEach(() => {
+    created = [];
+    vi.stubGlobal("L", {
+      geoJSON: () => {
+        const layer = {
+          remove: vi.fn(),
+          addData: vi.fn(),
+          clearLayers: vi.fn(),
+          setStyle: vi.fn(),
+          bindPopup: vi.fn(),
+          eachLayer: vi.fn(),
+          getBounds: vi.fn(() => ({ isValid: () => true, extend: vi.fn() })),
+          addTo() {
+            created.push(layer);
+            return layer;
+          },
+        };
+        return layer;
+      },
+    });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("removes footprints when polygons are disabled at runtime", () => {
+    const manager = new IncidentPolygonManager({} as never, { type: "custom:abc-emergency-map-card" } as never);
+    const id = "geo_location.a";
+    const hass = { states: { [id]: makeEntity(id) } } as never;
+    manager.updatePolygonsForEntities(hass, [id]);
+    expect(manager.polygonCount).toBe(1);
+
+    manager.setPolygonsEnabled(false);
+    expect(created[0].remove).toHaveBeenCalled();
+    expect(manager.polygonCount).toBe(0);
+    expect(manager.getPolygonBounds()).toBeNull();
+  });
+
+  it("creates no duplicate footprint when polygons are re-enabled", () => {
+    const manager = new IncidentPolygonManager({} as never, { type: "custom:abc-emergency-map-card" } as never);
+    const id = "geo_location.a";
+    const hass = { states: { [id]: makeEntity(id) } } as never;
+    manager.updatePolygonsForEntities(hass, [id]);
+    manager.setPolygonsEnabled(false);
+    manager.updatePolygonsForEntities(hass, [id]); // disabled: no drawing
+    expect(manager.polygonCount).toBe(0);
+
+    manager.setPolygonsEnabled(true);
+    manager.updatePolygonsForEntities(hass, [id]);
+    expect(manager.polygonCount).toBe(1);
+  });
+
+  it("never draws a footprint while polygons are disabled from startup", () => {
+    const manager = new IncidentPolygonManager({} as never, { type: "custom:abc-emergency-map-card" } as never);
+    manager.setPolygonsEnabled(false);
+    const id = "geo_location.a";
+    manager.updatePolygonsForEntities({ states: { [id]: makeEntity(id) } } as never, [id]);
+    expect(created).toHaveLength(0);
+    expect(manager.polygonCount).toBe(0);
+    expect(manager.getIncidentPositions()).toEqual([]);
+  });
+});

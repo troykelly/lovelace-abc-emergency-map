@@ -208,3 +208,89 @@ export function getGeometryType(
     undefined
   );
 }
+
+/**
+ * Minimum number of positions in a GeoJSON linear ring (RFC 7946 §3.1.6: a
+ * closed ring has at least four positions).
+ */
+const MIN_RING_POSITIONS = 4;
+
+/**
+ * True for a GeoJSON position: an array of two or more finite numbers
+ * [lon, lat, ...]. Non-numeric, NaN and Infinity values are rejected.
+ */
+function isFinitePosition(position: unknown): boolean {
+  return (
+    Array.isArray(position) &&
+    position.length >= 2 &&
+    position.every((n) => typeof n === "number" && Number.isFinite(n))
+  );
+}
+
+/** True for a linear ring with at least four valid positions. */
+function isValidRing(ring: unknown): boolean {
+  return (
+    Array.isArray(ring) &&
+    ring.length >= MIN_RING_POSITIONS &&
+    ring.every(isFinitePosition)
+  );
+}
+
+/** True for a polygon: an array of one or more valid rings. */
+function isValidPolygonCoordinates(polygon: unknown): boolean {
+  return (
+    Array.isArray(polygon) &&
+    polygon.length > 0 &&
+    polygon.every(isValidRing)
+  );
+}
+
+/**
+ * Checks whether a geometry value is structurally renderable as a Polygon or
+ * MultiPolygon (#115). It must have the GeoJSON nesting for its type, and every
+ * ring must have at least four finite numeric [lon, lat] positions. Anything
+ * else (non-numeric, NaN/Infinity, wrong nesting, empty rings, other types) is
+ * not renderable, so the entity keeps its point marker.
+ *
+ * @param geojson - Untrusted geometry value from entity attributes
+ * @returns True only for a structurally valid Polygon or MultiPolygon
+ */
+export function isRenderablePolygon(geojson: unknown): boolean {
+  if (!geojson || typeof geojson !== "object") return false;
+  const geo = geojson as { type?: unknown; coordinates?: unknown };
+  if (geo.type === "Polygon") {
+    return isValidPolygonCoordinates(geo.coordinates);
+  }
+  if (geo.type === "MultiPolygon") {
+    return (
+      Array.isArray(geo.coordinates) &&
+      geo.coordinates.length > 0 &&
+      geo.coordinates.every(isValidPolygonCoordinates)
+    );
+  }
+  return false;
+}
+
+/**
+ * Decides whether an incident's point marker is suppressed because its polygon
+ * is drawn instead. A marker is suppressed only when polygons are rendered, the
+ * marker-hiding option is on, and the geometry is renderable as a polygon.
+ * Malformed, empty or point geometry always keeps the marker (#115).
+ *
+ * @param geojson - Geometry value from entity attributes (may be undefined)
+ * @param geometryType - Fallback geometry type (geometry_type attribute)
+ * @param polygonsRendered - Whether polygon rendering is enabled
+ * @param hideMarkersForPolygons - Whether polygon entities hide their marker
+ * @returns True when the marker must be hidden because a polygon replaces it
+ */
+export function isMarkerHiddenByPolygon(
+  geojson: unknown,
+  geometryType: string | undefined,
+  polygonsRendered: boolean,
+  hideMarkersForPolygons: boolean
+): boolean {
+  if (!polygonsRendered || !hideMarkersForPolygons) return false;
+  if (!geojson) return false;
+  const type = (geojson as { type?: string }).type || geometryType;
+  return isPolygonGeometryType(type) && isRenderablePolygon(geojson);
+}
