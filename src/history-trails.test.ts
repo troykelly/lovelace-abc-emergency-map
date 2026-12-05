@@ -314,6 +314,39 @@ describe("HistoryTrailManager batching and late results (#119)", () => {
     expect(manager.trailCount).toBe(0);
   });
 
+  it("discards an in-flight response for the old selection when it changes inside the debounce window", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(START);
+    const { manager, layers, callWS, hass, pending } = setup();
+
+    // Fetch entity set A; its response stays pending.
+    const first = manager.updateTrails(hass, ["person.a"]);
+    expect(callWS).toHaveBeenCalledTimes(1);
+
+    // Change to set B inside the 5 s debounce window (no fetch starts yet).
+    vi.setSystemTime(START.getTime() + 1_000);
+    const second = manager.updateTrails(hass, ["person.b"]);
+    expect(callWS).toHaveBeenCalledTimes(1);
+
+    // A's response resolves late: it must not draw layers or write cache.
+    await answerAll(pending, -20);
+    await first;
+    expect(layers).toHaveLength(0);
+    expect(manager.getTrailPositions()).toEqual([]);
+    expect(manager.trailCount).toBe(0);
+
+    // Advance past the debounce: B is fetched and rendered.
+    vi.setSystemTime(START.getTime() + 6_000);
+    await vi.advanceTimersByTimeAsync(5_000);
+    await second;
+    expect(callWS).toHaveBeenCalledTimes(2);
+    expect((callWS.mock.calls[1][0] as { entity_ids: string[] }).entity_ids).toEqual(["person.b"]);
+    await answerAll(pending, -30);
+    expect(manager.trailCount).toBe(1);
+    expect(manager.getTrailPositions().every((p) => p[0] === -30 || p[0] === -29.99)).toBe(true);
+    manager.destroy();
+  });
+
   it("evicts removed IDs from polylines and cached positions", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(START);

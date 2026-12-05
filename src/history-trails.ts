@@ -300,6 +300,13 @@ export class HistoryTrailManager {
 
     // Debounce fetch starts; the deferred call reads the latest arguments.
     if (now - this._lastFetch < FETCH_DEBOUNCE_MS) {
+      // A pending selection change makes any in-flight response stale now,
+      // not when the deferred fetch commits.
+      if (signature !== this._signature) {
+        this._generation++;
+        this._signature = undefined;
+        this._fetchedAt = undefined;
+      }
       if (this._fetchTimeout === undefined) {
         this._fetchTimeout = window.setTimeout(() => {
           this._fetchTimeout = undefined;
