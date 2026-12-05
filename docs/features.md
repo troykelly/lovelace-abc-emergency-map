@@ -284,10 +284,12 @@ Display entity movement history as trails on the map.
 
 ### How It Works
 
-1. Queries Home Assistant history API
-2. Extracts location data points
-3. Renders as polyline trail
-4. Older points fade or change color
+1. Queries Home Assistant's `history/history_during_period` WebSocket API.
+2. Decodes compact recorder rows: `lu` is the Unix timestamp in seconds, and `a` contains latitude and longitude.
+3. Sorts valid location points by time and renders them as polyline trails.
+4. Breaks trails at gaps longer than 30 minutes; older points fade.
+
+The card decodes recorder history responses that use compact `a`/`lu` fields, as covered by the repository's unit tests. Expanded `attributes` and ISO timestamp rows are also decoded. The minimum Home Assistant Core version that emits compact rows is not verified in this repository, so no version is claimed. When recorder history is unavailable, the card draws no trail and continues to display the map.
 
 ### Configuration
 

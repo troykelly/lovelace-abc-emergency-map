@@ -17,6 +17,7 @@ import {
 } from "./types";
 import { isPolygonGeometryType, polygonExtentCache } from "./geometry-utils";
 import { loadLeaflet, injectLeafletCSS } from "./leaflet-loader";
+import { waitForElementById } from "./wait-for-element";
 import { resolveTileProvider } from "./tile-providers";
 import { EntityMarkerManager, getAllEntities, NativeGeoLocationSourceIndex } from "./entity-markers";
 import { NativeSourceSubscription } from "./native-source-subscription";
@@ -492,11 +493,14 @@ export class ABCEmergencyMapCard extends LitElement {
       // Set state to ready so the map container div is rendered
       this._loadingState = "ready";
 
-      // Wait for next render cycle to ensure map container exists
-      await this.updateComplete;
-
-      // Get the map container from shadow DOM
-      const mapContainer = this.shadowRoot?.getElementById("map");
+      // Wait until the map container has actually been rendered. A single
+      // updateComplete await is not sufficient (see #155): it can resolve
+      // before the template that contains #map is committed.
+      const mapContainer = await waitForElementById(
+        () => this.shadowRoot,
+        "map",
+        () => this.updateComplete
+      );
       if (!mapContainer) {
         throw new Error("Map container not found in shadow DOM");
       }
