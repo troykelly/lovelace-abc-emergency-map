@@ -84,7 +84,7 @@ export function decodeHistoryRows(rows: unknown): HistoryPoint[] {
 async function fetchEntityHistory(
   hass: HomeAssistant,
   entityId: string,
-  hoursToShow: number,
+  hoursToShow: number
 ): Promise<HistoryPoint[]> {
   const endTime = new Date();
   const startTime = new Date(endTime.getTime() - hoursToShow * 60 * 60 * 1000);
@@ -112,7 +112,7 @@ async function fetchEntityHistory(
  */
 export function splitByGaps(
   points: HistoryPoint[],
-  maxGapMinutes: number,
+  maxGapMinutes: number
 ): HistoryPoint[][] {
   if (points.length === 0) return [];
 
@@ -150,7 +150,7 @@ export function splitByGaps(
 function calculateOpacity(
   timestamp: Date,
   startTime: Date,
-  endTime: Date,
+  endTime: Date
 ): number {
   const totalRange = endTime.getTime() - startTime.getTime();
   if (totalRange === 0) return 1;
@@ -170,7 +170,7 @@ function createGradientPolylines(
   points: HistoryPoint[],
   color: string,
   weight: number,
-  hoursToShow: number,
+  hoursToShow: number
 ): Polyline[] {
   if (points.length < 2) return [];
 
@@ -179,10 +179,7 @@ function createGradientPolylines(
   const startTime = new Date(endTime.getTime() - hoursToShow * 60 * 60 * 1000);
 
   // Create segments with varying opacity
-  const segmentSize = Math.max(
-    1,
-    Math.floor(points.length / GRADIENT_SEGMENTS),
-  );
+  const segmentSize = Math.max(1, Math.floor(points.length / GRADIENT_SEGMENTS));
 
   for (let i = 0; i < points.length - 1; i += segmentSize) {
     const segmentEnd = Math.min(i + segmentSize + 1, points.length);
@@ -240,7 +237,7 @@ export class HistoryTrailManager {
    */
   public async updateTrails(
     hass: HomeAssistant,
-    entityIds: string[],
+    entityIds: string[]
   ): Promise<void> {
     // Check if history is enabled
     const showHistory = this._config.show_history ?? DEFAULT_SHOW_HISTORY;
@@ -277,8 +274,7 @@ export class HistoryTrailManager {
     }
 
     const hoursToShow = this._config.hours_to_show ?? DEFAULT_HOURS_TO_SHOW;
-    const weight =
-      this._config.history_line_weight ?? DEFAULT_HISTORY_LINE_WEIGHT;
+    const weight = this._config.history_line_weight ?? DEFAULT_HISTORY_LINE_WEIGHT;
 
     // Remove trails for entities no longer being shown
     const currentIds = new Set(entitiesToShow);
@@ -316,7 +312,7 @@ export class HistoryTrailManager {
           segment,
           color,
           weight,
-          hoursToShow,
+          hoursToShow
         );
         polylines.push(...segmentPolylines);
       }
