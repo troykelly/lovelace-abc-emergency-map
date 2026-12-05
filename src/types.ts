@@ -200,7 +200,8 @@ export interface EmergencyIncident {
   headline: string;
   latitude: number;
   longitude: number;
-  alert_level: "extreme" | "severe" | "moderate" | "minor";
+  /** "unknown" when the source gives no recognised level (#179); never shown as minor. */
+  alert_level: "extreme" | "severe" | "moderate" | "minor" | "unknown";
   alert_text: string;
   event_type: string;
   has_polygon: boolean;
