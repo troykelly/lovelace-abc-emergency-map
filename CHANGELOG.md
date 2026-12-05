@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **Dependency and CI updates** - `custom-card-helpers` 1.9.0 → 2.2.1 (runtime dependency, #105; already shipped in 1.2.5); `vitest` 4.0.16 → 4.1.11 (#166), `rollup` 4.54.0 → 4.69.3 (#109), `terser` 5.44.1 → 5.51.4 (#160), and the dev-dependencies group (#174: `@rollup/plugin-commonjs` 29.0.3, `@rollup/plugin-typescript` 12.3.1, `@types/leaflet` 1.9.23, `@typescript-eslint/*` 8.74.0, `eslint-config-prettier` 10.1.9, `prettier` 3.10.1; the rest are dev-only or transitive)
+- **Dependency updates** - `custom-card-helpers` 1.9.0 → 2.2.1 (runtime dependency, #105; already shipped in 1.2.5); `vitest` 4.0.16 → 4.1.11 (#166), `rollup` 4.54.0 → 4.69.3 (#109), `terser` 5.44.1 → 5.51.4 (#160), and the dev-dependencies group (#174: `@rollup/plugin-commonjs` 29.0.3, `@rollup/plugin-typescript` 12.3.1, `@types/leaflet` 1.9.23, `@typescript-eslint/*` 8.74.0, `eslint-config-prettier` 10.1.9, `prettier` 3.10.1; the rest are dev-only or transitive)
   - Dependency bumps only; no user-visible behaviour change is intended
 
 ### Fixed
