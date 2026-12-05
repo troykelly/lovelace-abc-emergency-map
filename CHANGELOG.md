@@ -7,12 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.5] - 2026-12-05
+
+### Changed
+
+- **Dependency updates** - Bumped `custom-card-helpers` 1.9.0 → 2.2.1 (runtime dependency, #105); `happy-dom` 20.1.0 → 21.0.4, `cross-spawn` 7.0.6 → 7.1.2, `source-map-js` 1.2.1 → 1.3.0, `postcss` 8.5.6 → 8.5.34, `vite` 7.3.1 → 7.3.8, `nanoid` 3.3.11 → 3.3.20, `@humanfs/node` 0.16.7 → 0.16.8, `ws` 8.19.0 → 8.23.1, `js-yaml` 4.1.1 → 4.3.2 (dev and transitive, #159–#169)
+  - Dependency bumps only; no user-visible behaviour change is intended
+  - CI workflow: `pnpm/action-setup` 4 → 6 (#111)
+
 ### Fixed
 
+- **Lockfile duplicate entries** - Removed duplicate `source-map-js` lockfile entries (#170)
 - **Map stacking under the sensor detail modal** - The map wrapper now isolates its stacking context, so Leaflet's panes and controls no longer render in front of the modal opened from tile card sensors (#97)
   - Verified in unit tests against the authored CSS only; rendered stacking is not verified in a real browser
 - **Incident details dialog closing immediately** - Unrelated Home Assistant state updates no longer tear down an unchanged incident polygon, so its details dialog stays open until the user clicks elsewhere (#98)
-  - Incidents whose data or geometry changed are still rebuilt as before
+  - A real change to any incident still rebuilds all incident layers in severity order, and may close an open popup
 - **Configured zoom ignored with auto-fit off** - With `auto_fit: false` and `default_zoom` set, the map opens at the configured zoom and centres on the entities instead of auto-fitting to bounds (#99)
   - `default_zoom` is honoured exactly here, including values above `fit_max_zoom`
 
