@@ -2,8 +2,8 @@
  * Unit tests for incident-polygons.ts - hasPolygonData function
  */
 
-import { describe, it, expect } from "vitest";
-import { hasPolygonData } from "./incident-polygons";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { hasPolygonData, IncidentPolygonManager } from "./incident-polygons";
 import type { HassEntity } from "home-assistant-js-websocket";
 
 /**
@@ -246,5 +246,94 @@ describe("hasPolygonData", () => {
 
       expect(hasPolygonData(entity)).toBe(false);
     });
+  });
+});
+
+/**
+ * Regression test for #98: an unrelated refresh must not remove and re-create
+ * an unchanged incident layer, because Leaflet closes a popup bound to a layer
+ * when that layer is removed.
+ */
+describe("IncidentPolygonManager keeps unchanged popups open (#98)", () => {
+  const polygon = {
+    type: "Polygon",
+    coordinates: [[[151, -33], [152, -33], [152, -34], [151, -34], [151, -33]]],
+  };
+
+  function makeEntity(id: string, headline: string, geojson: unknown = polygon) {
+    return {
+      entity_id: id,
+      state: "active",
+      attributes: {
+        friendly_name: headline,
+        latitude: -33.5,
+        longitude: 151.5,
+        alert_level: "severe",
+        geojson,
+      },
+      last_changed: "2026-01-01T00:00:00Z",
+      last_updated: "2026-01-01T00:00:00Z",
+      context: { id: "t", parent_id: null, user_id: null },
+    };
+  }
+
+  function makeHass(states: Record<string, unknown>) {
+    return { states } as never;
+  }
+
+  let layers: Array<{ remove: ReturnType<typeof vi.fn>; addData: ReturnType<typeof vi.fn> }>;
+
+  beforeEach(() => {
+    layers = [];
+    vi.stubGlobal("L", {
+      geoJSON: () => {
+        const layer = {
+          remove: vi.fn(),
+          addData: vi.fn(),
+          clearLayers: vi.fn(),
+          setStyle: vi.fn(),
+          bindPopup: vi.fn(),
+          eachLayer: vi.fn(),
+          getBounds: vi.fn(),
+          addTo() {
+            return layer;
+          },
+        };
+        layers.push(layer);
+        return layer;
+      },
+    });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("does not remove an incident layer on an unrelated refresh", () => {
+    const map = {} as never;
+    const manager = new IncidentPolygonManager(map, { type: "custom:abc-emergency-map-card" } as never);
+    const hass = makeHass({ "geo_location.a": makeEntity("geo_location.a", "Fire A") });
+
+    manager.updatePolygonsForEntities(hass, ["geo_location.a"]);
+    expect(layers).toHaveLength(1);
+
+    // Same incident data again (an unrelated state change elsewhere triggered it).
+    manager.updatePolygonsForEntities(hass, ["geo_location.a"]);
+
+    expect(layers).toHaveLength(1);
+    expect(layers[0].remove).not.toHaveBeenCalled();
+  });
+
+  it("still rebuilds an incident whose data actually changed", () => {
+    const map = {} as never;
+    const manager = new IncidentPolygonManager(map, { type: "custom:abc-emergency-map-card" } as never);
+    const before = makeHass({ "geo_location.a": makeEntity("geo_location.a", "Fire A") });
+    manager.updatePolygonsForEntities(before, ["geo_location.a"]);
+
+    const after = makeHass({ "geo_location.a": makeEntity("geo_location.a", "Fire A (updated)") });
+    manager.updatePolygonsForEntities(after, ["geo_location.a"]);
+
+    expect(layers[0].remove).toHaveBeenCalled();
+    expect(layers.length).toBeGreaterThan(1);
   });
 });

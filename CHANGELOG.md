@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Map stacking under the sensor detail modal** - The map wrapper now isolates its stacking context, so Leaflet's panes and controls no longer render in front of the modal opened from tile card sensors (#97)
+  - Verified in unit tests against the authored CSS only; rendered stacking is not verified in a real browser
+- **Incident details dialog closing immediately** - Unrelated Home Assistant state updates no longer tear down an unchanged incident polygon, so its details dialog stays open until the user clicks elsewhere (#98)
+  - Incidents whose data or geometry changed are still rebuilt as before
+- **Configured zoom ignored with auto-fit off** - With `auto_fit: false` and `default_zoom` set, the map opens at the configured zoom and centres on the entities instead of auto-fitting to bounds (#99)
+  - `default_zoom` is honoured exactly here, including values above `fit_max_zoom`
+
 ## [1.2.4] - 2026-12-05
 
 ### Added

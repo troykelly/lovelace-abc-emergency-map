@@ -576,7 +576,23 @@ export class IncidentPolygonManager {
       return getSeverityOrder(a.incident.alert_level) - getSeverityOrder(b.incident.alert_level);
     });
 
-    // Second pass: render in severity order
+    // Second pass: render in severity order.
+    // Removing a layer closes any popup bound to it (Leaflet closes popups on
+    // layer remove), so an unrelated refresh must not tear down an incident the
+    // user is reading (see #98). When nothing has changed, leave every layer in
+    // place: its z-order is already correct and its popup stays open. Otherwise
+    // rebuild everything in severity order, as before.
+    const anyChanged = incidentsToRender.some(
+      (item) =>
+        !this._layers.has(item.entityId) ||
+        item.isNew ||
+        item.isUpdated ||
+        this._hasGeometryChanged(item.entityId, item.geometry)
+    );
+    if (!anyChanged) {
+      return;
+    }
+
     // Remove all existing layers first to ensure correct z-order
     for (const item of incidentsToRender) {
       const existingLayer = this._layers.get(item.entityId);

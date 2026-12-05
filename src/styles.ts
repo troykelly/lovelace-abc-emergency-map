@@ -76,6 +76,10 @@ export const styles = css`
     position: relative;
     width: 100%;
     height: 400px;
+    /* Own stacking context: Leaflet's panes and controls use z-index 400-1000
+       and must not compete with page-level dialogs such as the sensor detail
+       modal opened from tile card sensors (see #97). */
+    isolation: isolate;
   }
 
   .map-container {

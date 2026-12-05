@@ -79,6 +79,43 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe("BoundsManager fixed default_zoom with auto_fit off (#99)", () => {
+  it("honours default_zoom and centres on the extent instead of fitting bounds", () => {
+    const map = fakeMap();
+    const fixed = { ...config, auto_fit: false, default_zoom: 20 };
+    const manager = new BoundsManager(map as never, fixed);
+    const positions: [number, number][] = [[-33.9, 151.2], [-34, 151.1]];
+
+    manager.fitToPositions(positions);
+    vi.advanceTimersByTime(300);
+
+    expect(map.fitBounds).not.toHaveBeenCalled();
+    expect(map.setView).toHaveBeenCalledTimes(1);
+    const [center, zoom] = map.setView.mock.calls[0] as [[number, number], number];
+    expect(zoom).toBe(20);
+    expect(center[0]).toBeCloseTo(-33.95, 5);
+    expect(center[1]).toBeCloseTo(151.15, 5);
+    manager.destroy();
+  });
+
+  it("does not refit later once the configured zoom has been applied", () => {
+    const map = fakeMap();
+    const manager = new BoundsManager(map as never, { ...config, auto_fit: false, default_zoom: 1 });
+    const positions: [number, number][] = [[-33.9, 151.2], [-34, 151.1]];
+
+    manager.fitToPositions(positions);
+    vi.advanceTimersByTime(300);
+    map.fire("moveend");
+    manager.fitToPositions([[-10, 140], [-11, 141]]);
+    vi.advanceTimersByTime(300);
+
+    expect(map.fitBounds).not.toHaveBeenCalled();
+    expect(map.setView).toHaveBeenCalledTimes(1);
+    expect(map.setView.mock.calls[0][1]).toBe(1);
+    manager.destroy();
+  });
+});
+
 describe("BoundsManager auto-fit", () => {
   it("fits initially but ignores unchanged extents and unrelated state updates", () => {
     const map = fakeMap();

@@ -302,7 +302,16 @@ export class BoundsManager {
       clearProgrammaticFit();
     }, 1000);
 
-    if (isSinglePoint) {
+    // With auto-fit off, an explicitly configured default_zoom is the camera
+    // the user asked for: centre on the extent at that zoom instead of
+    // fitting bounds, which would overwrite it (see #99).
+    const autoFit = this._config.auto_fit ?? DEFAULT_AUTO_FIT;
+    const configuredZoom = this._config.default_zoom;
+    if (!autoFit && configuredZoom !== undefined) {
+      // Fixed-zoom mode: honour the configured zoom exactly, even above
+      // fit_max_zoom, which only constrains auto-fitting.
+      this._map.setView(combinedBounds.getCenter(), configuredZoom, { animate: true });
+    } else if (isSinglePoint) {
       // Single position: center and use default zoom
       const center = combinedBounds.getCenter();
       const zoom = Math.min(
