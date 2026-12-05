@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.8] - 2026-12-05
+
 ### Fixed
 
 - **Unknown severity is no longer shown as Information** - A polygon incident with a missing or unrecognised `alert_level` is now labelled "Severity unknown" instead of being mapped to minor and shown as "Information" (#179)
