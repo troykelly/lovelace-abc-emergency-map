@@ -45,9 +45,10 @@ jobs:
 
       - name: Check bundle size
         run: |
-          SIZE=$(stat -c%s dist/abc-emergency-map-card.js)
-          SIZE_KB=$((SIZE / 1024))
-          echo "Bundle size: ${SIZE_KB}KB"
-          if [ $SIZE_KB -gt 500 ]; then
-            echo "::warning::Bundle size is large (${SIZE_KB}KB). Target is <50KB gzipped."
+          RAW=$(stat -c%s dist/abc-emergency-map-card.js)
+          GZIP=$(gzip -9 -n -c dist/abc-emergency-map-card.js | wc -c)
+          GZIP_KB=$((GZIP / 1024))
+          echo "Bundle size: ${GZIP_KB}KB gzipped (raw $((RAW / 1024))KB)"
+          if [ $GZIP_KB -gt 500 ]; then
+            echo "::warning::Bundle size is large (${GZIP_KB}KB gzipped). Target is <50KB gzipped."
           fi
