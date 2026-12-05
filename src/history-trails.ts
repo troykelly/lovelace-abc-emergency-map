@@ -25,36 +25,72 @@ import { getDomain, isLocationDomain } from "./entity-markers";
 const FETCH_DEBOUNCE_MS = 5000;
 
 /** Maximum gap in minutes before breaking the trail */
-const MAX_GAP_MINUTES = 30;
+export const MAX_GAP_MINUTES = 30;
 
 /** Number of segments for gradient effect */
 const GRADIENT_SEGMENTS = 10;
 
+/** Compact recorder attributes returned in Home Assistant history rows. */
+interface CompactHistoryAttributes {
+  latitude?: unknown;
+  longitude?: unknown;
+  [key: string]: unknown;
+}
+
+interface CompactHistoryRow {
+  lu?: number;
+  a?: CompactHistoryAttributes;
+  /** Keep compatibility with expanded responses. */
+  last_changed?: string;
+  last_updated?: string;
+  attributes?: CompactHistoryAttributes;
+}
+
+/** Decode compact recorder rows; `lu` is a Unix timestamp in seconds. */
+export function decodeHistoryRows(rows: unknown): HistoryPoint[] {
+  if (!Array.isArray(rows)) return [];
+  const points: HistoryPoint[] = [];
+  for (const value of rows) {
+    if (!value || typeof value !== "object") continue;
+    const row = value as CompactHistoryRow;
+    const attributes = row.a ?? row.attributes;
+    const latitude = attributes?.latitude;
+    const longitude = attributes?.longitude;
+    const timestamp =
+      typeof row.lu === "number"
+        ? new Date(row.lu * 1000)
+        : new Date(row.last_changed ?? row.last_updated ?? "");
+    if (
+      typeof latitude === "number" &&
+      Number.isFinite(latitude) &&
+      typeof longitude === "number" &&
+      Number.isFinite(longitude) &&
+      latitude >= -90 &&
+      latitude <= 90 &&
+      longitude >= -180 &&
+      longitude <= 180 &&
+      Number.isFinite(timestamp.getTime())
+    ) {
+      points.push({ timestamp, latitude, longitude });
+    }
+  }
+  return points.sort((a, b) => a.timestamp.getTime() - b.timestamp.getTime());
+}
+
 /**
  * Fetches entity history from Home Assistant.
- * Uses the history/period WebSocket API.
+ * Uses the history/period WebSocket API, which returns compact `a`/`lu` rows.
  */
 async function fetchEntityHistory(
   hass: HomeAssistant,
   entityId: string,
-  hoursToShow: number
+  hoursToShow: number,
 ): Promise<HistoryPoint[]> {
   const endTime = new Date();
   const startTime = new Date(endTime.getTime() - hoursToShow * 60 * 60 * 1000);
 
   try {
-    // Define the history state type
-    interface HistoryState {
-      last_changed: string;
-      attributes: {
-        latitude?: number;
-        longitude?: number;
-      };
-    }
-
-    // Use the history/period API via WebSocket
-    // The API returns a Record keyed by entity_id
-    const history = await hass.callWS<Record<string, HistoryState[]>>({
+    const history = await hass.callWS<Record<string, unknown[]>>({
       type: "history/history_during_period",
       start_time: startTime.toISOString(),
       end_time: endTime.toISOString(),
@@ -63,35 +99,7 @@ async function fetchEntityHistory(
       significant_changes_only: false,
     });
 
-    if (!history || !history[entityId]) {
-      return [];
-    }
-
-    const points: HistoryPoint[] = [];
-    const entityHistory = history[entityId];
-
-    for (const state of entityHistory) {
-      const lat = state.attributes?.latitude;
-      const lon = state.attributes?.longitude;
-
-      if (
-        typeof lat === "number" &&
-        typeof lon === "number" &&
-        !isNaN(lat) &&
-        !isNaN(lon)
-      ) {
-        points.push({
-          timestamp: new Date(state.last_changed),
-          latitude: lat,
-          longitude: lon,
-        });
-      }
-    }
-
-    // Sort by timestamp (oldest first)
-    points.sort((a, b) => a.timestamp.getTime() - b.timestamp.getTime());
-
-    return points;
+    return decodeHistoryRows(history?.[entityId]);
   } catch (error) {
     console.warn(`Failed to fetch history for ${entityId}:`, error);
     return [];
@@ -102,9 +110,9 @@ async function fetchEntityHistory(
  * Splits points into segments based on time gaps.
  * This prevents drawing lines across large gaps in data.
  */
-function splitByGaps(
+export function splitByGaps(
   points: HistoryPoint[],
-  maxGapMinutes: number
+  maxGapMinutes: number,
 ): HistoryPoint[][] {
   if (points.length === 0) return [];
 
@@ -142,7 +150,7 @@ function splitByGaps(
 function calculateOpacity(
   timestamp: Date,
   startTime: Date,
-  endTime: Date
+  endTime: Date,
 ): number {
   const totalRange = endTime.getTime() - startTime.getTime();
   if (totalRange === 0) return 1;
@@ -162,7 +170,7 @@ function createGradientPolylines(
   points: HistoryPoint[],
   color: string,
   weight: number,
-  hoursToShow: number
+  hoursToShow: number,
 ): Polyline[] {
   if (points.length < 2) return [];
 
@@ -171,7 +179,10 @@ function createGradientPolylines(
   const startTime = new Date(endTime.getTime() - hoursToShow * 60 * 60 * 1000);
 
   // Create segments with varying opacity
-  const segmentSize = Math.max(1, Math.floor(points.length / GRADIENT_SEGMENTS));
+  const segmentSize = Math.max(
+    1,
+    Math.floor(points.length / GRADIENT_SEGMENTS),
+  );
 
   for (let i = 0; i < points.length - 1; i += segmentSize) {
     const segmentEnd = Math.min(i + segmentSize + 1, points.length);
@@ -229,7 +240,7 @@ export class HistoryTrailManager {
    */
   public async updateTrails(
     hass: HomeAssistant,
-    entityIds: string[]
+    entityIds: string[],
   ): Promise<void> {
     // Check if history is enabled
     const showHistory = this._config.show_history ?? DEFAULT_SHOW_HISTORY;
@@ -266,7 +277,8 @@ export class HistoryTrailManager {
     }
 
     const hoursToShow = this._config.hours_to_show ?? DEFAULT_HOURS_TO_SHOW;
-    const weight = this._config.history_line_weight ?? DEFAULT_HISTORY_LINE_WEIGHT;
+    const weight =
+      this._config.history_line_weight ?? DEFAULT_HISTORY_LINE_WEIGHT;
 
     // Remove trails for entities no longer being shown
     const currentIds = new Set(entitiesToShow);
@@ -304,7 +316,7 @@ export class HistoryTrailManager {
           segment,
           color,
           weight,
-          hoursToShow
+          hoursToShow,
         );
         polylines.push(...segmentPolylines);
       }
