@@ -139,6 +139,75 @@ export function getEntityIdsFromSources(
 }
 
 /**
+ * Gets geo_location entity IDs whose native Home Assistant source matches the
+ * configured source names. Matching all entities with the same source value is
+ * intentional: an integration can expose the source across multiple entries.
+ */
+export interface NativeStateChangedEvent {
+  entity_id: string;
+  new_state: HassEntity | null;
+}
+
+/**
+ * Indexes geo_location sources once, then applies Home Assistant state_changed
+ * events by entity ID. This avoids scanning all HA states on each card update.
+ */
+export class NativeGeoLocationSourceIndex {
+  private _sourceByEntity = new Map<string, string>();
+  private _entitiesBySource = new Map<string, Set<string>>();
+
+  constructor(states: HomeAssistant["states"]) {
+    for (const [entityId, entity] of Object.entries(states)) {
+      this._set(entityId, entity);
+    }
+  }
+
+  public apply(event: NativeStateChangedEvent): void {
+    if (!event.entity_id.startsWith("geo_location.")) return;
+    this._remove(event.entity_id);
+    if (event.new_state) this._set(event.entity_id, event.new_state);
+  }
+
+  public getSourceNames(): string[] {
+    return [...this._entitiesBySource.keys()].sort((a, b) => a.localeCompare(b));
+  }
+
+  public getEntityIds(sourceNames: string[]): string[] {
+    const ids = new Set<string>();
+    for (const source of sourceNames) {
+      for (const entityId of this._entitiesBySource.get(source) ?? []) ids.add(entityId);
+    }
+    return [...ids];
+  }
+
+  private _set(entityId: string, entity: HassEntity): void {
+    if (!entityId.startsWith("geo_location.")) return;
+    const source = entity.attributes.source;
+    if (typeof source !== "string" || !source.trim()) return;
+    this._sourceByEntity.set(entityId, source);
+    const ids = this._entitiesBySource.get(source) ?? new Set<string>();
+    ids.add(entityId);
+    this._entitiesBySource.set(source, ids);
+  }
+
+  private _remove(entityId: string): void {
+    const oldSource = this._sourceByEntity.get(entityId);
+    if (!oldSource) return;
+    this._sourceByEntity.delete(entityId);
+    const ids = this._entitiesBySource.get(oldSource);
+    ids?.delete(entityId);
+    if (ids?.size === 0) this._entitiesBySource.delete(oldSource);
+  }
+}
+
+export function getEntityIdsFromNativeSources(
+  index: NativeGeoLocationSourceIndex,
+  sourceNames: string[]
+): string[] {
+  return index.getEntityIds(sourceNames);
+}
+
+/**
  * Gets explicitly configured entities from card config.
  */
 export function getConfiguredEntities(
@@ -176,7 +245,7 @@ export function getConfiguredEntities(
 /**
  * Gets all entities to display, combining:
  * 1. Explicitly configured entities (entity, entities)
- * 2. Dynamically discovered entities from geo_location_sources
+ * 2. Entities discovered from legacy list sources or native source names
  *
  * This allows cards to be configured with both static entity IDs and
  * dynamic sources that discover entities based on filter criteria.
@@ -187,7 +256,8 @@ export function getConfiguredEntities(
  */
 export function getAllEntities(
   hass: HomeAssistant,
-  config: ABCEmergencyMapCardConfig
+  config: ABCEmergencyMapCardConfig,
+  nativeSourceIndex?: NativeGeoLocationSourceIndex
 ): EntityMarkerData[] {
   const processedIds = new Set<string>();
   const entities: EntityMarkerData[] = [];
@@ -201,7 +271,7 @@ export function getAllEntities(
     }
   }
 
-  // 2. Add entities discovered from geo_location_sources
+  // 2. Add entities discovered from legacy sensor/binary_sensor list sources.
   if (config.geo_location_sources && config.geo_location_sources.length > 0) {
     const sourceEntityIds = getEntityIdsFromSources(hass, config.geo_location_sources);
 
@@ -221,6 +291,18 @@ export function getAllEntities(
       } else {
         console.warn(`ABC Emergency Map: Entity ${entityId} has no valid coordinates`);
       }
+    }
+  }
+
+  // 3. Add native Home Assistant geolocation entities by exact source value.
+  const nativeSourceNames = config.native_geo_location_sources ?? [];
+  if (nativeSourceNames.length > 0 && nativeSourceIndex) {
+    for (const entityId of getEntityIdsFromNativeSources(nativeSourceIndex, nativeSourceNames)) {
+      if (processedIds.has(entityId)) continue;
+      processedIds.add(entityId);
+      const entity = hass.states[entityId];
+      const data = entity && extractEntityMarkerData(entityId, entity);
+      if (data) entities.push(data);
     }
   }
 

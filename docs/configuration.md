@@ -468,15 +468,18 @@ URL placeholders:
 
 ## Dynamic Entity Discovery
 
-Use `geo_location_sources` to dynamically discover and display incident entities.
+Use either source option to dynamically discover and display incident entities. The existing sensor-list option remains unchanged.
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
-| `geo_location_sources` | string[] | `[]` | Sensor entities that expose `entity_ids` attributes |
+| `geo_location_sources` | string[] | `[]` | Sensor/binary_sensor entity IDs that expose `entity_ids` or `containing_entity_ids` |
+| `native_geo_location_sources` | string[] | `[]` | Exact Home Assistant `geo_location` `attributes.source` values; all matching entities are included |
 
 ### How It Works
 
-The ABC Emergency Integration creates sensors with `entity_ids` attributes listing geo_location entities. This card reads those attributes to dynamically discover which entities to display.
+`geo_location_sources` reads `entity_ids` or `containing_entity_ids` from configured sensor and binary_sensor entity IDs, as it did before this feature.
+
+`native_geo_location_sources` matches exact string values from each `geo_location` entity's `attributes.source`. It includes every geo_location entity with a selected value. If two integration instances use the same source value, the card includes entities from both. The card checks current Home Assistant states on updates, so entities that enter or leave a source are reflected without a separate full-state scan.
 
 ### Available Sources
 
@@ -490,6 +493,20 @@ The ABC Emergency Integration creates sensors with `entity_ids` attributes listi
 | `sensor.abc_emergency_*_watch_and_acts` | Watch and Act level |
 | `sensor.abc_emergency_*_advices` | Advice level |
 | `binary_sensor.abc_emergency_*_inside_polygon` | Incidents affecting a location |
+
+### Example: Native Home Assistant Source Names
+
+Select source names as they appear in `geo_location` entity attributes. Quote values that contain spaces.
+
+```yaml
+type: custom:abc-emergency-map-card
+title: Native Geolocation Sources
+native_geo_location_sources:
+  - "ABC Emergency"
+  - "ABC Emergency Victoria"
+```
+
+The card includes all matching entities. If multiple instances use the same value, they are included together.
 
 ### Example: Show All Incidents
 
