@@ -469,6 +469,70 @@ describe("IncidentPolygonManager keeps one representation per incident (#115)", 
     ).not.toThrow();
     expect(manager.polygonCount).toBe(1);
   });
+
+  // F1 (#115): a throw while drawing one incident must not abort the update for
+  // other incidents, and must leave that incident with no footprint.
+  it("does not let a throwing layer update abort other incidents, and leaves no footprint", () => {
+    const manager = makeManager();
+    const a = "geo_location.a";
+    const b = "geo_location.b";
+    // Both incidents draw normally at first.
+    const first = {
+      states: {
+        [a]: makeEntity(a, polygon),
+        [b]: makeEntity(b, polygon),
+      },
+    };
+    manager.updatePolygonsForEntities(first as never, [a, b]);
+    expect(manager.polygonCount).toBe(2);
+
+    // From now on Leaflet rejects incident `a` (the review's non-numeric
+    // geometry path); `b` must still draw. The incident data changes so every
+    // layer is rebuilt in the next pass.
+    const original = (globalThis as unknown as { L: { geoJSON: (...args: unknown[]) => unknown } }).L.geoJSON;
+    vi.stubGlobal("L", {
+      geoJSON: (feature: { properties?: { id?: string } }, options: unknown) => {
+        if (feature.properties?.id === a) {
+          throw new Error("Invalid LatLng object");
+        }
+        return original(feature, options);
+      },
+    });
+
+    // friendly_name feeds the incident headline, which is part of the change hash.
+    const changed = {
+      states: {
+        [a]: makeEntity(a, polygon, { friendly_name: "Fire A (updated)" }),
+        [b]: makeEntity(b, polygon, { friendly_name: "Fire B (updated)" }),
+      },
+    };
+    expect(() =>
+      manager.updatePolygonsForEntities(changed as never, [a, b])
+    ).not.toThrow();
+
+    // `a` has no footprint; `b` was still drawn.
+    expect(manager.isPolygonDrawn(a)).toBe(false);
+    expect(manager.isPolygonDrawn(b)).toBe(true);
+    expect(manager.polygonCount).toBe(1);
+    expect(manager.getPolygonBounds()).not.toBeNull();
+  });
+
+  // F1 (#115): no layer is ever drawn for a geometry Leaflet cannot render, and
+  // the marker-hiding predicate agrees with what is drawn.
+  it("draws no footprint for non-numeric polygon coordinates and reports it as not drawn", () => {
+    const manager = makeManager();
+    const id = "geo_location.nonnumeric";
+    const bad = { type: "Polygon", coordinates: [[["a", "b"], ["c", "d"], ["e", "f"]]] };
+
+    expect(() =>
+      manager.updatePolygonsForEntities({ states: { [id]: makeEntity(id, bad) } } as never, [id])
+    ).not.toThrow();
+
+    expect(manager.polygonCount).toBe(0);
+    expect(manager.isPolygonDrawn(id)).toBe(false);
+    expect(manager.getPolygonBounds()).toBeNull();
+    expect(layers).toHaveLength(0);
+  });
 });
 
 /**

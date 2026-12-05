@@ -475,10 +475,17 @@ export class IncidentPolygonManager {
       const interpolatedGeometry = this._interpolateGeometry(fromGeometry, toGeometry, t);
       const feature = createFeature(incident, interpolatedGeometry);
 
-      // Update layer with interpolated geometry
-      layer.clearLayers();
-      layer.addData(feature as GeoJSON.Feature);
-      layer.setStyle(style);
+      // Update layer with interpolated geometry. A failure here must not leave
+      // a stale footprint or escape the animation frame (#115).
+      try {
+        layer.clearLayers();
+        layer.addData(feature as GeoJSON.Feature);
+        layer.setStyle(style);
+      } catch (error) {
+        console.error("ABC Emergency Map: Error animating GeoJSON layer:", error);
+        this._removeIncidentPolygon(entityId);
+        return;
+      }
 
       if (progress < 1) {
         // Continue animation
@@ -689,10 +696,18 @@ export class IncidentPolygonManager {
           this._applyAnimation(existingLayer, incident, "updated");
         }
       } else {
-        // Update immediately without transition
-        existingLayer.clearLayers();
-        existingLayer.addData(feature as GeoJSON.Feature);
-        existingLayer.setStyle(style);
+        // Update immediately without transition. A geometry Leaflet cannot draw
+        // must not abort the update for other incidents, and must not leave the
+        // old footprint behind (#115): drop this incident's polygon instead.
+        try {
+          existingLayer.clearLayers();
+          existingLayer.addData(feature as GeoJSON.Feature);
+          existingLayer.setStyle(style);
+        } catch (error) {
+          console.error("ABC Emergency Map: Error updating GeoJSON layer:", error);
+          this._removeIncidentPolygon(entityId);
+          return;
+        }
 
         // Store current geometry for future transitions
         this._previousGeometries.set(entityId, geometry);
@@ -724,7 +739,9 @@ export class IncidentPolygonManager {
           this._applyAnimation(layer, incident, "new");
         }
       } catch (error) {
+        // Leave no footprint for an incident that cannot be drawn (#115).
         console.error("ABC Emergency Map: Error creating GeoJSON layer:", error);
+        this._removeIncidentPolygon(entityId);
       }
     }
 
@@ -962,6 +979,14 @@ export class IncidentPolygonManager {
    */
   public get polygonCount(): number {
     return this._layers.size;
+  }
+
+  /**
+   * Whether an incident's polygon is currently drawn on the map. A marker may be
+   * hidden only while this is true (#115).
+   */
+  public isPolygonDrawn(entityId: string): boolean {
+    return this._layers.has(entityId);
   }
 
   /**

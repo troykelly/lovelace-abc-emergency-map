@@ -883,6 +883,17 @@ export class ABCEmergencyMapCard extends LitElement {
     const polygonsRendered = this._config.show_warning_levels !== false;
     const polygonThreshold = this._config.marker_polygon_threshold;
 
+    // Sync polygon footprints before deciding marker visibility, so a marker is
+    // hidden only when its polygon is actually drawn (#115). Polygons are synced
+    // even when disabled so footprints drawn earlier are cleared.
+    if (this._incidentManager) {
+      this._incidentManager.updateConfig(this._config);
+      // Pass all entities - polygon manager will filter to only those with GeoJSON
+      const entityIds = allEntities.map(e => e.entityId);
+      this._incidentManager.setPolygonsEnabled(polygonsRendered);
+      this._incidentManager.updatePolygonsForEntities(this.hass, entityIds);
+    }
+
     // Filter out entities that have polygon/multipolygon data (if configured)
     // Point-only geometry should always render as markers since they have no polygon bounds
     const entitiesForMarkers = hideMarkersForPolygons && polygonsRendered
@@ -896,8 +907,10 @@ export class ABCEmergencyMapCard extends LitElement {
           const geometryType = (geojson as { type?: string }).type ||
             (entity.attributes.geometry_type as string);
 
-          if (!isMarkerHiddenByPolygon(geojson, geometryType, polygonsRendered, hideMarkersForPolygons)) {
-            return true; // Not drawn as a polygon: keep the marker (#115)
+          // Hide only when the polygon is really drawn; otherwise keep the marker (#115)
+          const drawn = this._incidentManager?.isPolygonDrawn(e.entityId) ?? false;
+          if (!drawn || !isMarkerHiddenByPolygon(geojson, geometryType, polygonsRendered, hideMarkersForPolygons)) {
+            return true;
           }
 
           if (polygonThreshold !== undefined) {
@@ -945,17 +958,6 @@ export class ABCEmergencyMapCard extends LitElement {
       const entityIds = entitiesForMarkers.map((e) => e.entityId);
       // Fire and forget - trails will update asynchronously
       this._historyManager.updateTrails(this.hass, entityIds);
-    }
-
-    // Update polygons for entities that have GeoJSON data
-    // Always sync polygon layers: when polygons are disabled the manager has no
-    // entity updates to apply, so it must clear footprints drawn earlier (#115).
-    if (this._incidentManager) {
-      this._incidentManager.updateConfig(this._config);
-      // Pass all entities - polygon manager will filter to only those with GeoJSON
-      const entityIds = allEntities.map(e => e.entityId);
-      this._incidentManager.setPolygonsEnabled(polygonsRendered);
-      this._incidentManager.updatePolygonsForEntities(this.hass, entityIds);
     }
 
     // Update bounds manager config and fit to all positions
