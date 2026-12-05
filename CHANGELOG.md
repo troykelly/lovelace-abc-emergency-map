@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Batched trail history and discarded late results** - History is requested in batches of up to 10 entities per `history/history_during_period` call (one request per batch, not one per entity), and unchanged selections are not refetched on unrelated state churn (#119)
+  - Each fetch runs under a generation token: disabling history, changing the selected entities, or detaching the card discards late responses so they cannot draw layers or cache positions
+  - Removed entities are evicted from both drawn trails and cached positions, so old data does not redraw after removal
+  - Verified in unit tests with deferred fake responses (20 trackers, bounded request count, late-result discard); the red check against the previous source failed as expected
+  - Unverified: live recorder behaviour and request timing against a real Home Assistant instance, and the rendered map, which is not verified in a real browser; no geometry, colour or markup change is intended
+
 ## [1.2.6] - 2026-12-05
 
 ### Changed

@@ -21,8 +21,21 @@ import {
 } from "./types";
 import { getDomain, isLocationDomain } from "./entity-markers";
 
-/** Minimum time between history fetches (ms) */
+/** Minimum time between history request batches (ms) */
 const FETCH_DEBOUNCE_MS = 5000;
+
+/**
+ * Maximum entity IDs sent in one `history/history_during_period` request.
+ * The API accepts an `entity_ids` array; batching bounds the payload size
+ * while keeping request count at ceil(trackers / HISTORY_BATCH_SIZE).
+ */
+export const HISTORY_BATCH_SIZE = 10;
+
+/**
+ * How long an unchanged selection reuses fetched history before it is
+ * refetched. Unrelated hass state churn never triggers a request before this.
+ */
+export const HISTORY_REFRESH_MS = 60000;
 
 /** Maximum gap in minutes before breaking the trail */
 export const MAX_GAP_MINUTES = 30;
@@ -78,32 +91,35 @@ export function decodeHistoryRows(rows: unknown): HistoryPoint[] {
 }
 
 /**
- * Fetches entity history from Home Assistant.
- * Uses the history/period WebSocket API, which returns compact `a`/`lu` rows.
+ * Fetches history for a batch of entities in one WebSocket request.
+ * Returns decoded points keyed by entity ID; a failed request yields no points.
  */
-async function fetchEntityHistory(
+async function fetchHistoryBatch(
   hass: HomeAssistant,
-  entityId: string,
+  entityIds: string[],
   hoursToShow: number
-): Promise<HistoryPoint[]> {
+): Promise<Map<string, HistoryPoint[]>> {
   const endTime = new Date();
   const startTime = new Date(endTime.getTime() - hoursToShow * 60 * 60 * 1000);
+  const result = new Map<string, HistoryPoint[]>();
 
   try {
     const history = await hass.callWS<Record<string, unknown[]>>({
       type: "history/history_during_period",
       start_time: startTime.toISOString(),
       end_time: endTime.toISOString(),
-      entity_ids: [entityId],
+      entity_ids: entityIds,
       minimal_response: false,
       significant_changes_only: false,
     });
 
-    return decodeHistoryRows(history?.[entityId]);
+    for (const entityId of entityIds) {
+      result.set(entityId, decodeHistoryRows(history?.[entityId]));
+    }
   } catch (error) {
-    console.warn(`Failed to fetch history for ${entityId}:`, error);
-    return [];
+    console.warn(`Failed to fetch history for ${entityIds.join(", ")}:`, error);
   }
+  return result;
 }
 
 /**
@@ -211,6 +227,10 @@ function createGradientPolylines(
 
 /**
  * Manages entity history trails on a Leaflet map.
+ *
+ * Every fetch runs under a generation token. Clearing, disabling, detaching or
+ * changing the selection bumps the generation, so a late response from an
+ * earlier generation is discarded instead of creating layers or cache entries.
  */
 export class HistoryTrailManager {
   private _map: LeafletMap;
@@ -219,6 +239,15 @@ export class HistoryTrailManager {
   private _lastFetch = 0;
   private _fetchTimeout?: number;
   private _cachedHistory: Map<string, EntityHistoryData> = new Map();
+  /** Incremented to invalidate in-flight fetches. */
+  private _generation = 0;
+  /** Selection + window signature of the committed fetch. */
+  private _signature?: string;
+  /** Completion time of the committed fetch; undefined while in flight. */
+  private _fetchedAt?: number;
+  /** Latest arguments, so a deferred retry never uses stale ones. */
+  private _pendingHass?: HomeAssistant;
+  private _pendingEntityIds: string[] = [];
 
   constructor(map: LeafletMap, config: ABCEmergencyMapCardConfig) {
     this._map = map;
@@ -239,6 +268,9 @@ export class HistoryTrailManager {
     hass: HomeAssistant,
     entityIds: string[]
   ): Promise<void> {
+    this._pendingHass = hass;
+    this._pendingEntityIds = entityIds;
+
     // Check if history is enabled
     const showHistory = this._config.show_history ?? DEFAULT_SHOW_HISTORY;
     if (!showHistory) {
@@ -248,19 +280,39 @@ export class HistoryTrailManager {
 
     // Determine which entities to show history for
     const historyEntities = this._config.history_entities ?? entityIds;
-    const entitiesToShow = historyEntities.filter((id) => {
-      const domain = getDomain(id);
-      return isLocationDomain(domain);
-    });
+    const entitiesToShow = [
+      ...new Set(
+        historyEntities.filter((id) => {
+          const domain = getDomain(id);
+          return isLocationDomain(domain);
+        })
+      ),
+    ];
+    const hoursToShow = this._config.hours_to_show ?? DEFAULT_HOURS_TO_SHOW;
+    const signature = `${hoursToShow}|${[...entitiesToShow].sort().join(",")}`;
 
-    // Debounce fetches
+    // Unrelated state churn: an unchanged selection reuses its fetch.
     const now = Date.now();
+    if (signature === this._signature) {
+      if (this._fetchedAt === undefined) return; // same selection in flight
+      if (now - this._fetchedAt < HISTORY_REFRESH_MS) return;
+    }
+
+    // Debounce fetch starts; the deferred call reads the latest arguments.
     if (now - this._lastFetch < FETCH_DEBOUNCE_MS) {
-      // Schedule a delayed fetch if not already scheduled
-      if (!this._fetchTimeout) {
+      // A pending selection change makes any in-flight response stale now,
+      // not when the deferred fetch commits.
+      if (signature !== this._signature) {
+        this._generation++;
+        this._signature = undefined;
+        this._fetchedAt = undefined;
+      }
+      if (this._fetchTimeout === undefined) {
         this._fetchTimeout = window.setTimeout(() => {
           this._fetchTimeout = undefined;
-          this.updateTrails(hass, entityIds);
+          if (this._pendingHass) {
+            void this.updateTrails(this._pendingHass, this._pendingEntityIds);
+          }
         }, FETCH_DEBOUNCE_MS);
       }
       return;
@@ -273,56 +325,70 @@ export class HistoryTrailManager {
       this._fetchTimeout = undefined;
     }
 
-    const hoursToShow = this._config.hours_to_show ?? DEFAULT_HOURS_TO_SHOW;
+    // Commit to this selection: earlier in-flight results are now stale.
+    const generation = ++this._generation;
+    this._signature = signature;
+    this._fetchedAt = undefined;
+
     const weight = this._config.history_line_weight ?? DEFAULT_HISTORY_LINE_WEIGHT;
 
-    // Remove trails for entities no longer being shown
+    // Remove trails and cached positions for entities no longer shown
     const currentIds = new Set(entitiesToShow);
-    for (const entityId of this._polylines.keys()) {
+    for (const entityId of [
+      ...this._polylines.keys(),
+      ...this._cachedHistory.keys(),
+    ]) {
       if (!currentIds.has(entityId)) {
         this._removeTrail(entityId);
       }
     }
 
-    // Fetch and render trails for each entity
-    for (const entityId of entitiesToShow) {
-      const domain = getDomain(entityId) as MarkerEntityDomain;
-      const color = DOMAIN_COLORS[domain] || "#888888";
+    // Fetch in bounded batches, one request at a time
+    for (let i = 0; i < entitiesToShow.length; i += HISTORY_BATCH_SIZE) {
+      const batch = entitiesToShow.slice(i, i + HISTORY_BATCH_SIZE);
+      const historyById = await fetchHistoryBatch(hass, batch, hoursToShow);
+      if (generation !== this._generation) return;
 
-      const points = await fetchEntityHistory(hass, entityId, hoursToShow);
+      for (const entityId of batch) {
+        const domain = getDomain(entityId) as MarkerEntityDomain;
+        const color = DOMAIN_COLORS[domain] || "#888888";
+        const points = historyById.get(entityId) ?? [];
 
-      if (points.length < 2) {
+        if (points.length < 2) {
+          this._removeTrail(entityId);
+          continue;
+        }
+
+        // Remove existing polylines (and any cache) before caching fresh data
         this._removeTrail(entityId);
-        continue;
+        this._cachedHistory.set(entityId, { entityId, color, points });
+
+        // Split by gaps and render
+        const segments = splitByGaps(points, MAX_GAP_MINUTES);
+
+        const polylines: Polyline[] = [];
+        for (const segment of segments) {
+          const segmentPolylines = createGradientPolylines(
+            this._map,
+            segment,
+            color,
+            weight,
+            hoursToShow
+          );
+          polylines.push(...segmentPolylines);
+        }
+
+        this._polylines.set(entityId, polylines);
       }
+    }
 
-      // Cache the history data
-      this._cachedHistory.set(entityId, { entityId, color, points });
-
-      // Remove existing polylines for this entity
-      this._removeTrail(entityId);
-
-      // Split by gaps and render
-      const segments = splitByGaps(points, MAX_GAP_MINUTES);
-
-      const polylines: Polyline[] = [];
-      for (const segment of segments) {
-        const segmentPolylines = createGradientPolylines(
-          this._map,
-          segment,
-          color,
-          weight,
-          hoursToShow
-        );
-        polylines.push(...segmentPolylines);
-      }
-
-      this._polylines.set(entityId, polylines);
+    if (generation === this._generation) {
+      this._fetchedAt = Date.now();
     }
   }
 
   /**
-   * Removes a trail for a specific entity.
+   * Removes a trail for a specific entity, including its cached positions.
    */
   private _removeTrail(entityId: string): void {
     const polylines = this._polylines.get(entityId);
@@ -332,6 +398,7 @@ export class HistoryTrailManager {
       }
       this._polylines.delete(entityId);
     }
+    this._cachedHistory.delete(entityId);
   }
 
   /**
@@ -355,10 +422,17 @@ export class HistoryTrailManager {
   }
 
   /**
-   * Removes all trails from the map.
+   * Removes all trails from the map and invalidates in-flight fetches.
    */
   public clear(): void {
-    for (const entityId of this._polylines.keys()) {
+    this._generation++;
+    this._signature = undefined;
+    this._fetchedAt = undefined;
+    if (this._fetchTimeout) {
+      window.clearTimeout(this._fetchTimeout);
+      this._fetchTimeout = undefined;
+    }
+    for (const entityId of [...this._polylines.keys()]) {
       this._removeTrail(entityId);
     }
     this._polylines.clear();
@@ -366,13 +440,11 @@ export class HistoryTrailManager {
   }
 
   /**
-   * Cleans up resources.
+   * Cleans up resources. Late history responses are discarded.
    */
   public destroy(): void {
-    if (this._fetchTimeout) {
-      window.clearTimeout(this._fetchTimeout);
-      this._fetchTimeout = undefined;
-    }
+    this._pendingHass = undefined;
+    this._pendingEntityIds = [];
     this.clear();
   }
 }
