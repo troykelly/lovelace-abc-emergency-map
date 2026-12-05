@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.4] - 2026-12-05
+
+### Added
+
+- **Native Home Assistant Geolocation Sources** - Select exact `geo_location.attributes.source` values with `native_geo_location_sources` (closes #136)
+  - The existing `geo_location_sources` sensor-list option is unchanged
+
 ### Fixed
 
 - **Stale geo-location markers while unavailable** - `geo_location` entities in `unavailable` or `unknown` state no longer render their retained last coordinates as a current map marker
@@ -15,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Auto-fit compares the complete extent, including polygon bounds, instead of the HA snapshot identity
   - Config changes to fit-affecting options (`auto_fit`, `fit_padding`, `fit_max_zoom`, `default_zoom`) still refit an unchanged extent
   - The programmatic-fit fallback timer is cleared on `destroy()` and cannot end suppression of a newer fit
+- **Compact recorder history rows** - Movement trails decode compact Home Assistant recorder rows (`a` attributes and `lu` Unix timestamps) and no longer drop them (closes #118)
 
 ## [1.2.3] - 2026-12-05
 
