@@ -233,6 +233,9 @@ export function hasPolygonData(entity: HassEntity): boolean {
  * Most severe (extreme) is last = rendered on top
  */
 const SEVERITY_ORDER: Record<string, number> = {
+  // Unknown severity is not a known level, so it sits below minor (-1), not in
+  // minor's slot (0). It must never be layered as minor by default (#179).
+  unknown: -1,
   minor: 0,
   moderate: 1,
   severe: 2,
@@ -240,10 +243,11 @@ const SEVERITY_ORDER: Record<string, number> = {
 };
 
 /**
- * Gets the sort order for a severity level.
+ * Gets the sort order for a severity level. An unrecognised string falls back
+ * to the unknown slot, never to minor's slot (#179).
  */
 function getSeverityOrder(alertLevel: string): number {
-  return SEVERITY_ORDER[alertLevel] ?? 0;
+  return SEVERITY_ORDER[alertLevel] ?? SEVERITY_ORDER.unknown;
 }
 
 /**

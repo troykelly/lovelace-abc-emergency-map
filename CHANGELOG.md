@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **Unknown severity is no longer shown as Information** - A polygon incident with a missing or unrecognised `alert_level` is now labelled "Severity unknown" instead of being mapped to minor and shown as "Information" (#179)
-  - The internal level is kept as `unknown` rather than invented as `minor`; known levels, their colours and their layering order are unchanged
+  - The internal level is kept as `unknown` rather than invented as `minor`; unknown layers below minor, and known levels, their colours and their layering order are unchanged
   - Verified in unit tests for the polygon popup; the red check against the previous source failed the two new missing/unrecognised tests as expected
   - Unverified: the rendered map and badge in a real browser. The unknown polygon still uses the minor (blue) colour, which is a visual choice left unchanged by this fix
 

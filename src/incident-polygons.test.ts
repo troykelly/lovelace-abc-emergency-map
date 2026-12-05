@@ -826,3 +826,92 @@ describe("IncidentPolygonManager unknown severity (#179)", () => {
     expect(popups).toHaveLength(0);
   });
 });
+
+/**
+ * Regression test for #179: an unknown-severity polygon must not be layered as
+ * minor by default. Layers are added in severity order (first added = bottom),
+ * so unknown must be added strictly before a minor polygon.
+ */
+describe("IncidentPolygonManager layers unknown severity below minor (#179)", () => {
+  const polygon = {
+    type: "Polygon",
+    coordinates: [[[151, -33], [152, -33], [152, -34], [151, -34], [151, -33]]],
+  };
+
+  function makeEntity(id: string, alertLevel: unknown) {
+    return {
+      entity_id: id,
+      state: "active",
+      attributes: {
+        friendly_name: id,
+        latitude: -33.5,
+        longitude: 151.5,
+        alert_level: alertLevel,
+        geojson: polygon,
+      },
+      last_changed: "2026-01-01T00:00:00Z",
+      last_updated: "2026-01-01T00:00:00Z",
+      context: { id: "t", parent_id: null, user_id: null },
+    };
+  }
+
+  // Records the alert_level of each feature in the order layers are added.
+  let addedLevels: string[];
+
+  beforeEach(() => {
+    addedLevels = [];
+    vi.stubGlobal("L", {
+      geoJSON: (feature: { properties: { alert_level: string } }) => {
+        const layer = {
+          remove: vi.fn(),
+          addData: vi.fn(),
+          clearLayers: vi.fn(),
+          setStyle: vi.fn(),
+          bindPopup: vi.fn(),
+          eachLayer: vi.fn(),
+          getBounds: vi.fn(() => ({ isValid: () => true, extend: vi.fn() })),
+          addTo() {
+            addedLevels.push(feature.properties.alert_level);
+            return layer;
+          },
+        };
+        return layer;
+      },
+    });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("adds an unknown polygon strictly before a minor polygon (unknown renders underneath)", () => {
+    const manager = new IncidentPolygonManager({} as never, { type: "custom:abc-emergency-map-card" } as never);
+    const hass = {
+      states: {
+        "geo_location.minor": makeEntity("geo_location.minor", "minor"),
+        "geo_location.unknown": makeEntity("geo_location.unknown", undefined),
+      },
+    } as never;
+
+    manager.updatePolygonsForEntities(hass, ["geo_location.minor", "geo_location.unknown"]);
+
+    expect(addedLevels).toEqual(["unknown", "minor"]);
+  });
+
+  it("keeps a known minor polygon's order unchanged relative to the known levels", () => {
+    const manager = new IncidentPolygonManager({} as never, { type: "custom:abc-emergency-map-card" } as never);
+    const ids = ["geo_location.extreme", "geo_location.minor", "geo_location.severe", "geo_location.moderate"];
+    const hass = {
+      states: {
+        "geo_location.extreme": makeEntity("geo_location.extreme", "extreme"),
+        "geo_location.minor": makeEntity("geo_location.minor", "minor"),
+        "geo_location.severe": makeEntity("geo_location.severe", "severe"),
+        "geo_location.moderate": makeEntity("geo_location.moderate", "moderate"),
+      },
+    } as never;
+
+    manager.updatePolygonsForEntities(hass, ids);
+
+    expect(addedLevels).toEqual(["minor", "moderate", "severe", "extreme"]);
+  });
+});
