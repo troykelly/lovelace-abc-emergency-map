@@ -939,6 +939,10 @@ export class IncidentPolygonManager {
         // the map edges, so the popup never sits under the controls.
         autoPanPaddingTopLeft: this._popupAutoPanPaddingTopLeft(),
         autoPanPaddingBottomRight: POPUP_AUTOPAN_PADDING_BOTTOM_RIGHT,
+        // Narrow width only (#209): Leaflet's autoPan re-pans the popup on
+        // moveend and undoes the card's vertical clear (_clearFitControlVertically).
+        // Desktop keeps autoPan on.
+        ...(this._isNarrowMap() ? { autoPan: false } : {}),
         // No open-time offset: the popup tip stays on the clicked point. The
         // control column is cleared by the auto-pan padding above and by the
         // post-open pan in _clearControlColumn (#98 r3, finding 2).
@@ -951,9 +955,14 @@ export class IncidentPolygonManager {
    * grows so the popup tip clears the fit control; desktop keeps the base value.
    */
   private _popupAutoPanPaddingTopLeft(): [number, number] {
-    const width = this._map.getSize?.().x ?? Infinity;
-    const top = width <= NARROW_MAP_WIDTH_PX ? POPUP_AUTOPAN_TOP_NARROW_PX : POPUP_AUTOPAN_TOP_PX;
+    const top = this._isNarrowMap() ? POPUP_AUTOPAN_TOP_NARROW_PX : POPUP_AUTOPAN_TOP_PX;
     return [POPUP_AUTOPAN_PADDING_TOP_LEFT[0], top];
+  }
+
+  /** True when the map width is at or below NARROW_MAP_WIDTH_PX (#98, #208, #209). */
+  private _isNarrowMap(): boolean {
+    const width = this._map.getSize?.().x ?? Infinity;
+    return width <= NARROW_MAP_WIDTH_PX;
   }
 
   /**

@@ -1489,6 +1489,16 @@ describe("IncidentPolygonManager autopan top padding by map width (#98 repair na
     expect(tl[1]).toBe(16);
     expect(tl[0]).toBeGreaterThanOrEqual(67 + 12);
   });
+
+  it("turns Leaflet popup autoPan off at 390px so the card's vertical clear is the only pan (#209)", () => {
+    const opts = openWithMapWidth(390);
+    expect(opts.autoPan).toBe(false);
+  });
+
+  it("does not turn Leaflet popup autoPan off at 1280px (#209)", () => {
+    const opts = openWithMapWidth(1280);
+    expect(opts.autoPan).not.toBe(false);
+  });
 });
 
 /**
