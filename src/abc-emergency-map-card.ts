@@ -103,6 +103,12 @@ export class ABCEmergencyMapCard extends LitElement {
   /** Debounce timer for resize events */
   private _resizeDebounce?: number;
 
+  /** Map container observed for size changes (#129) */
+  private _resizeContainer?: HTMLElement;
+
+  /** Last container size passed to invalidateSize, as "WxH" (#129) */
+  private _lastInvalidatedSize?: string;
+
   /** Bound theme change handler for cleanup */
   private _boundThemeHandler?: () => void;
 
@@ -795,18 +801,29 @@ export class ABCEmergencyMapCard extends LitElement {
       }, 100);
     });
 
+    this._resizeContainer = container;
     this._resizeObserver.observe(container);
   }
 
   /**
    * Handles container resize events.
    * Invalidates the map size so Leaflet recalculates dimensions.
+   * Skips the call when the container is zero-sized or its size is unchanged
+   * since the last invalidation (#129).
    */
   private _handleResize(): void {
-    if (this._map) {
-      // invalidateSize tells Leaflet to recalculate its size
-      this._map.invalidateSize({ animate: false });
-    }
+    if (!this._map || !this._resizeContainer) return;
+
+    const width = this._resizeContainer.clientWidth;
+    const height = this._resizeContainer.clientHeight;
+    if (width === 0 || height === 0) return;
+
+    const key = `${width}x${height}`;
+    if (key === this._lastInvalidatedSize) return;
+
+    // invalidateSize tells Leaflet to recalculate its size
+    this._map.invalidateSize({ animate: false });
+    this._lastInvalidatedSize = key;
   }
 
   /**
