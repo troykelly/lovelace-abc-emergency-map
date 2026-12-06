@@ -792,11 +792,37 @@ export const styles = css`
     box-sizing: border-box;
     max-height: 220px;
     overflow-y: auto;
+    /* Bottom padding keeps the last visible row from being cut mid-line. */
+    padding: 0 0 8px;
+    /* Visible, thin scrollbar so scrolling is obvious (Firefox and WebKit). */
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb-color, rgba(128, 128, 128, 0.7)) transparent;
+  }
+
+  .incident-list::-webkit-scrollbar {
+    width: 6px;
+  }
+
+  .incident-list::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .incident-list::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb-color, rgba(128, 128, 128, 0.7));
+    border-radius: 3px;
   }
 
   .incident-list > li {
     margin: 0;
     padding: 0;
+  }
+
+  /* Timestamp sits on its own smaller, muted line inside the row. */
+  .incident-row-time {
+    display: block;
+    margin-top: 2px;
+    font-size: 0.8em;
+    color: var(--secondary-text-color, #727272);
   }
 
   /* Each row is a full-width button; text wraps inside the card. */

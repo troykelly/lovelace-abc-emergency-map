@@ -233,4 +233,27 @@ describe("incident list layout (#122)", () => {
     expect(block).toBeDefined();
     expect(block).not.toMatch(/outline:\s*none/);
   });
+
+  it("shows a visible scrollbar or bottom fade on the list so scrolling is obvious", () => {
+    const list = declarationsFor(css, ".incident-list");
+    const thumb = declarationsFor(css, ".incident-list::-webkit-scrollbar-thumb");
+    const fade = declarationsFor(css, ".incident-list-wrapper::after");
+    const hasScrollbar = list !== undefined && /scrollbar-width:\s*thin/.test(list) && thumb !== undefined;
+    const hasFade = fade !== undefined && /linear-gradient/.test(fade);
+    expect(hasScrollbar || hasFade).toBe(true);
+  });
+
+  it("gives the list bottom padding so the last visible row is not cut mid-line", () => {
+    const block = declarationsFor(css, ".incident-list");
+    expect(block).toBeDefined();
+    expect(block).toMatch(/padding-bottom:\s*[1-9]\d*px|padding:\s*0\s+0\s+[1-9]\d*px/);
+  });
+
+  it("styles .incident-row-time as its own smaller, muted line", () => {
+    const block = declarationsFor(css, ".incident-row-time");
+    expect(block).toBeDefined();
+    expect(block).toMatch(/display:\s*block/);
+    expect(block).toMatch(/font-size:\s*0\.[0-9]+em|font-size:\s*\d+(\.\d+)?(px|%)/);
+    expect(block).toMatch(/color:/);
+  });
 });
