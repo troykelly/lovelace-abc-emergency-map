@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.14] - 2026-12-06
+
+### Fixed
+
+- **Incident count badge is restored** - the advertised count badge is drawn; initial incidents are a baseline and are not marked new (#128, #215)
+  - Verified in a headless browser: the badge count equals the drawn incident count
+
 ## [1.2.13] - 2026-12-06
 
 ### Fixed
