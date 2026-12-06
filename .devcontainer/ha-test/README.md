@@ -30,12 +30,15 @@ the browser to load the new build.
 (`/abc-emergency-test`, from `ui-lovelace.yaml`), which contains
 `custom:abc-emergency-map-card`.
 
-## Offline
+## Live data
 
-No ABC Emergency integration and no live ABC endpoints are configured, so the
-card renders an empty map. To test with data, add entities by hand (for example
-`geo_location: - platform: demo` in `configuration.yaml`, or set states through
-the HA API with `HA_TOKEN`). Do not add the live ABC Emergency integration here.
+The ABC Emergency integration (`abcemergency`) is configured through the HA UI
+for New South Wales. It polls the live ABC Emergency endpoint, so the map should
+show real incidents once the card config names the source:
+`native_geo_location_sources: ["ABC Emergency (New South Wales)"]`.
+
+If the map is empty, check the card config and the integration, not the
+environment. See `AGENTS.md` for how to verify with a headless browser.
 
 ## First run
 
