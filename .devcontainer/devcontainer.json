@@ -8,9 +8,13 @@
   "postStartCommand": ".devcontainer/postStartCommand.sh",
   "containerEnv": {
     "PYTHONASYNCIODEBUG": "1",
-    "UV_LINK_MODE": "copy"
+    "UV_LINK_MODE": "copy",
+    "HA_TEST_DIR": ".devcontainer/ha-test"
   },
-  "forwardPorts": [5000, 8123],
+  "forwardPorts": [
+    5000,
+    8123
+  ],
   "portsAttributes": {
     "5000": {
       "label": "Dev Server",

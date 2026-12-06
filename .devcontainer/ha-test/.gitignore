@@ -1,0 +1,7 @@
+ha.env
+.storage/
+*.db
+*.db-shm
+*.db-wal
+www/*.js
+home-assistant.log
