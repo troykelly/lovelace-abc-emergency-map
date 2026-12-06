@@ -24,7 +24,12 @@ export type ClearanceMap = {
   getSize?: () => { x: number };
   getContainer?: () => HTMLElement | undefined;
   panBy: (offset: [number, number], options?: object) => unknown;
+  on?: (event: string, fn: () => void) => unknown;
+  off?: (event: string, fn: () => void) => unknown;
 };
+
+/** Pending one-shot settled re-clear per map, so reopening never stacks listeners (#202). */
+const pendingSettledClear = new WeakMap<object, () => void>();
 
 /** Minimal popup surface the helpers need. */
 export type ClearancePopup = { getElement?: () => HTMLElement | undefined };
@@ -74,6 +79,29 @@ export function clearControlColumn(map: ClearanceMap, popup: ClearancePopup): vo
     map.panBy([-shortfall, 0], { animate: false });
   }
   clearFitControlVertically(map, popupEl);
+  scheduleSettledVerticalClear(map, popupEl);
+}
+
+/**
+ * Narrow width keeps autoPan off, so the immediate clear is final there. At
+ * wide width Leaflet's autoPan can re-pan the popup under the control after
+ * the immediate clear (#202). Re-run the vertical clear once on the next
+ * moveend, which runs after that autoPan settles. The listener removes itself
+ * and is replaced, not stacked, when the popup reopens. A popup that has left
+ * the DOM is skipped so a close never pans the map.
+ */
+export function scheduleSettledVerticalClear(map: ClearanceMap, popupEl: HTMLElement): void {
+  if (isNarrowMap(map) || !map.on || !map.off) return;
+  const previous = pendingSettledClear.get(map);
+  if (previous) map.off("moveend", previous);
+  const settle = (): void => {
+    map.off?.("moveend", settle);
+    if (pendingSettledClear.get(map) === settle) pendingSettledClear.delete(map);
+    if ((popupEl as { isConnected?: boolean }).isConnected === false) return;
+    panPopupBelowFitControl(map, popupEl);
+  };
+  pendingSettledClear.set(map, settle);
+  map.on("moveend", settle);
 }
 
 /**
@@ -82,6 +110,11 @@ export function clearControlColumn(map: ClearanceMap, popup: ClearancePopup): vo
  */
 export function clearFitControlVertically(map: ClearanceMap, popupEl: HTMLElement): void {
   if (!isNarrowMap(map)) return;
+  panPopupBelowFitControl(map, popupEl);
+}
+
+/** Pans so the popup top sits below the fit control. Width-independent (#202). */
+function panPopupBelowFitControl(map: ClearanceMap, popupEl: HTMLElement): void {
   const container = map.getContainer?.();
   const control = container?.querySelector?.(".fit-control") as HTMLElement | null | undefined;
   if (!container || !control) return;

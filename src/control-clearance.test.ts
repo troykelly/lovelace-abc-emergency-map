@@ -74,3 +74,68 @@ describe("clearControlColumn (#202)", () => {
     expect(panBy).not.toHaveBeenCalled();
   });
 });
+
+function mapWithEvents(width: number, panBy = vi.fn(), controlBottom = 222) {
+  const listeners = new Map<string, Set<() => void>>();
+  const base = mapAt(width, panBy, controlBottom).map as Record<string, unknown>;
+  const map = {
+    ...base,
+    on: vi.fn((ev: string, fn: () => void) => {
+      if (!listeners.has(ev)) listeners.set(ev, new Set());
+      listeners.get(ev)!.add(fn);
+    }),
+    off: vi.fn((ev: string, fn: () => void) => {
+      listeners.get(ev)?.delete(fn);
+    }),
+  };
+  const fire = (ev: string) => {
+    for (const fn of [...(listeners.get(ev) ?? [])]) fn();
+  };
+  const moveendCount = () => listeners.get("moveend")?.size ?? 0;
+  return { map, panBy, fire, moveendCount };
+}
+
+describe("settled re-clear after autoPan (#202)", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("runs the vertical clear once on moveend after a popup opens at 1280px", () => {
+    const { map, panBy, fire } = mapWithEvents(1280);
+    clearControlColumn(map as never, popupAt(120, 217));
+    // Immediate clear: wide width has no vertical pan yet.
+    expect(panBy).not.toHaveBeenCalled();
+    fire("moveend");
+    expect(panBy).toHaveBeenCalledTimes(1);
+    expect(panBy).toHaveBeenCalledWith([0, -(222 + 12 - 217)], { animate: false });
+  });
+
+  it("does not run the settled clear again on a second moveend (one-shot)", () => {
+    const { map, panBy, fire, moveendCount } = mapWithEvents(1280);
+    clearControlColumn(map as never, popupAt(120, 217));
+    fire("moveend");
+    fire("moveend");
+    expect(panBy).toHaveBeenCalledTimes(1);
+    expect(moveendCount()).toBe(0);
+  });
+
+  it("does not stack moveend listeners when the popup reopens", () => {
+    const { map, panBy, fire, moveendCount } = mapWithEvents(1280);
+    clearControlColumn(map as never, popupAt(120, 217));
+    clearControlColumn(map as never, popupAt(120, 217));
+    expect(moveendCount()).toBe(1);
+    fire("moveend");
+    expect(panBy).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves narrow width unchanged: autoPan stays off and no settled re-clear is scheduled", () => {
+    const { map, panBy, fire, moveendCount } = mapWithEvents(390, vi.fn(), 222);
+    expect(popupAutoPanOptions(map as never).autoPan).toBe(false);
+    clearControlColumn(map as never, popupAt(120, 217));
+    expect(panBy).toHaveBeenCalledTimes(1);
+    expect(panBy).toHaveBeenCalledWith([0, -(222 + 12 - 217)], { animate: false });
+    expect(moveendCount()).toBe(0);
+    fire("moveend");
+    expect(panBy).toHaveBeenCalledTimes(1);
+  });
+});
