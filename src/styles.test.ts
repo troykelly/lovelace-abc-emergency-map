@@ -210,3 +210,27 @@ describe("incident badge contrast and placement (#128)", () => {
     expect(block).toMatch(/top:\s*8px/);
   });
 });
+
+describe("incident list layout (#122)", () => {
+  const css = styles.cssText;
+
+  it("scrolls the list container inside the card with a max-height and overflow-y auto", () => {
+    const block = declarationsFor(css, ".incident-list");
+    expect(block).toBeDefined();
+    expect(block).toMatch(/max-height:\s*220px/);
+    expect(block).toMatch(/overflow-y:\s*auto/);
+  });
+
+  it("wraps row text inside the card with white-space normal and word-break break-word", () => {
+    const block = declarationsFor(css, ".incident-row");
+    expect(block).toBeDefined();
+    expect(block).toMatch(/white-space:\s*normal/);
+    expect(block).toMatch(/word-break:\s*break-word/);
+  });
+
+  it("keeps the focus outline on the row (no outline: none)", () => {
+    const block = declarationsFor(css, ".incident-row");
+    expect(block).toBeDefined();
+    expect(block).not.toMatch(/outline:\s*none/);
+  });
+});

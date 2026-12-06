@@ -782,5 +782,39 @@ export const styles = css`
   .skip-link:focus {
     top: 0;
   }
+
+  /* Incident list (#122): full card width, scrolls inside the card. */
+  .incident-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    box-sizing: border-box;
+    max-height: 220px;
+    overflow-y: auto;
+  }
+
+  .incident-list > li {
+    margin: 0;
+    padding: 0;
+  }
+
+  /* Each row is a full-width button; text wraps inside the card. */
+  .incident-row {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+    margin: 0 0 4px 0;
+    padding: 4px 8px;
+    font: inherit;
+    color: var(--primary-text-color, #212121);
+    background: transparent;
+    border: 1px solid var(--divider-color, #e0e0e0);
+    border-radius: 4px;
+    text-align: left;
+    white-space: normal;
+    word-break: break-word;
+    cursor: pointer;
+  }
 `;
 
