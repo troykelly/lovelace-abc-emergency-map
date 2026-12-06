@@ -190,6 +190,39 @@ describe("incident popup close control dark theme contrast (#202)", () => {
   });
 });
 
+describe("marker popup close control glyph and placement (#202)", () => {
+  const css = styles.cssText;
+  const MARKER_CLOSE_SELECTOR = ".leaflet-container .leaflet-popup a.leaflet-popup-close-button";
+
+  it("gives the marker close control a 24x24 px target", () => {
+    const block = declarationsFor(css, MARKER_CLOSE_SELECTOR);
+    expect(block).toBeDefined();
+    expect(block).toMatch(/width:\s*24px/);
+    expect(block).toMatch(/height:\s*24px/);
+  });
+
+  it("uses the incident x glyph font size (16px)", () => {
+    const block = declarationsFor(css, MARKER_CLOSE_SELECTOR);
+    expect(block).toBeDefined();
+    expect(block).toMatch(/font:\s*16px/);
+  });
+
+  it("insets the marker close control at least 6px from the top and right edges", () => {
+    const block = declarationsFor(css, MARKER_CLOSE_SELECTOR);
+    expect(block).toBeDefined();
+    const top = Number(block!.match(/top:\s*(\d+)px/)![1]);
+    const right = Number(block!.match(/right:\s*(\d+)px/)![1]);
+    expect(top).toBeGreaterThanOrEqual(6);
+    expect(right).toBeGreaterThanOrEqual(6);
+  });
+
+  it("sets the light-theme marker close colour to the primary text colour", () => {
+    const block = declarationsFor(css, MARKER_CLOSE_SELECTOR);
+    expect(block).toBeDefined();
+    expect(block).toMatch(/color:\s*var\(--primary-text-color,\s*#212121\)/);
+  });
+});
+
 /** Returns every declaration block for an exact selector (including inside @media). */
 function allDeclarationsFor(css: string, selector: string): string[] {
   const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

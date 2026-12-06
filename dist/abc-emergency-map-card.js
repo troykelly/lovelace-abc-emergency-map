@@ -490,9 +490,24 @@ function e(e,t,i,o){var n,s=arguments.length,r=s<3?t:null===o?o=Object.getOwnPro
     color: #e0e0e0;
   }
 
-  /* Marker popup close glyph (#202): entity-markers.ts binds its popup without
-     the incident-popup-container class, so the rules above never match it. The
-     dark glyph is applied to the marker popup close control as well. */
+  /* Marker popup close control (#202): entity-markers.ts binds its popup without
+     the incident-popup-container class, so the incident rules above never match
+     it. It takes the same x glyph and 24px size as the incident close control,
+     inset 6px from the top and right edges so it is not at the viewport edge. */
+  .leaflet-container .leaflet-popup a.leaflet-popup-close-button {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    width: 24px;
+    height: 24px;
+    line-height: 24px;
+    text-align: center;
+    color: var(--primary-text-color, #212121);
+    font: 16px/24px Tahoma, Verdana, sans-serif;
+    text-decoration: none;
+  }
+
+  /* Marker popup close glyph dark theme (#202). */
   ha-card.theme-dark .leaflet-container .leaflet-popup a.leaflet-popup-close-button {
     color: #e0e0e0;
   }
