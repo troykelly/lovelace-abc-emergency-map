@@ -413,6 +413,12 @@ describe("marker popup control-column clearance (#202)", () => {
     expect(captured.popupOptions?.autoPan).toBe(false);
   });
 
+  it("caps marker popup width like the polygon popup (maxWidth 260, minWidth 200)", () => {
+    const captured = bindMarkerAtWidth(390);
+    expect(captured.popupOptions?.maxWidth).toBe(260);
+    expect(captured.popupOptions?.minWidth).toBe(200);
+  });
+
   it("does not turn marker popup autoPan off at 1280px", () => {
     const captured = bindMarkerAtWidth(1280);
     expect(captured.popupOptions?.autoPan).not.toBe(false);

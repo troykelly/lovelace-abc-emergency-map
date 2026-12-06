@@ -316,6 +316,11 @@ export function getAllEntities(
 
 const PRIOR_TABINDEX_ATTR = "data-prior-tabindex";
 
+/** Marker popup width cap in px. Matches POPUP_MAX_WIDTH in incident-polygons.ts (#202). */
+const MARKER_POPUP_MAX_WIDTH = 260;
+/** Marker popup minimum width in px. Matches the polygon popup minWidth (#202). */
+const MARKER_POPUP_MIN_WIDTH = 200;
+
 /**
  * Removes a hidden marker from keyboard focus. Saves the prior tabindex so
  * restoreMarkerFocus can put it back.
@@ -544,7 +549,13 @@ export class EntityMarkerManager {
       // Create new marker
       const icon = this._createIcon(data);
       const marker = L.marker(position, { icon })
-        .bindPopup(createPopupContent(data), popupAutoPanOptions(this._map))
+        .bindPopup(createPopupContent(data), {
+          // Same width cap and minimum as the polygon popup (incident-polygons.ts
+          // POPUP_MAX_WIDTH / minWidth), so the marker popup stays inside a 390px map (#202).
+          maxWidth: MARKER_POPUP_MAX_WIDTH,
+          minWidth: MARKER_POPUP_MIN_WIDTH,
+          ...popupAutoPanOptions(this._map),
+        })
         .addTo(this._map);
 
       // Same post-open control clear as polygon popups (#202).
