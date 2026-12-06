@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.12] - 2026-12-06
+
+### Fixed
+
+- **Entity id wraps in the point-marker popup** - a long entity id no longer overflows the popup and is clipped (#210, #211)
+  - Verified in a headless browser: the id no longer overflows at 1280 and 390 px
+
 ## [1.2.11] - 2026-12-06
 
 ### Fixed
