@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.23] - 2026-12-06
+
+### Fixed
+
+- **Marker and polygon popups clear the fit control at wide widths** - a popup that opens over the top-left fit control is moved clear at every width; clear popups are not moved (#202, #233)
+  - Measured at 1440 px, fresh page per marker: 0 of 28 popups overlap the control (was 13 of 28)
+
 ## [1.2.22] - 2026-12-06
 
 ### Fixed
