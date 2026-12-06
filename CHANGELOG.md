@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.28] - 2026-12-06
+
+### Fixed
+
+- **Tile provider changes apply without waiting for a hass update** - setConfig refreshes the tile layer on an existing card; repeating the same provider adds no layer (#124, #243)
+  - Partial: warning-layer delta and camera preservation are still open in #124
+
 ## [1.2.27] - 2026-12-06
 
 ### Fixed
