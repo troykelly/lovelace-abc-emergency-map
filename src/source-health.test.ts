@@ -133,6 +133,16 @@ describe("describeSourceHealth geo_location and native sources (#121 repair)", (
     expect(health.problems).toEqual(["Source unavailable: ABC Feed"]);
   });
 
+  it("reports empty, not unavailable, when a native match is unknown with no coordinates and nothing is shown", () => {
+    const hass = hassWith({
+      "geo_location.a": { state: "unknown", attributes: { source: "ABC Feed" } },
+    });
+    const health = describeSourceHealth(hass, { ...base, native_geo_location_sources: ["ABC Feed"] }, 0);
+    expect(health.state).toBe("empty");
+    expect(health.message).toBe("No incidents");
+    expect(health.problems).toEqual([]);
+  });
+
   it("reports a populated native source with no problems", () => {
     const hass = hassWith({
       "geo_location.a": { state: "unknown", attributes: { source: "ABC Feed", latitude: -33, longitude: 151 } },
