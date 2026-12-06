@@ -177,6 +177,10 @@ export class ABCEmergencyMapCard extends LitElement {
     };
     if (this._map) {
       this._reconcileZoomListener();
+      // Apply tile provider deltas now, not on the next hass update (#124).
+      // _updateTileLayer is idempotent: it returns early when url and
+      // attribution are unchanged, so no second layer is added.
+      this._updateTileLayer();
     }
     if (this._map && this.hass) {
       this._configureStateTracker(this.hass);
