@@ -22,6 +22,7 @@ vi.mock("./leaflet-loader", () => ({
 // The marker manager is a spy so the test can read the entity IDs given markers.
 const markerUpdates: Array<Array<{ entityId: string }>> = [];
 vi.mock("./entity-markers", () => ({
+  getBadgeEntityIds: () => [],
   EntityMarkerManager: class {
     updateMarkers(entities: Array<{ entityId: string }>) {
       markerUpdates.push(entities);

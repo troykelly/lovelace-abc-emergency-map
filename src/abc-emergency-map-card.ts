@@ -19,7 +19,7 @@ import { isMarkerHiddenByPolygon, polygonExtentCache } from "./geometry-utils";
 import { loadLeaflet, injectLeafletCSS } from "./leaflet-loader";
 import { waitForElementById } from "./wait-for-element";
 import { resolveTileProvider } from "./tile-providers";
-import { EntityMarkerManager, getAllEntities, NativeGeoLocationSourceIndex } from "./entity-markers";
+import { EntityMarkerManager, getAllEntities, getBadgeEntityIds, NativeGeoLocationSourceIndex } from "./entity-markers";
 import { NativeSourceSubscription } from "./native-source-subscription";
 import { ZoneManager, getAllZones } from "./zone-renderer";
 import { BoundsManager } from "./bounds-manager";
@@ -969,9 +969,11 @@ export class ABCEmergencyMapCard extends LitElement {
 
     // Badge (#128): count unique incident (geo_location) IDs only, never
     // device trackers or zones. "new" applies only after the first render.
-    const badgeIds = allEntities
-      .map(e => e.entityId)
-      .filter(id => id.startsWith("geo_location."));
+    // The ID set has no coordinate filter, so a polygon-only or unavailable
+    // incident is still counted (#128 finding 1).
+    const badgeIds = this._markerManager
+      ? getBadgeEntityIds(this.hass, this._config, this._nativeSourceIndex)
+      : [];
     this._badgeState = this._badgeTracker.update(badgeIds);
 
     // Sync polygon footprints before deciding marker visibility, so a marker is

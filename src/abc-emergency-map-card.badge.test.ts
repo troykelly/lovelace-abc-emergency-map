@@ -1,10 +1,17 @@
 /**
  * Card-level regression test for #128.
  *
- * Drives ABCEmergencyMapCard._updateMapData with a stubbed marker manager that
- * returns the configured entities. Checks that the badge counts only
- * geo_location incidents and that incidents present at first render are not
- * new.
+ * Drives ABCEmergencyMapCard._updateMapData and the rendered badge through the
+ * real badge ID-set path (getBadgeEntityIds). Only Leaflet, the zone renderer,
+ * bounds and history modules are stubbed; the entity-marker module is real.
+ *
+ * Covers:
+ * - a polygon-only incident (no coordinates) and an unavailable incident are
+ *   counted, because the badge does not apply the marker coordinate filter;
+ * - device trackers and zones are not counted;
+ * - incidents present at first render are not new;
+ * - show_badge false renders nothing, every badge_position renders its class,
+ *   and show_new_indicator false hides the "new" text.
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
@@ -12,22 +19,6 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 vi.mock("./leaflet-loader", () => ({
   loadLeaflet: vi.fn(async () => ({})),
   injectLeafletCSS: vi.fn(async () => {}),
-}));
-
-vi.mock("./entity-markers", () => ({
-  EntityMarkerManager: class {
-    updateMarkers() {}
-    get markerCount() {
-      return 0;
-    }
-    setZoomVisibility() {}
-    destroy() {}
-    getMarkerPositions() {
-      return [];
-    }
-  },
-  getAllEntities: (hass: { states: Record<string, unknown> }) =>
-    Object.keys(hass.states).map((entityId) => ({ entityId })),
 }));
 vi.mock("./zone-renderer", () => ({
   ZoneManager: class {
@@ -67,17 +58,26 @@ type Internals = {
   _config: unknown;
 };
 
+type StateInput = { state?: string; attributes?: Record<string, unknown> };
+
 describe("ABCEmergencyMapCard incident badge (#128)", () => {
   let card: ABCEmergencyMapCard;
   let internals: Internals;
 
   beforeEach(async () => {
+    (globalThis as unknown as { L: unknown }).L = {
+      geoJSON: () => ({ remove() {}, addData() {}, clearLayers() {}, setStyle() {}, bindPopup() {}, eachLayer() {}, getBounds: () => ({ isValid: () => true, extend() {} }), addTo() { return this; } }),
+      map: () => ({ on() {}, off() {}, remove() {} }),
+      tileLayer: () => ({ addTo: () => ({ remove() {} }), remove() {} }),
+      latLng: (lat: number, lng: number) => ({ lat, lng, distanceTo: () => 0 }),
+    };
     await import("./abc-emergency-map-card");
     card = document.createElement("abc-emergency-map-card") as ABCEmergencyMapCard;
     card.setConfig({ type: "custom:abc-emergency-map-card" } as never);
+    document.body.appendChild(card);
     internals = card as unknown as Internals;
-    internals._map = {};
-    // Entity collection runs only when the marker manager exists (set at map init).
+    internals._map = { on() {}, off() {}, remove() {}, invalidateSize() {}, setView() {} };
+    // The badge ID path runs only when the marker manager exists (set at map init).
     internals._markerManager = {
       updateMarkers() {},
       setZoomVisibility() {},
@@ -90,37 +90,114 @@ describe("ABCEmergencyMapCard incident badge (#128)", () => {
 
   afterEach(() => {
     card.remove();
+    delete (globalThis as unknown as { L?: unknown }).L;
   });
 
-  function setStates(ids: string[] | Record<string, unknown>): void {
-    const list = Array.isArray(ids) ? ids : Object.keys(ids);
-    const states: Record<string, unknown> = {};
-    for (const id of list) {
-      states[id] = { entity_id: id, state: "active", attributes: {} };
+  /** Incident with valid coordinates. */
+  const point: StateInput = {
+    state: "active",
+    attributes: { latitude: -33.8, longitude: 151.2 },
+  };
+  /** Polygon-only incident: geometry, no point coordinates. */
+  const polygonOnly: StateInput = {
+    state: "active",
+    attributes: { geojson: { type: "Polygon", coordinates: [] } },
+  };
+  /** Incident whose state is unavailable. */
+  const unavailable: StateInput = {
+    state: "unavailable",
+    attributes: { latitude: -33.9, longitude: 151.3 },
+  };
+
+  function setup(config: Record<string, unknown>, states: Record<string, StateInput>): void {
+    const hassStates: Record<string, unknown> = {};
+    for (const [id, input] of Object.entries(states)) {
+      hassStates[id] = { entity_id: id, state: input.state ?? "active", attributes: input.attributes ?? {} };
     }
-    internals.hass = { states, connection: {} };
+    internals._config = { type: "custom:abc-emergency-map-card", ...config };
+    internals.hass = { states: hassStates, connection: { subscribeEvents: () => Promise.resolve(() => {}), subscribeMessage: () => Promise.resolve(() => {}) } };
   }
 
-  it("does not count device trackers as incidents", () => {
-    setStates(["geo_location.fire_a", "device_tracker.phone"]);
-    internals._updateMapData();
-    expect(internals._badgeState.count).toBe(1);
+  function setStates(states: Record<string, StateInput>): void {
+    const hassStates: Record<string, unknown> = {};
+    for (const [id, input] of Object.entries(states)) {
+      hassStates[id] = { entity_id: id, state: input.state ?? "active", attributes: input.attributes ?? {} };
+    }
+    internals.hass = { states: hassStates, connection: { subscribeEvents: () => Promise.resolve(() => {}), subscribeMessage: () => Promise.resolve(() => {}) } };
+  }
+
+  async function badgeEl(): Promise<HTMLElement | null> {
+    await card.updateComplete;
+    return card.shadowRoot?.querySelector(".incident-badge") as HTMLElement | null;
+  }
+
+  const mixedStates = (): Record<string, StateInput> => ({
+    "geo_location.point": point,
+    "geo_location.poly_fire": polygonOnly,
+    "geo_location.gone": unavailable,
+    "device_tracker.phone": point,
+    "zone.home": point,
   });
 
-  it("does not mark incidents present at first render as new", () => {
-    setStates(["geo_location.fire_a", "geo_location.flood_b"]);
+  it("counts a polygon-only and an unavailable incident, but not trackers or zones", async () => {
+    setup({ entities: ["geo_location.point", "geo_location.poly_fire", "geo_location.gone", "device_tracker.phone", "zone.home"] }, mixedStates());
     internals._updateMapData();
-    expect(internals._badgeState.count).toBe(2);
+    expect(internals._badgeState.count).toBe(3);
     expect(internals._badgeState.newCount).toBe(0);
+    const badge = await badgeEl();
+    expect(badge).not.toBeNull();
+    expect(badge?.querySelector(".badge-count")?.textContent?.trim()).toBe("3");
   });
 
-  it("marks an incident that appears after first render as new", () => {
-    setStates(["geo_location.fire_a"]);
+  it("does not mark incidents present at first render as new", async () => {
+    setup({ entities: ["geo_location.point", "geo_location.poly_fire"] }, mixedStates());
+    internals._updateMapData();
+    expect(internals._badgeState.newCount).toBe(0);
+    expect(await badgeEl()).not.toBeNull();
+    expect(card.shadowRoot?.querySelector(".badge-new")).toBeNull();
+  });
+
+  it("marks a polygon-only incident that appears after first render as new", async () => {
+    setup({ entities: ["geo_location.point", "geo_location.poly_fire"], show_new_indicator: true }, {
+      "geo_location.point": point,
+    });
     internals._updateMapData();
 
-    setStates(["geo_location.fire_a", "geo_location.flood_c"]);
+    setStates({ "geo_location.point": point, "geo_location.poly_fire": polygonOnly });
     internals._updateMapData();
     expect(internals._badgeState.count).toBe(2);
     expect(internals._badgeState.newCount).toBe(1);
+    await card.updateComplete;
+    expect(card.shadowRoot?.querySelector(".badge-new")?.textContent).toContain("+1 new");
+  });
+
+  it("does not render the badge when show_badge is false", async () => {
+    setup({ entities: ["geo_location.point"], show_badge: false }, { "geo_location.point": point });
+    internals._updateMapData();
+    expect(await badgeEl()).toBeNull();
+  });
+
+  it.each(["top-left", "top-right", "bottom-left", "bottom-right"] as const)(
+    "renders the badge at badge_position %s",
+    async (position) => {
+      setup({ entities: ["geo_location.point"], badge_position: position }, { "geo_location.point": point });
+      internals._updateMapData();
+      const badge = await badgeEl();
+      expect(badge).not.toBeNull();
+      expect(badge?.classList.contains(`badge-${position}`)).toBe(true);
+    }
+  );
+
+  it("hides the new text when show_new_indicator is false", async () => {
+    setup({ entities: ["geo_location.point", "geo_location.poly_fire"], show_new_indicator: false }, {
+      "geo_location.point": point,
+    });
+    internals._updateMapData();
+
+    setStates({ "geo_location.point": point, "geo_location.poly_fire": polygonOnly });
+    internals._updateMapData();
+    const badge = await badgeEl();
+    expect(badge?.querySelector(".badge-count")?.textContent?.trim()).toBe("2");
+    expect(card.shadowRoot?.querySelector(".badge-new")).toBeNull();
   });
 });

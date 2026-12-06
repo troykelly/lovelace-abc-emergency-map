@@ -365,6 +365,39 @@ function restoreMarkerFocus(element: HTMLElement): void {
 }
 
 /**
+ * Gets the unique geo_location entity IDs that the badge counts (#128).
+ *
+ * Unlike getAllEntities, this applies no coordinate or "unavailable" filter:
+ * a polygon-only incident has no point but is still an incident. Only IDs
+ * that exist in hass.states and start with "geo_location." are returned, so
+ * zones and device trackers stay out.
+ */
+export function getBadgeEntityIds(
+  hass: HomeAssistant,
+  config: ABCEmergencyMapCardConfig,
+  nativeSourceIndex?: NativeGeoLocationSourceIndex
+): string[] {
+  const candidates: string[] = [];
+  if (config.entity) candidates.push(config.entity);
+  if (config.entities) candidates.push(...config.entities);
+  if (config.geo_location_sources && config.geo_location_sources.length > 0) {
+    candidates.push(...getEntityIdsFromSources(hass, config.geo_location_sources));
+  }
+  const nativeSourceNames = config.native_geo_location_sources ?? [];
+  if (nativeSourceNames.length > 0 && nativeSourceIndex) {
+    candidates.push(...getEntityIdsFromNativeSources(nativeSourceIndex, nativeSourceNames));
+  }
+
+  const ids = new Set<string>();
+  for (const entityId of candidates) {
+    if (!entityId.startsWith("geo_location.")) continue;
+    if (!hass.states[entityId]) continue;
+    ids.add(entityId);
+  }
+  return [...ids];
+}
+
+/**
  * Builds the DOM for a marker icon. The picture URL is validated and applied as
  * a DOM style property; it is never interpolated into CSS text (#127). An
  * invalid picture falls back to the domain-coloured icon.
