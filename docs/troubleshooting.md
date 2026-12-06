@@ -16,6 +16,7 @@ Common issues and their solutions for the ABC Emergency Map Card.
 - [Cast Issues](#cast-issues)
 - [Performance Issues](#performance-issues)
 - [Integration Issues](#integration-issues)
+- [Offline and Network Use](#offline-and-network-use)
 - [Getting Help](#getting-help)
 
 ---
@@ -507,6 +508,39 @@ For bug reports, include:
 3. Home Assistant version
 4. Card version
 5. Screenshot of issue
+
+---
+
+## Offline and Network Use
+
+The card runs on a local network with no public internet only in part. This section states what works without the network and what still needs it.
+
+### Leaflet (the map library)
+
+The card loads Leaflet in this order and stops at the first that succeeds:
+
+1. Home Assistant's own local Leaflet files (no external host). Works offline.
+2. `unpkg.com`, then `cdn.jsdelivr.net`. Needs the network.
+
+If Home Assistant serves Leaflet locally, the card does not contact a public CDN for Leaflet. A failed local link is retried against the CDN; a failed link is never counted as loaded. Check the browser console for `Loaded HA's local Leaflet CSS` or `using fallback CDN`.
+
+### Map tiles (the map background)
+
+The basemap tiles are fetched from a network tile provider (OpenStreetMap, or CARTO for the light and dark basemaps). Without the network, the map shows incidents and polygons over a blank background. The card does not serve tiles itself.
+
+To keep a basemap offline, run a local tile server and configure the card's tile provider to point at it. The card does not ship tiles.
+
+### Incident data
+
+Incident data comes from Home Assistant's own entity states, so it needs no external host beyond the ABC Emergency integration's own feed.
+
+### Release size
+
+The published release is a single file, `abc-emergency-map-card.js`, about 117 KB uncompressed at the time of writing (raw build output, not gzipped). The Leaflet library is not bundled into this file; it is loaded from Home Assistant or a CDN as above.
+
+### Cast devices
+
+Cast devices may have limited network access. A Cast device needs either Home Assistant serving Leaflet locally, or access to `unpkg.com` or `cdn.jsdelivr.net` for Leaflet. Tiles still need their own network access unless a local tile server is configured.
 
 ---
 
