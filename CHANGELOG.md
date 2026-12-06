@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.27] - 2026-12-06
+
+### Fixed
+
+- **marker_min_zoom add and remove take effect without a reload** - the zoom listener follows the config, attached when the threshold is set and detached when it is removed, with no duplicates (#124, #241)
+  - Removing the threshold shows markers again
+  - Partial: source, tile and warning-layer deltas are still open in #124
+
 ## [1.2.26] - 2026-12-06
 
 ### Changed
