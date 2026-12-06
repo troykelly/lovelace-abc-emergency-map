@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.24] - 2026-12-06
+
+### Changed
+
+- **Narrow-card layout guard for the incident list** - a test-only change that fails if the incident list stops fitting its card or stops scrolling (#122, #235)
+  - No runtime behaviour change; the built card is unchanged
+
 ## [1.2.23] - 2026-12-06
 
 ### Fixed
