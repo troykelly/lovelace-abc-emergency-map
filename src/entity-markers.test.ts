@@ -198,6 +198,68 @@ describe("zoom-hidden marker keyboard focus (#123)", () => {
   });
 });
 
+describe("zoom-hidden marker survives an entity icon update (#123)", () => {
+  // A Leaflet-like marker: setIcon reuses the icon element and, like Leaflet
+  // 1.9 Marker._initIcon, sets tabIndex "0" on it again (keyboard enabled).
+  class FakeMarker {
+    el: HTMLElement;
+    constructor(el: HTMLElement) {
+      this.el = el;
+    }
+    getElement(): HTMLElement {
+      return this.el;
+    }
+    setIcon(): void {
+      this.el.tabIndex = 0;
+      this.el.setAttribute("role", "button");
+    }
+    setLatLng(): void {}
+    setPopupContent(): void {}
+    remove(): void {}
+    getLatLng(): { lat: number; lng: number } {
+      return { lat: 0, lng: 0 };
+    }
+  }
+
+  function markerEl(): HTMLElement {
+    const el = document.createElement("div");
+    el.setAttribute("tabindex", "0");
+    return el;
+  }
+
+  it("keeps a zoom-hidden marker out of the tab order after an entity update", () => {
+    const el = markerEl();
+    const fake = new FakeMarker(el);
+    const originalL = (globalThis as { L?: unknown }).L;
+    const chain = Object.assign(fake, {
+      bindPopup: () => chain,
+      bindTooltip: () => chain,
+      addTo: () => chain,
+    });
+    (globalThis as { L?: unknown }).L = {
+      divIcon: () => ({}),
+      marker: () => chain,
+    };
+    try {
+      const manager = new EntityMarkerManager({} as never);
+      const data = { entityId: "geo_location.u", name: "u", latitude: 0, longitude: 0, domain: "geo_location", state: "active" } as never;
+      manager.updateMarkers([data]);
+      manager.setZoomVisibility(false);
+
+      // Entity update while hidden: setIcon makes Leaflet set tabindex "0".
+      manager.updateMarkers([data]);
+      expect(el.getAttribute("tabindex")).toBe("-1");
+      expect(el.getAttribute("aria-hidden")).toBe("true");
+
+      manager.setZoomVisibility(true);
+      expect(el.getAttribute("tabindex")).toBe("0");
+      expect(el.hasAttribute("aria-hidden")).toBe(false);
+    } finally {
+      (globalThis as { L?: unknown }).L = originalL;
+    }
+  });
+});
+
 describe("zoom-hidden focus inside a shadow root (#123)", () => {
   it("blurs a focused marker that becomes zoom-hidden", () => {
     const host = document.createElement("div");
