@@ -790,7 +790,7 @@ export const styles = css`
     padding: 0;
     width: 100%;
     box-sizing: border-box;
-    max-height: 220px;
+    max-height: 168.96px;
     overflow-y: auto;
     /* Rest the scroll on row boundaries so no row is left cut at the list edge (#122). */
     scroll-snap-type: y mandatory;

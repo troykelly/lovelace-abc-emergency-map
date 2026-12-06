@@ -217,7 +217,8 @@ describe("incident list layout (#122)", () => {
   it("scrolls the list container inside the card with a max-height and overflow-y auto", () => {
     const block = declarationsFor(css, ".incident-list");
     expect(block).toBeDefined();
-    expect(block).toMatch(/max-height:\s*220px/);
+    // Whole-row height: three rows at the measured 56.32px pitch (issue #122 clip fix).
+    expect(block).toMatch(/max-height:\s*168\.96px/);
     expect(block).toMatch(/overflow-y:\s*auto/);
   });
 
