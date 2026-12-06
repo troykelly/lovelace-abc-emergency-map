@@ -9,6 +9,7 @@ import { LitElement, html, PropertyValues, TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import type { HomeAssistant } from "custom-card-helpers";
 import { styles } from "./styles";
+import { describeSourceHealth } from "./source-health";
 import type { ABCEmergencyMapCardConfig, TileProviderConfig } from "./types";
 import {
   DEFAULT_DARK_MODE,
@@ -58,6 +59,8 @@ export class ABCEmergencyMapCard extends LitElement {
   @state() private _config?: ABCEmergencyMapCardConfig;
   @state() private _loadingState: LoadingState = "loading";
   @state() private _errorMessage?: string;
+  /** Visible plain-text source status (#121). Stored as a string so equal text does not re-render. */
+  @state() private _sourceStatusMessage?: string;
   @state() private _currentDarkMode: boolean = false;
 
   /** Leaflet map instance */
@@ -241,6 +244,9 @@ export class ABCEmergencyMapCard extends LitElement {
               <span class="header-title" id="map-title">${this._config.title}</span>
             </div>
           `
+          : ""}
+        ${this._sourceStatusMessage
+          ? html`<div class="source-status" data-testid="source-status">${this._sourceStatusMessage}</div>`
           : ""}
         <div
           class="map-wrapper"
@@ -1065,6 +1071,10 @@ export class ABCEmergencyMapCard extends LitElement {
     const allEntities = this._markerManager
       ? getAllEntities(this.hass, this._config, this._nativeSourceIndex)
       : [];
+    const sourceHealth = describeSourceHealth(this.hass, this._config, allEntities.length);
+    if (this._sourceStatusMessage !== sourceHealth.message) {
+      this._sourceStatusMessage = sourceHealth.message;
+    }
 
     // Determine if we should hide markers for polygon entities
     const hideMarkersForPolygons = this._config.hide_markers_for_polygons ??
