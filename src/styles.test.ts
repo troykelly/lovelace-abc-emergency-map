@@ -167,8 +167,9 @@ describe("incident popup close control dark theme contrast (#202)", () => {
     expect(contrastRatio("#e0e0e0", "#1c1c1c")).toBeGreaterThanOrEqual(4.5);
   });
 
-  // The marker popup (entity-markers.ts bindPopup) has no incident-popup-container
-  // class, so the incident selector above does not reach its close control.
+  // The marker popup (entity-markers.ts bindPopup) also has the incident-popup-container
+  // class, so the incident close rules match its close control too. Its own marker rules
+  // below set the dark glyph and the 6px inset.
   const MARKER_CLOSE_SELECTOR = ".leaflet-container .leaflet-popup a.leaflet-popup-close-button";
   const DARK_MARKER_CLOSE_SELECTOR = `ha-card.theme-dark ${MARKER_CLOSE_SELECTOR}`;
 

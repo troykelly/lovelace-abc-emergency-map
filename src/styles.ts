@@ -496,10 +496,10 @@ export const styles = css`
     color: #e0e0e0;
   }
 
-  /* Marker popup close control (#202): entity-markers.ts binds its popup without
-     the incident-popup-container class, so the incident rules above never match
-     it. It takes the same x glyph and 24px size as the incident close control,
-     inset 6px from the top and right edges so it is not at the viewport edge. */
+  /* Marker popup close control (#202): entity-markers.ts binds its popup with the
+     incident-popup-container class, so the incident rules above also match it.
+     This later rule has the same specificity and overrides their 4px inset to 6px,
+     so the marker close control stays inset from the top and right edges. */
   .leaflet-container .leaflet-popup a.leaflet-popup-close-button {
     position: absolute;
     top: 6px;

@@ -554,6 +554,9 @@ export class EntityMarkerManager {
           // POPUP_MAX_WIDTH / minWidth), so the marker popup stays inside a 390px map (#202).
           maxWidth: MARKER_POPUP_MAX_WIDTH,
           minWidth: MARKER_POPUP_MIN_WIDTH,
+          // Same class as the polygon popup, so the card's scoped popup rules
+          // (width, close control) apply to the marker popup too (#202).
+          className: "incident-popup-container",
           ...popupAutoPanOptions(this._map),
         })
         .addTo(this._map);
