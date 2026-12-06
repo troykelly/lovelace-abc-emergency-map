@@ -44,9 +44,15 @@ const DEFAULT_STROKE_WEIGHT = 2;
 const CONTROL_COLUMN_RIGHT_PX = 67;
 /** Clearance kept between the control column and an open popup (px). */
 const CONTROL_CLEARANCE_PX = 12;
+/** Map width (px) at or below which the popup tip needs the narrow top padding. */
+const NARROW_MAP_WIDTH_PX = 480;
+/** Top autopan padding at desktop width (px). */
+const POPUP_AUTOPAN_TOP_PX = 16;
+/** Top autopan padding at narrow width (px): clears the fit control by the 4px overlap. */
+const POPUP_AUTOPAN_TOP_NARROW_PX = 24;
 const POPUP_AUTOPAN_PADDING_TOP_LEFT: [number, number] = [
   CONTROL_COLUMN_RIGHT_PX + CONTROL_CLEARANCE_PX,
-  16,
+  POPUP_AUTOPAN_TOP_PX,
 ];
 const POPUP_AUTOPAN_PADDING_BOTTOM_RIGHT: [number, number] = [8, 8];
 
@@ -843,6 +849,10 @@ export class IncidentPolygonManager {
 
     const article = document.createElement("article");
     article.className = "incident-popup";
+    // Wrap long text (for example an entity id used as the title) inside the
+    // popup so it cannot clip at the right edge (#98 repair wrap).
+    article.style.overflowWrap = "anywhere";
+    article.style.wordBreak = "break-word";
     article.setAttribute("role", "dialog");
     article.setAttribute("aria-labelledby", `${popupId}-title`);
 
@@ -927,13 +937,23 @@ export class IncidentPolygonManager {
         keepInView: true,
         // Clear the top-left zoom and fit control column (x 19..67 at 390px) and
         // the map edges, so the popup never sits under the controls.
-        autoPanPaddingTopLeft: POPUP_AUTOPAN_PADDING_TOP_LEFT,
+        autoPanPaddingTopLeft: this._popupAutoPanPaddingTopLeft(),
         autoPanPaddingBottomRight: POPUP_AUTOPAN_PADDING_BOTTOM_RIGHT,
         // No open-time offset: the popup tip stays on the clicked point. The
         // control column is cleared by the auto-pan padding above and by the
         // post-open pan in _clearControlColumn (#98 r3, finding 2).
       }
     );
+  }
+
+  /**
+   * Top-left autopan padding for the popup. At narrow map width the top value
+   * grows so the popup tip clears the fit control; desktop keeps the base value.
+   */
+  private _popupAutoPanPaddingTopLeft(): [number, number] {
+    const width = this._map.getSize?.().x ?? Infinity;
+    const top = width <= NARROW_MAP_WIDTH_PX ? POPUP_AUTOPAN_TOP_NARROW_PX : POPUP_AUTOPAN_TOP_PX;
+    return [POPUP_AUTOPAN_PADDING_TOP_LEFT[0], top];
   }
 
   /**

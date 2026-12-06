@@ -1414,3 +1414,144 @@ describe("IncidentPolygonManager popup pan clears the control column (#98 repair
     expect(openHandlers.length).toBeGreaterThanOrEqual(1);
   });
 });
+
+/**
+ * Repair for #97/#98 (review repair 1): at narrow width (390px) the popup tip
+ * overlaps the top-left fit control by about 4px. The top-left autopan padding
+ * must push the popup further down at narrow width only; desktop is unchanged.
+ */
+describe("IncidentPolygonManager autopan top padding by map width (#98 repair narrow)", () => {
+  const polygon = {
+    type: "Polygon",
+    coordinates: [[[151, -33], [152, -33], [152, -34], [151, -34], [151, -33]]],
+  };
+  let popupOptions: Array<Record<string, unknown>>;
+
+  beforeEach(() => {
+    popupOptions = [];
+    vi.stubGlobal("L", {
+      geoJSON: (feature: unknown, options: { onEachFeature?: (f: unknown, l: unknown) => void }) => {
+        const layer = {
+          remove: vi.fn(),
+          addData: vi.fn(),
+          clearLayers: vi.fn(),
+          setStyle: vi.fn(),
+          bindPopup: vi.fn((_c: unknown, opts: Record<string, unknown>) => popupOptions.push(opts)),
+          on: vi.fn(),
+          eachLayer: vi.fn(),
+          getBounds: vi.fn(),
+          addTo() {
+            options?.onEachFeature?.(feature, layer);
+            return layer;
+          },
+        };
+        return layer;
+      },
+    });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  function openWithMapWidth(width: number): Record<string, unknown> {
+    const map = { getSize: () => ({ x: width, y: 600 }) };
+    const manager = new IncidentPolygonManager(map as never, { type: "custom:abc-emergency-map-card" } as never);
+    manager.updatePolygonsForEntities(
+      {
+        states: {
+          "geo_location.a": {
+            entity_id: "geo_location.a",
+            state: "active",
+            attributes: { friendly_name: "Fire A", latitude: -33.5, longitude: 151.5, alert_level: "severe", geojson: polygon },
+            last_changed: "2026-01-01T00:00:00Z",
+            last_updated: "2026-01-01T00:00:00Z",
+            context: { id: "t", parent_id: null, user_id: null },
+          },
+        },
+      } as never,
+      ["geo_location.a"]
+    );
+    expect(popupOptions).toHaveLength(1);
+    return popupOptions[0];
+  }
+
+  it("pads the top further down at 390px so the popup tip clears the fit control", () => {
+    const opts = openWithMapWidth(372);
+    const tl = opts.autoPanPaddingTopLeft as [number, number];
+    // Narrow top padding must clear the ~4px overlap: greater than the old 16.
+    expect(tl[1]).toBeGreaterThanOrEqual(20);
+  });
+
+  it("keeps the desktop top padding unchanged", () => {
+    const opts = openWithMapWidth(900);
+    const tl = opts.autoPanPaddingTopLeft as [number, number];
+    expect(tl[1]).toBe(16);
+    expect(tl[0]).toBeGreaterThanOrEqual(67 + 12);
+  });
+});
+
+/**
+ * Repair for #97/#98 (review repair 2): long text in the incident popup must wrap
+ * instead of clipping at the popup's right edge. The popup title falls back to
+ * the entity id when no friendly name is set, so the wrap rule sits on the popup.
+ */
+describe("IncidentPolygonManager popup wraps long entity text (#98 repair wrap)", () => {
+  const polygon = {
+    type: "Polygon",
+    coordinates: [[[151, -33], [152, -33], [152, -34], [151, -34], [151, -33]]],
+  };
+  let popupContents: HTMLElement[];
+
+  beforeEach(() => {
+    popupContents = [];
+    vi.stubGlobal("L", {
+      geoJSON: (feature: unknown, options: { onEachFeature?: (f: unknown, l: unknown) => void }) => {
+        const layer = {
+          remove: vi.fn(),
+          addData: vi.fn(),
+          clearLayers: vi.fn(),
+          setStyle: vi.fn(),
+          bindPopup: vi.fn((content: HTMLElement) => popupContents.push(content)),
+          on: vi.fn(),
+          eachLayer: vi.fn(),
+          getBounds: vi.fn(),
+          addTo() {
+            options?.onEachFeature?.(feature, layer);
+            return layer;
+          },
+        };
+        return layer;
+      },
+    });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("sets a wrap rule on the popup so a long entity id breaks inside the popup", () => {
+    const longId = "geo_location.abc_emergency_new_south_wales_very_long_incident_identifier_0123456789";
+    const manager = new IncidentPolygonManager({} as never, { type: "custom:abc-emergency-map-card" } as never);
+    manager.updatePolygonsForEntities(
+      {
+        states: {
+          [longId]: {
+            entity_id: longId,
+            state: "active",
+            // No friendly_name: the popup title falls back to the entity id.
+            attributes: { latitude: -33.5, longitude: 151.5, alert_level: "severe", geojson: polygon },
+            last_changed: "2026-01-01T00:00:00Z",
+            last_updated: "2026-01-01T00:00:00Z",
+            context: { id: "t", parent_id: null, user_id: null },
+          },
+        },
+      } as never,
+      [longId]
+    );
+    expect(popupContents).toHaveLength(1);
+    const article = popupContents[0];
+    expect(article.style.overflowWrap).toBe("anywhere");
+    expect(article.style.wordBreak).toBe("break-word");
+  });
+});
