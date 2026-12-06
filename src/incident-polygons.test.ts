@@ -983,3 +983,162 @@ describe("IncidentPolygonManager layers unknown severity below minor (#179)", ()
     expect(addedLevels).toEqual(["minor", "moderate", "severe", "extreme"]);
   });
 });
+
+/**
+ * Repair for #97/#98 (PR #201 design gate round 1): an open incident popup must
+ * stay on screen clear of the map controls, and must survive a state update to
+ * a different incident.
+ */
+describe("IncidentPolygonManager popup placement (#98 repair)", () => {
+  const polygon = {
+    type: "Polygon",
+    coordinates: [[[151, -33], [152, -33], [152, -34], [151, -34], [151, -33]]],
+  };
+
+  function makeEntity(id: string, headline: string) {
+    return {
+      entity_id: id,
+      state: "active",
+      attributes: {
+        friendly_name: headline,
+        latitude: -33.5,
+        longitude: 151.5,
+        alert_level: "severe",
+        geojson: polygon,
+      },
+      last_changed: "2026-01-01T00:00:00Z",
+      last_updated: "2026-01-01T00:00:00Z",
+      context: { id: "t", parent_id: null, user_id: null },
+    };
+  }
+
+  let popupOptions: Array<Record<string, unknown>>;
+
+  beforeEach(() => {
+    popupOptions = [];
+    vi.stubGlobal("L", {
+      geoJSON: (feature: unknown, options: { onEachFeature?: (f: unknown, l: unknown) => void }) => {
+        const layer = {
+          remove: vi.fn(),
+          addData: vi.fn(),
+          clearLayers: vi.fn(),
+          setStyle: vi.fn(),
+          bindPopup: vi.fn((_content: unknown, opts: Record<string, unknown>) => {
+            popupOptions.push(opts);
+          }),
+          eachLayer: vi.fn(),
+          getBounds: vi.fn(),
+          addTo() {
+            // Mirror Leaflet: onEachFeature runs once per feature on creation.
+            options?.onEachFeature?.(feature, layer);
+            return layer;
+          },
+        };
+        return layer;
+      },
+    });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("keeps the popup in view on re-fit by enabling keepInView", () => {
+    const manager = new IncidentPolygonManager({} as never, { type: "custom:abc-emergency-map-card" } as never);
+    manager.updatePolygonsForEntities(
+      { states: { "geo_location.a": makeEntity("geo_location.a", "Fire A") } } as never,
+      ["geo_location.a"]
+    );
+    expect(popupOptions).toHaveLength(1);
+    expect(popupOptions[0].keepInView).toBe(true);
+  });
+
+  it("pads the auto-pan clear of the zoom and fit control column (findings 1-2)", () => {
+    const manager = new IncidentPolygonManager({} as never, { type: "custom:abc-emergency-map-card" } as never);
+    manager.updatePolygonsForEntities(
+      { states: { "geo_location.a": makeEntity("geo_location.a", "Fire A") } } as never,
+      ["geo_location.a"]
+    );
+    const tl = popupOptions[0].autoPanPaddingTopLeft as [number, number];
+    const br = popupOptions[0].autoPanPaddingBottomRight as [number, number];
+    // Left padding must clear the 30px zoom/fit control column plus its margin.
+    expect(tl[0]).toBeGreaterThanOrEqual(48);
+    expect(br[0]).toBeGreaterThanOrEqual(8);
+    expect(br[1]).toBeGreaterThanOrEqual(8);
+  });
+});
+
+describe("IncidentPolygonManager popup survives an update to another incident (#98 repair)", () => {
+  const polygon = {
+    type: "Polygon",
+    coordinates: [[[151, -33], [152, -33], [152, -34], [151, -34], [151, -33]]],
+  };
+
+  function makeEntity(id: string, headline: string) {
+    return {
+      entity_id: id,
+      state: "active",
+      attributes: {
+        friendly_name: headline,
+        latitude: -33.5,
+        longitude: 151.5,
+        alert_level: "severe",
+        geojson: polygon,
+      },
+      last_changed: "2026-01-01T00:00:00Z",
+      last_updated: "2026-01-01T00:00:00Z",
+      context: { id: "t", parent_id: null, user_id: null },
+    };
+  }
+
+  let layers: Array<{ remove: ReturnType<typeof vi.fn>; id?: string }>;
+
+  beforeEach(() => {
+    layers = [];
+    vi.stubGlobal("L", {
+      geoJSON: () => {
+        const layer = {
+          remove: vi.fn(),
+          addData: vi.fn(),
+          clearLayers: vi.fn(),
+          setStyle: vi.fn(),
+          bindPopup: vi.fn(),
+          eachLayer: vi.fn(),
+          getBounds: vi.fn(),
+          addTo() {
+            return layer;
+          },
+        };
+        layers.push(layer);
+        return layer;
+      },
+    });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("leaves the open incident's layer in place when another incident's state changes", () => {
+    const manager = new IncidentPolygonManager({} as never, { type: "custom:abc-emergency-map-card" } as never);
+    const before = {
+      states: {
+        "geo_location.a": makeEntity("geo_location.a", "Fire A"),
+        "geo_location.b": makeEntity("geo_location.b", "Fire B"),
+      },
+    };
+    manager.updatePolygonsForEntities(before as never, ["geo_location.a", "geo_location.b"]);
+    // Layers are created in severity order; both are "severe", so index 0 is A.
+    const openLayer = layers[0];
+
+    const after = {
+      states: {
+        "geo_location.a": makeEntity("geo_location.a", "Fire A"),
+        "geo_location.b": { ...makeEntity("geo_location.b", "Fire B (moved)") },
+      },
+    };
+    manager.updatePolygonsForEntities(after as never, ["geo_location.a", "geo_location.b"]);
+
+    expect(openLayer.remove).not.toHaveBeenCalled();
+  });
+});

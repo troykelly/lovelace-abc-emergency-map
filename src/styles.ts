@@ -414,6 +414,26 @@ export const styles = css`
     padding: 0;
   }
 
+  /* Close control: sits fully inside the popup header, is 24x24 at minimum and
+     uses #595959 (>= 4.5:1 on white) so it is legible against the map (#98). */
+  .leaflet-container .incident-popup-container a.leaflet-popup-close-button {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    width: 24px;
+    height: 24px;
+    line-height: 24px;
+    text-align: center;
+    color: #595959;
+    font: 16px/24px Tahoma, Verdana, sans-serif;
+    text-decoration: none;
+  }
+
+  .leaflet-container .incident-popup-container a.leaflet-popup-close-button:hover,
+  .leaflet-container .incident-popup-container a.leaflet-popup-close-button:focus {
+    color: #595959;
+  }
+
   /* Incident animation keyframes */
   @keyframes incident-appear {
     0% {
