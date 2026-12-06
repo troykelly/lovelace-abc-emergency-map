@@ -786,6 +786,8 @@ function e(e,t,i,o){var n,s=arguments.length,r=s<3?t:null===o?o=Object.getOwnPro
     box-sizing: border-box;
     max-height: 220px;
     overflow-y: auto;
+    /* Rest the scroll on row boundaries so no row is left cut at the list edge (#122). */
+    scroll-snap-type: y mandatory;
     /* Bottom padding keeps the last visible row from being cut mid-line. */
     padding: 0 0 8px;
     /* Visible, thin scrollbar so scrolling is obvious (Firefox and WebKit). */
@@ -826,6 +828,8 @@ function e(e,t,i,o){var n,s=arguments.length,r=s<3?t:null===o?o=Object.getOwnPro
     box-sizing: border-box;
     margin: 0 0 4px 0;
     padding: 4px 8px;
+    /* Each row is a snap point, so the list scroll stops on a whole row (#122). */
+    scroll-snap-align: start;
     font: inherit;
     color: var(--primary-text-color, #212121);
     background: transparent;
