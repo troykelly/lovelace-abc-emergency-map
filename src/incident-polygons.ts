@@ -12,6 +12,7 @@ import type {
   GeoJSON as LeafletGeoJSON,
   Layer,
   PathOptions,
+  LatLng,
   LatLngBounds,
 } from "leaflet";
 import type { ABCEmergencyMapCardConfig, EmergencyIncident } from "./types";
@@ -34,6 +35,38 @@ const DEFAULT_STROKE_OPACITY = 0.8;
 
 /** Default polygon stroke weight */
 const DEFAULT_STROKE_WEIGHT = 2;
+
+/**
+ * Leaflet auto-pan padding for incident popups, [x, y] in pixels. The top-left
+ * value keeps the popup clear of the zoom and fit control column (#97/#98).
+ */
+/** Right edge of the top-left zoom/fit control column (x 19..67 at 390px). */
+const CONTROL_COLUMN_RIGHT_PX = 67;
+/** Clearance kept between the control column and an open popup (px). */
+const CONTROL_CLEARANCE_PX = 12;
+/** Map width (px) at or below which the popup tip needs the narrow top padding. */
+const NARROW_MAP_WIDTH_PX = 480;
+/** Top autopan padding at desktop width (px). */
+const POPUP_AUTOPAN_TOP_PX = 16;
+/** Top autopan padding at narrow width (px): clears the fit control by the 4px overlap. */
+const POPUP_AUTOPAN_TOP_NARROW_PX = 24;
+const POPUP_AUTOPAN_PADDING_TOP_LEFT: [number, number] = [
+  CONTROL_COLUMN_RIGHT_PX + CONTROL_CLEARANCE_PX,
+  POPUP_AUTOPAN_TOP_PX,
+];
+const POPUP_AUTOPAN_PADDING_BOTTOM_RIGHT: [number, number] = [8, 8];
+
+/** Popup width cap in px: fits the map less the control column so text wraps. */
+const POPUP_MAX_WIDTH = 260;
+
+/** Feature sub-layer as Leaflet exposes it: the popup is bound to it. */
+type SubLayerHost = {
+  eachLayer?: (fn: (sub: {
+    isPopupOpen?: () => boolean;
+    getPopup?: () => { getLatLng?: () => LatLng } | undefined;
+    openPopup?: (latlng?: LatLng) => unknown;
+  }) => void) => unknown;
+};
 
 /**
  * GeoJSON geometry types we support
@@ -614,31 +647,74 @@ export class IncidentPolygonManager {
     // user is reading (see #98). When nothing has changed, leave every layer in
     // place: its z-order is already correct and its popup stays open. Otherwise
     // rebuild everything in severity order, as before.
-    const anyChanged = incidentsToRender.some(
-      (item) =>
-        !this._layers.has(item.entityId) ||
-        item.isNew ||
-        item.isUpdated ||
-        this._hasGeometryChanged(item.entityId, item.geometry)
-    );
-    if (!anyChanged) {
+    const needsRebuild = (item: (typeof incidentsToRender)[number]): boolean =>
+      !this._layers.has(item.entityId) ||
+      item.isNew ||
+      item.isUpdated ||
+      this._hasGeometryChanged(item.entityId, item.geometry);
+
+    if (!incidentsToRender.some(needsRebuild)) {
       return;
     }
 
-    // Remove all existing layers first to ensure correct z-order
+    // Only incidents that changed are removed and re-drawn. Removing a layer
+    // closes its popup, so an unchanged incident the user is reading keeps its
+    // layer and popup open even when another incident updates (#98). An open
+    // popup on a rebuilt layer is remembered here and re-opened below (#98 r3).
+    const reopenAt = new Map<string, LatLng>();
     for (const item of incidentsToRender) {
+      if (!needsRebuild(item)) continue;
       const existingLayer = this._layers.get(item.entityId);
       if (existingLayer) {
+        const openAt = this._openPopupLatLng(existingLayer);
+        if (openAt) reopenAt.set(item.entityId, openAt);
         existingLayer.remove();
         this._layers.delete(item.entityId);
       }
     }
 
-    // Re-add in sorted order (first added = bottom, last added = top)
+    // Re-draw changed incidents in sorted order (first added = bottom, last
+    // added = top). Unchanged layers keep their existing z-order.
     for (const item of incidentsToRender) {
+      if (!needsRebuild(item)) continue;
       this._updatePolygonLayer(item.entityId, item.incident, item.geometry, item.isNew, item.isUpdated);
     }
 
+    // Re-open the popup that was open before the rebuild, on the new layer. Its
+    // content was bound from the updated incident, so the new text is shown.
+    for (const [entityId, latlng] of reopenAt) {
+      const layer = this._layers.get(entityId);
+      if (layer) this._reopenPopup(layer, latlng);
+    }
+
+    // Restore severity stacking without touching layer lifecycle: raise each
+    // layer in sorted order so the most severe incident ends on top.
+    for (const item of incidentsToRender) {
+      const layer = this._layers.get(item.entityId) as
+        | (LeafletGeoJSON & { bringToFront?: () => unknown })
+        | undefined;
+      layer?.bringToFront?.();
+    }
+  }
+
+  /**
+   * Returns the anchor point of the popup currently open on a GeoJSON group, or
+   * null when none is open. Leaflet binds the popup to the feature sub-layer.
+   */
+  private _openPopupLatLng(layer: LeafletGeoJSON): LatLng | null {
+    let openAt: LatLng | null = null;
+    (layer as unknown as SubLayerHost).eachLayer?.((sub) => {
+      if (openAt || !sub.isPopupOpen?.()) return;
+      openAt = sub.getPopup?.()?.getLatLng?.() ?? null;
+    });
+    return openAt;
+  }
+
+  /** Re-opens the popup on a GeoJSON group's feature layers at an anchor point. */
+  private _reopenPopup(layer: LeafletGeoJSON, latlng: LatLng): void {
+    (layer as unknown as SubLayerHost).eachLayer?.((sub) => {
+      sub.openPopup?.(latlng);
+    });
   }
 
   /**
@@ -773,6 +849,10 @@ export class IncidentPolygonManager {
 
     const article = document.createElement("article");
     article.className = "incident-popup";
+    // Wrap long text (for example an entity id used as the title) inside the
+    // popup so it cannot clip at the right edge (#98 repair wrap).
+    article.style.overflowWrap = "anywhere";
+    article.style.wordBreak = "break-word";
     article.setAttribute("role", "dialog");
     article.setAttribute("aria-labelledby", `${popupId}-title`);
 
@@ -835,14 +915,89 @@ export class IncidentPolygonManager {
 
     article.appendChild(body);
 
+    // Leaflet applies the open-time offset and autopan before popupopen fires,
+    // and either can leave the popup under the control column. After opening,
+    // measure the popup against the column and pan the map so the popup's left
+    // edge clears it (#98 repair r3). The pan goes through the map, not the offset.
+    (layer as Layer & { on?: (ev: string, fn: (e: { popup: { getElement?: () => HTMLElement | undefined } }) => void) => unknown }).on?.(
+      "popupopen",
+      (e) => this._clearControlColumn(e.popup)
+    );
+
     (layer as Layer & { bindPopup: (content: HTMLElement, options?: object) => void }).bindPopup(
       article,
       {
-        maxWidth: 300,
+        // Width cap: the popup must fit the map less the control column (372px
+        // map at 390px minus the column and right clearance), so text wraps.
+        maxWidth: POPUP_MAX_WIDTH,
         minWidth: 200,
         className: "incident-popup-container",
+        // Keep an open popup on screen when the map re-fits or zooms (#97/#98
+        // repair). Leaflet re-pans it on every moveend while it is open.
+        keepInView: true,
+        // Clear the top-left zoom and fit control column (x 19..67 at 390px) and
+        // the map edges, so the popup never sits under the controls.
+        autoPanPaddingTopLeft: this._popupAutoPanPaddingTopLeft(),
+        autoPanPaddingBottomRight: POPUP_AUTOPAN_PADDING_BOTTOM_RIGHT,
+        // No open-time offset: the popup tip stays on the clicked point. The
+        // control column is cleared by the auto-pan padding above and by the
+        // post-open pan in _clearControlColumn (#98 r3, finding 2).
       }
     );
+  }
+
+  /**
+   * Top-left autopan padding for the popup. At narrow map width the top value
+   * grows so the popup tip clears the fit control; desktop keeps the base value.
+   */
+  private _popupAutoPanPaddingTopLeft(): [number, number] {
+    const width = this._map.getSize?.().x ?? Infinity;
+    const top = width <= NARROW_MAP_WIDTH_PX ? POPUP_AUTOPAN_TOP_NARROW_PX : POPUP_AUTOPAN_TOP_PX;
+    return [POPUP_AUTOPAN_PADDING_TOP_LEFT[0], top];
+  }
+
+  /**
+   * After a popup opens, pans the map right by the amount needed so the popup's
+   * left edge clears the zoom/fit control column by CONTROL_CLEARANCE_PX (#98
+   * repair r3). Does nothing when the popup already clears the column.
+   */
+  private _clearControlColumn(popup: { getElement?: () => HTMLElement | undefined }): void {
+    const popupEl = popup.getElement?.();
+    const container = this._map.getContainer?.();
+    if (!popupEl || !container) return;
+    const mapRect = container.getBoundingClientRect();
+    const popupRect = popupEl.getBoundingClientRect();
+    // Column right edge in container coordinates, from the open-time layout.
+    const columnRight = CONTROL_COLUMN_RIGHT_PX + CONTROL_CLEARANCE_PX;
+    const popupLeftInMap = popupRect.left - mapRect.left;
+    const shortfall = columnRight - popupLeftInMap;
+    if (shortfall > 0) {
+      // panBy moves the view; a negative x moves content right, so the popup
+      // slides away from the column.
+      this._map.panBy([-shortfall, 0], { animate: false });
+    }
+    this._clearFitControlVertically(popupEl);
+  }
+
+  /**
+   * Narrow width only (#208): after open, pans the map down so the popup top
+   * sits CONTROL_CLEARANCE_PX below the bottom of the top-left fit control.
+   * Desktop width is unchanged. Does nothing if the popup or control is missing.
+   */
+  private _clearFitControlVertically(popupEl: HTMLElement): void {
+    const width = this._map.getSize?.().x ?? Infinity;
+    if (width > NARROW_MAP_WIDTH_PX) return;
+    const container = this._map.getContainer?.();
+    const control = container?.querySelector?.(".fit-control") as HTMLElement | null | undefined;
+    if (!container || !control) return;
+    const controlBottom = control.getBoundingClientRect().bottom;
+    const popupTop = popupEl.getBoundingClientRect().top;
+    const delta = controlBottom + CONTROL_CLEARANCE_PX - popupTop;
+    if (delta > 0) {
+      // A negative y moves content up, so the view pans down and the popup
+      // moves below the control.
+      this._map.panBy([0, -delta], { animate: false });
+    }
   }
 
   /**

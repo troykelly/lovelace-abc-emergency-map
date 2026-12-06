@@ -53,6 +53,17 @@ describe("entity popup DOM (#127)", () => {
   });
 });
 
+describe("entity popup id wrapping (#210)", () => {
+  it("lets a long entity id wrap inside the popup width", () => {
+    const longId = "geo_location.abc_emergency_new_south_wales_incident_with_a_very_long_identifier_0123456789";
+    const el = createPopupContent(marker({ entityId: longId }));
+    const id = el.querySelector(".entity-popup-id") as HTMLElement;
+    expect(id.textContent).toBe(longId);
+    expect(id.style.overflowWrap).toBe("anywhere");
+    expect(id.style.wordBreak).toBe("break-word");
+  });
+});
+
 describe("entity marker icon DOM (#127)", () => {
   it("applies a valid picture as a DOM background-image property", () => {
     const el = createMarkerIconElement(marker({ picture: "/local/person.png" }), 40);

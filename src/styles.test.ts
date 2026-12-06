@@ -27,3 +27,115 @@ describe("map stacking context (#97)", () => {
     expect(block).toMatch(/isolation:\s*isolate/);
   });
 });
+
+/** Declarations for a selector inside the first @media block matching `media`. */
+function declarationsInMedia(css: string, media: string, selector: string): string | undefined {
+  const at = css.indexOf(media);
+  if (at < 0) return undefined;
+  return declarationsFor(css.slice(at), selector);
+}
+
+const CLOSE_SELECTOR = ".leaflet-container .incident-popup-container a.leaflet-popup-close-button";
+
+describe("incident popup close control (#98 repair)", () => {
+  const css = styles.cssText;
+
+  it("places the close control inside the popup header, not straddling its edge", () => {
+    const block = declarationsFor(css, CLOSE_SELECTOR);
+    expect(block).toBeDefined();
+    expect(block).toMatch(/top:\s*(\d+)px/);
+    const top = Number(block!.match(/top:\s*(\d+)px/)![1]);
+    // Inside the popup, not offset above its top edge.
+    expect(top).toBeGreaterThanOrEqual(0);
+    expect(block).toMatch(/position:\s*absolute/);
+  });
+
+  it("gives the close control a 24x24 px minimum target", () => {
+    const block = declarationsFor(css, CLOSE_SELECTOR);
+    expect(block).toBeDefined();
+    expect(block).toMatch(/width:\s*24px/);
+    expect(block).toMatch(/height:\s*24px/);
+  });
+});
+
+describe("incident popup close control placement (#98 r3, finding 3)", () => {
+  const css = styles.cssText;
+
+  it("keeps the 24px control fully inside the popup surface on a fine pointer", () => {
+    const block = declarationsFor(css, CLOSE_SELECTOR)!;
+    const top = Number(block.match(/top:\s*(\d+)px/)![1]);
+    const right = Number(block.match(/right:\s*(\d+)px/)![1]);
+    const width = Number(block.match(/width:\s*(\d+)px/)![1]);
+    const height = Number(block.match(/height:\s*(\d+)px/)![1]);
+    // Fully inside: non-negative offsets from the top and right edges.
+    expect(top).toBeGreaterThanOrEqual(0);
+    expect(right).toBeGreaterThanOrEqual(0);
+    expect(width).toBe(24);
+    expect(height).toBe(24);
+  });
+
+  it("keeps the control inside the surface on a coarse pointer too", () => {
+    // The coarse-pointer override for the close button is the general Leaflet
+    // selector inside the (pointer: coarse) block.
+    const block = declarationsInMedia(css, "@media (pointer: coarse)", ".leaflet-popup-close-button");
+    expect(block).toBeDefined();
+    // A coarse-pointer override may not push the control off the top or right edge.
+    const top = block!.match(/top:\s*(-?\d+)px/);
+    const right = block!.match(/right:\s*(-?\d+)px/);
+    if (top) expect(Number(top[1])).toBeGreaterThanOrEqual(0);
+    if (right) expect(Number(right[1])).toBeGreaterThanOrEqual(0);
+  });
+
+  it("reserves 28px of right padding in the header for a fine pointer", () => {
+    const block = declarationsFor(css, ".incident-popup-header");
+    expect(block).toBeDefined();
+    expect(block).toMatch(/padding-right:\s*28px/);
+  });
+
+  it("reserves 48px of right padding in the header for a coarse pointer", () => {
+    const block = declarationsInMedia(css, "@media (pointer: coarse)", ".incident-popup-header");
+    expect(block).toBeDefined();
+    expect(block).toMatch(/padding-right:\s*48px/);
+  });
+});
+
+/** WCAG 2.x relative luminance and contrast ratio for #rgb / #rrggbb colours. */
+function contrastRatio(a: string, b: string): number {
+  const lum = (hex: string): number => {
+    let h = hex.replace("#", "");
+    if (h.length === 3) h = h.split("").map((c) => c + c).join("");
+    const [r, g, bl] = [0, 2, 4].map((i) => {
+      const c = parseInt(h.slice(i, i + 2), 16) / 255;
+      return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+  };
+  const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+describe("incident popup close control colour (#98 r3, finding 4)", () => {
+  const css = styles.cssText;
+
+  it("does not use the fixed #595959 for the close glyph", () => {
+    const block = declarationsFor(css, CLOSE_SELECTOR);
+    expect(block).toBeDefined();
+    expect(block).not.toMatch(/color:\s*#595959/i);
+  });
+
+  it("uses the HA theme primary text colour (not secondary) with a fallback", () => {
+    const block = declarationsFor(css, CLOSE_SELECTOR);
+    expect(block).toMatch(/color:\s*var\(--primary-text-color,\s*#[0-9a-f]{3,6}\)/i);
+    expect(block).not.toMatch(/--secondary-text-color/);
+  });
+
+  it("keeps the fallback glyph colour at least 4.5:1 on a white popup surface", () => {
+    const block = declarationsFor(css, CLOSE_SELECTOR)!;
+    const hex = block.match(/color:\s*var\(--primary-text-color,\s*(#[0-9a-f]{3,6})\)/i)![1];
+    expect(contrastRatio(hex, "#ffffff")).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("does not hard-code #595959 in the hover or focus states", () => {
+    expect(css).not.toMatch(/incident-popup-container a\.leaflet-popup-close-button:(hover|focus)[^{]*\{[^}]*#595959/i);
+  });
+});
