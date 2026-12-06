@@ -85,6 +85,30 @@ describe("native geolocation sources", () => {
     expect(getEntityIdsFromNativeSources(secondIndex, ["ABC Emergency"])).toEqual(["geo_location.new"]);
   });
 
+  it("draws live ABC Emergency incidents whose distance state is unknown (#196)", () => {
+    // Shape observed on the live HA test instance: every NSW incident has
+    // state "unknown" (no distance from home) and valid coordinates.
+    const source = "ABC Emergency (New South Wales)";
+    const hass = hassWith({
+      "geo_location.abc_emergency_new_south_wales_a": {
+        ...geo(source, -32.46067, 149.06434),
+        state: "unknown",
+        attributes: { source, latitude: -32.46067, longitude: 149.06434, has_polygon: false, geometry_type: "Point" },
+      },
+      "geo_location.abc_emergency_new_south_wales_b": { ...geo(source, -33.7, 150.3), state: "unknown" },
+      "geo_location.abc_emergency_new_south_wales_gone": { ...geo(source, -34, 151), state: "unavailable" },
+    });
+    const result = getAllEntities(
+      hass,
+      { ...baseConfig, native_geo_location_sources: [source] },
+      new NativeGeoLocationSourceIndex(hass.states)
+    );
+    expect(result.map((entity) => entity.entityId)).toEqual([
+      "geo_location.abc_emergency_new_south_wales_a",
+      "geo_location.abc_emergency_new_south_wales_b",
+    ]);
+  });
+
   it("does not match non-geolocation entities with the same source attribute", () => {
     const hass = hassWith({
       "sensor.abc_source": {
@@ -108,12 +132,21 @@ function state(domain: string, entityState: string, latitude = -33.86, longitude
 }
 
 describe("geo_location marker availability", () => {
-  it.each(["unavailable", "unknown"]) (
-    "does not render retained coordinates when geo_location is %s",
-    (entityState) => {
-      expect(extractEntityMarkerData("geo_location.sample", state("geo_location", entityState))).toBeNull();
-    }
-  );
+  it("does not render retained coordinates when geo_location is unavailable", () => {
+    expect(extractEntityMarkerData("geo_location.sample", state("geo_location", "unavailable"))).toBeNull();
+  });
+
+  // A geo_location state is the distance from home. The ABC Emergency
+  // integration reports it as "unknown" for every incident when no distance is
+  // available, so "unknown" must not hide the incident (#196).
+  it("renders a geo_location whose distance state is unknown", () => {
+    expect(extractEntityMarkerData("geo_location.sample", state("geo_location", "unknown"))).toMatchObject({
+      entityId: "geo_location.sample",
+      latitude: -33.86,
+      longitude: 151.2,
+      state: "unknown",
+    });
+  });
 
   it("renders an available geo_location with valid coordinates", () => {
     expect(extractEntityMarkerData("geo_location.sample", state("geo_location", "active"))).toMatchObject({
