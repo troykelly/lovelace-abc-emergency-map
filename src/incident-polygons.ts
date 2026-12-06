@@ -43,6 +43,16 @@ const POPUP_AUTOPAN_PADDING_TOP_LEFT: [number, number] = [48, 16];
 const POPUP_AUTOPAN_PADDING_BOTTOM_RIGHT: [number, number] = [8, 8];
 
 /**
+ * Open-time popup offset, [x, y] in pixels. A 48px rightward shift moves the
+ * popup's left edge past the zoom/fit control column (right edge at x=67 at
+ * 390px) when it first opens, not only after an auto-pan (#98 repair r2).
+ */
+const POPUP_OPEN_OFFSET: [number, number] = [48, 0];
+
+/** Popup width cap in px: fits the map less the control column so text wraps. */
+const POPUP_MAX_WIDTH = 260;
+
+/**
  * GeoJSON geometry types we support
  */
 type SupportedGeometryType = "Polygon" | "MultiPolygon" | "Point";
@@ -857,16 +867,21 @@ export class IncidentPolygonManager {
     (layer as Layer & { bindPopup: (content: HTMLElement, options?: object) => void }).bindPopup(
       article,
       {
-        maxWidth: 300,
+        // Width cap: the popup must fit the map less the control column (372px
+        // map at 390px minus the 48px offset and right clearance), so text wraps.
+        maxWidth: POPUP_MAX_WIDTH,
         minWidth: 200,
         className: "incident-popup-container",
         // Keep an open popup on screen when the map re-fits or zooms (#97/#98
         // repair). Leaflet re-pans it on every moveend while it is open.
         keepInView: true,
-        // Clear the top-left zoom and fit control column (about 30px plus its
-        // margin) and the map edges, so the popup never sits under the controls.
+        // Clear the top-left zoom and fit control column (x 19..67 at 390px) and
+        // the map edges, so the popup never sits under the controls.
         autoPanPaddingTopLeft: POPUP_AUTOPAN_PADDING_TOP_LEFT,
         autoPanPaddingBottomRight: POPUP_AUTOPAN_PADDING_BOTTOM_RIGHT,
+        // Open-time placement (not only on pan): shift the popup right so its
+        // left edge starts past the control column (#98 repair r2).
+        offset: POPUP_OPEN_OFFSET,
       }
     );
   }
