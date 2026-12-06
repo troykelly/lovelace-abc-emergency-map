@@ -1,5 +1,6 @@
 # Test Home Assistant instance for the ABC Emergency Map Card.
-# Offline by design: no ABC Emergency integration and no live ABC endpoints.
+# Live test instance: ABC Emergency (New South Wales) is configured through the HA UI
+# and polls the live ABC Emergency endpoint.
 # Mounted with this directory at /config by ../docker-compose.yml.
 homeassistant:
   name: Lovelace Card Test

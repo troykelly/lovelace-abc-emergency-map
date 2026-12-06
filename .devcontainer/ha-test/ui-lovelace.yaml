@@ -5,7 +5,7 @@ views:
     path: emergency-map
     cards:
       - type: custom:abc-emergency-map-card
-        title: Emergency Incidents (offline test)
+        title: Emergency Incidents
         default_zoom: 9
       - type: markdown
         title: Development notes
