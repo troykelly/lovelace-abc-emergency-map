@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.16] - 2026-12-06
+
+### Fixed
+
+- **A failed Leaflet CSS link is no longer counted as success** - the loader retries the CDN fallback and leaves no failed or duplicate link (#126, #219)
+  - Partial: local asset packaging and the script leak are still open in #126
+
 ## [1.2.15] - 2026-12-06
 
 ### Changed
