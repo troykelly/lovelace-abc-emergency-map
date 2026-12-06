@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.10] - 2026-12-06
+
+### Changed
+
+- **The card pauses map redraws while it is not shown** - a hidden card, for example one inside a closed popup, no longer redraws on every Home Assistant update (#93, #204)
+  - Its state keeps updating while hidden, and one catch-up redraw runs when the card is shown again
+
 ## [1.2.9] - 2026-12-06
 
 ### Fixed
