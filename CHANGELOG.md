@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.9] - 2026-12-06
+
+### Fixed
+
+- **Live ABC incidents with an unknown distance are drawn** - `geo_location` incidents whose state is `unknown` are now drawn; only `unavailable` is hidden (#197, closes #196)
+  - A `geo_location` state is the distance from home, and live ABC Emergency incidents commonly report it as `unknown`, so previously every such incident was dropped from the map
+  - Verified in unit tests, including a live-shaped snapshot; the red check against the previous source failed the new tests as expected
+  - Verified in a headless browser against a real Home Assistant instance with live ABC Emergency (New South Wales) data: before the fix 0 markers and 0 polygons were drawn; after it, 32 markers and 10 polygon paths for 42 incidents, as recorded in #197 (markers for drawn polygons are hidden by design)
+
+### Changed
+
+- **CI** - Unit tests run on pull requests and `main` (#183); the bundle budget is measured in gzipped units (#184)
+- **Dev container** - Runs a pinned Home Assistant test instance as a compose sidecar (#185, #187, #189); the test dashboard names the live ABC Emergency source (#199, test-only)
+
+### Added
+
+- **AGENTS.md** - Instructions for AI coding agents, including live Home Assistant test guidance; replaces `CLAUDE.md` (#191, #193)
+
 ## [1.2.8] - 2026-12-05
 
 ### Fixed

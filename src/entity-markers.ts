@@ -70,7 +70,10 @@ export function extractEntityMarkerData(
 
   // Geo-location entities may retain their last coordinates when their source
   // loses GPS. Do not present that stale point as a current map location.
-  if (domain === "geo_location" && (entity.state === "unavailable" || entity.state === "unknown")) {
+  // Only "unavailable" means that: a geo_location state is the distance from
+  // home, and "unknown" just means no distance (the ABC Emergency integration
+  // reports it for every incident when no home distance applies, #196).
+  if (domain === "geo_location" && entity.state === "unavailable") {
     return null;
   }
 
