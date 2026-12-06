@@ -166,6 +166,62 @@ describe("incident popup close control dark theme contrast (#202)", () => {
   it("gives #e0e0e0 at least 4.5:1 on the dark popup surface #1c1c1c", () => {
     expect(contrastRatio("#e0e0e0", "#1c1c1c")).toBeGreaterThanOrEqual(4.5);
   });
+
+  // The marker popup (entity-markers.ts bindPopup) also has the incident-popup-container
+  // class, so the incident close rules match its close control too. Its own marker rules
+  // below set the dark glyph and the 6px inset.
+  const MARKER_CLOSE_SELECTOR = ".leaflet-container .leaflet-popup a.leaflet-popup-close-button";
+  const DARK_MARKER_CLOSE_SELECTOR = `ha-card.theme-dark ${MARKER_CLOSE_SELECTOR}`;
+
+  it("sets the dark-theme close glyph to #e0e0e0 for the marker popup close control", () => {
+    const block = declarationsFor(css, DARK_MARKER_CLOSE_SELECTOR);
+    expect(block).toBeDefined();
+    expect(block).toMatch(/color:\s*#e0e0e0/i);
+  });
+
+  it("keeps the light-theme incident close glyph rule unchanged (no dark colour leaks into light)", () => {
+    const block = declarationsFor(css, CLOSE_SELECTOR);
+    expect(block).toMatch(/color:\s*var\(--primary-text-color,\s*#212121\)/);
+    expect(block).not.toMatch(/#e0e0e0/i);
+    // No light-theme (unscoped) rule may set the dark glyph colour.
+    const unscopedRules = [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)]
+      .filter((m) => m[1]!.trim().split(/\s*,\s*/).includes(MARKER_CLOSE_SELECTOR))
+      .map((m) => m[2]!);
+    expect(unscopedRules.filter((b) => /#e0e0e0/i.test(b))).toHaveLength(0);
+  });
+});
+
+describe("marker popup close control glyph and placement (#202)", () => {
+  const css = styles.cssText;
+  const MARKER_CLOSE_SELECTOR = ".leaflet-container .leaflet-popup a.leaflet-popup-close-button";
+
+  it("gives the marker close control a 24x24 px target", () => {
+    const block = declarationsFor(css, MARKER_CLOSE_SELECTOR);
+    expect(block).toBeDefined();
+    expect(block).toMatch(/width:\s*24px/);
+    expect(block).toMatch(/height:\s*24px/);
+  });
+
+  it("uses the incident x glyph font size (16px)", () => {
+    const block = declarationsFor(css, MARKER_CLOSE_SELECTOR);
+    expect(block).toBeDefined();
+    expect(block).toMatch(/font:\s*16px/);
+  });
+
+  it("insets the marker close control at least 6px from the top and right edges", () => {
+    const block = declarationsFor(css, MARKER_CLOSE_SELECTOR);
+    expect(block).toBeDefined();
+    const top = Number(block!.match(/top:\s*(\d+)px/)![1]);
+    const right = Number(block!.match(/right:\s*(\d+)px/)![1]);
+    expect(top).toBeGreaterThanOrEqual(6);
+    expect(right).toBeGreaterThanOrEqual(6);
+  });
+
+  it("sets the light-theme marker close colour to the primary text colour", () => {
+    const block = declarationsFor(css, MARKER_CLOSE_SELECTOR);
+    expect(block).toBeDefined();
+    expect(block).toMatch(/color:\s*var\(--primary-text-color,\s*#212121\)/);
+  });
 });
 
 /** Returns every declaration block for an exact selector (including inside @media). */

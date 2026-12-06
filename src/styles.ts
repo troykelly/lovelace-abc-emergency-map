@@ -496,6 +496,36 @@ export const styles = css`
     color: #e0e0e0;
   }
 
+  /* Marker popup close control (#202): entity-markers.ts binds its popup with the
+     incident-popup-container class, so the incident rules above also match it.
+     This later rule has the same specificity and overrides their 4px inset to 6px,
+     so the marker close control stays inset from the top and right edges. */
+  .leaflet-container .leaflet-popup a.leaflet-popup-close-button {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    width: 24px;
+    height: 24px;
+    line-height: 24px;
+    text-align: center;
+    color: var(--primary-text-color, #212121);
+    font: 16px/24px Tahoma, Verdana, sans-serif;
+    text-decoration: none;
+  }
+
+  /* Marker popup close glyph dark theme (#202). */
+  ha-card.theme-dark .leaflet-container .leaflet-popup a.leaflet-popup-close-button {
+    color: #e0e0e0;
+  }
+
+  ha-card.theme-dark .leaflet-container .leaflet-popup a.leaflet-popup-close-button:hover {
+    color: #e0e0e0;
+  }
+
+  ha-card.theme-dark .leaflet-container .leaflet-popup a.leaflet-popup-close-button:focus {
+    color: #e0e0e0;
+  }
+
   /* Incident animation keyframes */
   @keyframes incident-appear {
     0% {
