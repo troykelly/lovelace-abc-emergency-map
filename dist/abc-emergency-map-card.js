@@ -435,6 +435,21 @@ function e(e,t,i,o){var n,s=arguments.length,r=s<3?t:null===o?o=Object.getOwnPro
     color: var(--primary-text-color, #333);
   }
 
+  /* Dark theme close glyph (#202): #757575 on the #1c1c1c popup surface was
+     3.70:1. #e0e0e0 on #1c1c1c is 12.91:1 (WCAG AA 4.5:1). Scoped to the dark card
+     so the light theme rule above is unchanged. */
+  ha-card.theme-dark .leaflet-container .incident-popup-container a.leaflet-popup-close-button {
+    color: #e0e0e0;
+  }
+
+  ha-card.theme-dark .leaflet-container .incident-popup-container a.leaflet-popup-close-button:hover {
+    color: #e0e0e0;
+  }
+
+  ha-card.theme-dark .leaflet-container .incident-popup-container a.leaflet-popup-close-button:focus {
+    color: #e0e0e0;
+  }
+
   /* Incident animation keyframes */
   @keyframes incident-appear {
     0% {
