@@ -123,6 +123,9 @@ export class ABCEmergencyMapCard extends LitElement {
   /** Bound zoom event handler for cleanup */
   private _boundZoomHandler?: () => void;
 
+  /** True while _boundZoomHandler is registered on the map (#124) */
+  private _zoomListenerAttached = false;
+
   /** Live region element for screen reader announcements */
   private _liveRegion?: HTMLElement;
 
@@ -172,9 +175,37 @@ export class ABCEmergencyMapCard extends LitElement {
       show_warning_levels: true,
       ...config,
     };
+    if (this._map) {
+      this._reconcileZoomListener();
+    }
     if (this._map && this.hass) {
       this._configureStateTracker(this.hass);
       this._updateMapData();
+    }
+  }
+
+  /**
+   * Attaches the zoomend listener when marker_min_zoom is defined, and detaches
+   * it when undefined. Idempotent via _zoomListenerAttached, so no duplicate
+   * listeners are registered (#124).
+   */
+  private _reconcileZoomListener(): void {
+    if (!this._map) {
+      return;
+    }
+    const wanted = this._config?.marker_min_zoom !== undefined;
+    if (wanted && !this._zoomListenerAttached) {
+      this._boundZoomHandler = () => this._updateMarkerZoomVisibility();
+      this._map.on("zoomend", this._boundZoomHandler);
+      this._zoomListenerAttached = true;
+      this._updateMarkerZoomVisibility();
+    } else if (!wanted && this._zoomListenerAttached && this._boundZoomHandler) {
+      this._map.off("zoomend", this._boundZoomHandler);
+      this._boundZoomHandler = undefined;
+      this._zoomListenerAttached = false;
+      // Without a threshold, markers must be shown again
+      this._markerManager?.setZoomVisibility(true);
+      this._previousMarkersVisible = true;
     }
   }
 
@@ -680,6 +711,7 @@ export class ABCEmergencyMapCard extends LitElement {
       if (this._config?.marker_min_zoom !== undefined) {
         this._boundZoomHandler = () => this._updateMarkerZoomVisibility();
         this._map.on("zoomend", this._boundZoomHandler);
+        this._zoomListenerAttached = true;
         // Apply initial visibility based on current zoom
         this._updateMarkerZoomVisibility();
       }
@@ -943,6 +975,7 @@ export class ABCEmergencyMapCard extends LitElement {
     if (this._map && this._boundZoomHandler) {
       this._map.off("zoomend", this._boundZoomHandler);
       this._boundZoomHandler = undefined;
+      this._zoomListenerAttached = false;
     }
 
     // Remove and cleanup map
