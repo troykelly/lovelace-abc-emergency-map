@@ -1654,8 +1654,16 @@ describe("IncidentPolygonManager popup pan clears the fit control vertically (#2
     expect(-offset[1]).toBeGreaterThanOrEqual(17);
   });
 
-  it("does not pan vertically at 1280px desktop width", () => {
+  it("pans vertically at 1280px desktop width when the popup overlaps the fit control (#202)", () => {
     const panBy = openAtWidth(1280, 217);
+    expect(panBy).toHaveBeenCalledTimes(1);
+    const [offset] = panBy.mock.calls[0] as [[number, number]];
+    expect(offset[0]).toBe(0);
+    expect(offset[1]).toBeLessThan(0);
+  });
+
+  it("does not pan vertically at 1280px when the popup is already clear of the fit control (#202)", () => {
+    const panBy = openAtWidth(1280, 300);
     expect(panBy).not.toHaveBeenCalled();
   });
 });

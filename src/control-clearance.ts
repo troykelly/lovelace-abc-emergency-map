@@ -105,11 +105,11 @@ export function scheduleSettledVerticalClear(map: ClearanceMap, popupEl: HTMLEle
 }
 
 /**
- * Narrow width only (#208): pans the map down so the popup top sits
- * CONTROL_CLEARANCE_PX below the bottom of the top-left fit control.
+ * Every width (#202): pans the map down so the popup top sits
+ * CONTROL_CLEARANCE_PX below the bottom of the top-left fit control. Only an
+ * overlapping popup moves (delta > 0); a popup already clear is left alone.
  */
 export function clearFitControlVertically(map: ClearanceMap, popupEl: HTMLElement): void {
-  if (!isNarrowMap(map)) return;
   panPopupBelowFitControl(map, popupEl);
 }
 
