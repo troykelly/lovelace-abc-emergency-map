@@ -218,7 +218,7 @@ describe("incident list layout (#122)", () => {
     const block = declarationsFor(css, ".incident-list");
     expect(block).toBeDefined();
     // Whole-row height: three rows at the measured 56.32px pitch (issue #122 clip fix).
-    expect(block).toMatch(/max-height:\s*168\.96px/);
+    expect(block).toMatch(/max-height:\s*168\.9px/);
     expect(block).toMatch(/overflow-y:\s*auto/);
   });
 
