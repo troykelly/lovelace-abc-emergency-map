@@ -49,7 +49,8 @@ export const styles = css`
     gap: 6px;
     padding: 4px 10px;
     border-radius: 16px;
-    color: #ffffff;
+    background: var(--primary-color, #03a9f4);
+    color: var(--text-primary-color, #000000);
     font-size: 13px;
     font-weight: 600;
     white-space: nowrap;
@@ -61,6 +62,45 @@ export const styles = css`
 
   .badge-count {
     font-weight: 700;
+  }
+
+  /* Dark theme: an opaque card-coloured badge with light text (#128). */
+  ha-card.theme-dark .incident-badge {
+    background: var(--card-background-color, #1c1c1c);
+    color: var(--primary-text-color, #ffffff);
+  }
+
+  /* Badge placement over the map (#128). Stays above Leaflet panes and
+     controls, and does not cover the attribution or zoom control. */
+  .map-wrapper > .incident-badge {
+    position: absolute;
+    z-index: 800;
+    pointer-events: none;
+    max-width: calc(100% - 24px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Leaflet zoom bar (top 10px, 60px tall) and Fit control (10px gap, 30px) sit
+     at the top-left. The badge starts below them (#128). */
+  .map-wrapper > .badge-top-left {
+    top: 120px;
+    left: 8px;
+  }
+
+  .map-wrapper > .badge-top-right {
+    top: 8px;
+    right: 8px;
+  }
+
+  .map-wrapper > .badge-bottom-left {
+    bottom: 28px;
+    left: 8px;
+  }
+
+  .map-wrapper > .badge-bottom-right {
+    bottom: 28px;
+    right: 8px;
   }
 
   .badge-new {
@@ -626,6 +666,10 @@ export const styles = css`
 
   /* Ensure minimum 44x44px touch targets for mobile */
   @media (pointer: coarse) {
+    .map-wrapper > .badge-top-left {
+      top: 160px; /* 44px controls: zoom bar plus Fit control end near 152px */
+    }
+
     .leaflet-control-zoom a {
       width: 44px !important;
       height: 44px !important;
