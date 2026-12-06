@@ -61,10 +61,8 @@ RUN sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master
 
 # Add useful aliases and PATH configuration
 RUN echo '\n# Home Assistant Development\n\
-alias ha="docker compose -f /workspaces/lovelace-abc-emergency-map/.devcontainer/ha-test/compose.yaml up -d"
-\
-alias halog="docker compose -f /workspaces/lovelace-abc-emergency-map/.devcontainer/ha-test/compose.yaml logs -f"
-\
+alias ha="docker compose -f /workspaces/lovelace-abc-emergency-map/.devcontainer/ha-test/compose.yaml up -d"\n\
+alias halog="docker compose -f /workspaces/lovelace-abc-emergency-map/.devcontainer/ha-test/compose.yaml logs -f"\n\
 \n# Lovelace Card Development\n\
 alias build="pnpm run build"\n\
 alias dev="pnpm run dev"\n\
@@ -80,10 +78,8 @@ fi\n\
 
 # Add to bashrc as fallback
 RUN echo '\n# Home Assistant Development\n\
-alias ha="docker compose -f /workspaces/lovelace-abc-emergency-map/.devcontainer/ha-test/compose.yaml up -d"
-\
-alias halog="docker compose -f /workspaces/lovelace-abc-emergency-map/.devcontainer/ha-test/compose.yaml logs -f"
-\
+alias ha="docker compose -f /workspaces/lovelace-abc-emergency-map/.devcontainer/ha-test/compose.yaml up -d"\n\
+alias halog="docker compose -f /workspaces/lovelace-abc-emergency-map/.devcontainer/ha-test/compose.yaml logs -f"\n\
 alias build="pnpm run build"\n\
 alias dev="pnpm run dev"\n\
 alias deploy="pnpm run build && cp dist/abc-emergency-map-card.js config/www/"\n\
