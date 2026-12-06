@@ -5,8 +5,10 @@ views:
     path: emergency-map
     cards:
       - type: custom:abc-emergency-map-card
-        title: Emergency Incidents (offline test)
-        default_zoom: 9
+        title: Emergency Incidents
+        default_zoom: 6
+        native_geo_location_sources:
+          - "ABC Emergency (New South Wales)"
       - type: markdown
         title: Development notes
         content: |
