@@ -308,18 +308,12 @@ describe("incident list scrollbar and scroll cue (#122)", () => {
     );
   });
 
-  it("draws a bottom fade over the last 24px of the list without JavaScript", () => {
-    const block = declarationsFor(css, `${LIST}::after`);
-    expect(block).toBeDefined();
-    expect(block).toMatch(/position:\s*sticky/);
-    expect(block).toMatch(/bottom:\s*0/);
-    expect(block).toMatch(/height:\s*24px/);
-    expect(block).toMatch(/pointer-events:\s*none/);
-    expect(block).toMatch(/linear-gradient\([^)]*transparent/);
-  });
-
-  it("uses the card background variable with a fallback for the fade", () => {
-    const block = declarationsFor(css, `${LIST}::after`);
-    expect(block).toMatch(/var\(--card-background-color,\s*#[0-9a-f]{3,6}\)/i);
+  it("has no ::after overlay on the list that covers rows (no sticky, no negative margin-top)", () => {
+    // Match every rule whose selector targets .incident-list::after, in any form.
+    const afterRules = [...css.matchAll(/\.incident-list[^{}]*::after\s*\{([^}]*)\}/g)].map((m) => m[1]!);
+    for (const block of afterRules) {
+      expect(block).not.toMatch(/position:\s*sticky/);
+      expect(block).not.toMatch(/margin-top:\s*-/);
+    }
   });
 });

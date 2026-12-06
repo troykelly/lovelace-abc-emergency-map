@@ -814,20 +814,6 @@ export const styles = css`
     border-radius: 4px;
   }
 
-  /* Bottom fade: a scroll cue that needs no JavaScript (#122). It sits inside the
-     list: the negative margin pulls it back over the last 24px of the content, so it
-     takes no extra height and the list height stays 168.9px. */
-  .incident-list::after {
-    content: "";
-    position: sticky;
-    bottom: 0;
-    display: block;
-    height: 24px;
-    margin-top: -24px;
-    pointer-events: none;
-    background: linear-gradient(to bottom, transparent, var(--card-background-color, #ffffff));
-  }
-
   .incident-list > li {
     margin: 0;
     padding: 0;
