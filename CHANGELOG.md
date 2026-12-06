@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.19] - 2026-12-06
+
+### Added
+
+- **Opt-in keyboard-accessible incident list** - a list of incidents below the map, off by default (`show_incident_list`), sorted by severity, with a scroll cue and formatted times (#122, #225)
+  - Partial: the narrow-card CI test and a real-overlap map test are still open in #122
+
 ## [1.2.18] - 2026-12-06
 
 ### Fixed
