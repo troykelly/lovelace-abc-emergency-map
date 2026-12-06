@@ -17,6 +17,11 @@ import type {
 } from "leaflet";
 import type { ABCEmergencyMapCardConfig, EmergencyIncident } from "./types";
 import { isRenderablePolygon } from "./geometry-utils";
+import {
+  clearControlColumn,
+  popupAutoPanOptions,
+  type ClearanceMap,
+} from "./control-clearance";
 import { safeUrl } from "./safe-content";
 import {
   getAlertColor,
@@ -40,22 +45,6 @@ const DEFAULT_STROKE_WEIGHT = 2;
  * Leaflet auto-pan padding for incident popups, [x, y] in pixels. The top-left
  * value keeps the popup clear of the zoom and fit control column (#97/#98).
  */
-/** Right edge of the top-left zoom/fit control column (x 19..67 at 390px). */
-const CONTROL_COLUMN_RIGHT_PX = 67;
-/** Clearance kept between the control column and an open popup (px). */
-const CONTROL_CLEARANCE_PX = 12;
-/** Map width (px) at or below which the popup tip needs the narrow top padding. */
-const NARROW_MAP_WIDTH_PX = 480;
-/** Top autopan padding at desktop width (px). */
-const POPUP_AUTOPAN_TOP_PX = 16;
-/** Top autopan padding at narrow width (px): clears the fit control by the 4px overlap. */
-const POPUP_AUTOPAN_TOP_NARROW_PX = 24;
-const POPUP_AUTOPAN_PADDING_TOP_LEFT: [number, number] = [
-  CONTROL_COLUMN_RIGHT_PX + CONTROL_CLEARANCE_PX,
-  POPUP_AUTOPAN_TOP_PX,
-];
-const POPUP_AUTOPAN_PADDING_BOTTOM_RIGHT: [number, number] = [8, 8];
-
 /** Popup width cap in px: fits the map less the control column so text wraps. */
 const POPUP_MAX_WIDTH = 260;
 
@@ -937,13 +926,11 @@ export class IncidentPolygonManager {
         keepInView: true,
         // Clear the top-left zoom and fit control column (x 19..67 at 390px) and
         // the map edges, so the popup never sits under the controls.
-        autoPanPaddingTopLeft: this._popupAutoPanPaddingTopLeft(),
-        autoPanPaddingBottomRight: POPUP_AUTOPAN_PADDING_BOTTOM_RIGHT,
+        ...popupAutoPanOptions(this._map as unknown as ClearanceMap),
         // Narrow width only (#209): Leaflet's autoPan re-pans the popup on
-        // moveend and undoes the card's vertical clear (_clearFitControlVertically).
+        // moveend and undoes the card's vertical clear (clearFitControlVertically).
         // Desktop keeps autoPan on.
-        ...(this._isNarrowMap() ? { autoPan: false } : {}),
-        // No open-time offset: the popup tip stays on the clicked point. The
+                // No open-time offset: the popup tip stays on the clicked point. The
         // control column is cleared by the auto-pan padding above and by the
         // post-open pan in _clearControlColumn (#98 r3, finding 2).
       }
@@ -951,62 +938,11 @@ export class IncidentPolygonManager {
   }
 
   /**
-   * Top-left autopan padding for the popup. At narrow map width the top value
-   * grows so the popup tip clears the fit control; desktop keeps the base value.
-   */
-  private _popupAutoPanPaddingTopLeft(): [number, number] {
-    const top = this._isNarrowMap() ? POPUP_AUTOPAN_TOP_NARROW_PX : POPUP_AUTOPAN_TOP_PX;
-    return [POPUP_AUTOPAN_PADDING_TOP_LEFT[0], top];
-  }
-
-  /** True when the map width is at or below NARROW_MAP_WIDTH_PX (#98, #208, #209). */
-  private _isNarrowMap(): boolean {
-    const width = this._map.getSize?.().x ?? Infinity;
-    return width <= NARROW_MAP_WIDTH_PX;
-  }
-
-  /**
-   * After a popup opens, pans the map right by the amount needed so the popup's
-   * left edge clears the zoom/fit control column by CONTROL_CLEARANCE_PX (#98
-   * repair r3). Does nothing when the popup already clears the column.
+   * Shared control-column clearance (#202): the same autopan options and
+   * post-open clear that marker popups use. See control-clearance.ts.
    */
   private _clearControlColumn(popup: { getElement?: () => HTMLElement | undefined }): void {
-    const popupEl = popup.getElement?.();
-    const container = this._map.getContainer?.();
-    if (!popupEl || !container) return;
-    const mapRect = container.getBoundingClientRect();
-    const popupRect = popupEl.getBoundingClientRect();
-    // Column right edge in container coordinates, from the open-time layout.
-    const columnRight = CONTROL_COLUMN_RIGHT_PX + CONTROL_CLEARANCE_PX;
-    const popupLeftInMap = popupRect.left - mapRect.left;
-    const shortfall = columnRight - popupLeftInMap;
-    if (shortfall > 0) {
-      // panBy moves the view; a negative x moves content right, so the popup
-      // slides away from the column.
-      this._map.panBy([-shortfall, 0], { animate: false });
-    }
-    this._clearFitControlVertically(popupEl);
-  }
-
-  /**
-   * Narrow width only (#208): after open, pans the map down so the popup top
-   * sits CONTROL_CLEARANCE_PX below the bottom of the top-left fit control.
-   * Desktop width is unchanged. Does nothing if the popup or control is missing.
-   */
-  private _clearFitControlVertically(popupEl: HTMLElement): void {
-    const width = this._map.getSize?.().x ?? Infinity;
-    if (width > NARROW_MAP_WIDTH_PX) return;
-    const container = this._map.getContainer?.();
-    const control = container?.querySelector?.(".fit-control") as HTMLElement | null | undefined;
-    if (!container || !control) return;
-    const controlBottom = control.getBoundingClientRect().bottom;
-    const popupTop = popupEl.getBoundingClientRect().top;
-    const delta = controlBottom + CONTROL_CLEARANCE_PX - popupTop;
-    if (delta > 0) {
-      // A negative y moves content up, so the view pans down and the popup
-      // moves below the control.
-      this._map.panBy([0, -delta], { animate: false });
-    }
+    clearControlColumn(this._map as unknown as ClearanceMap, popup);
   }
 
   /**

@@ -15,6 +15,7 @@ import type {
 } from "./types";
 import { DOMAIN_COLORS, DOMAIN_ICONS } from "./types";
 import { createElement as createSafeElement, finiteNumber, safeUrl } from "./safe-content";
+import { clearControlColumn, popupAutoPanOptions } from "./control-clearance";
 
 /** Domains that support location tracking */
 const LOCATION_DOMAINS: MarkerEntityDomain[] = [
@@ -543,8 +544,13 @@ export class EntityMarkerManager {
       // Create new marker
       const icon = this._createIcon(data);
       const marker = L.marker(position, { icon })
-        .bindPopup(createPopupContent(data))
+        .bindPopup(createPopupContent(data), popupAutoPanOptions(this._map))
         .addTo(this._map);
+
+      // Same post-open control clear as polygon popups (#202).
+      marker.on("popupopen", (e: { popup: { getElement?: () => HTMLElement | undefined } }) =>
+        clearControlColumn(this._map, e.popup)
+      );
 
       // Add tooltip with entity name on hover
       marker.bindTooltip(data.name, {
