@@ -168,6 +168,26 @@ describe("renderIncidentList", () => {
     expect(buttons[0].textContent).toContain("extreme");
   });
 
+  it("renders the timestamp in an incident-row-time element after the headline", () => {
+    const container = document.createElement("div");
+    const r: IncidentListRow = {
+      id: "geo_location.t",
+      headline: "Bushfire near Lithgow",
+      severity: "severe",
+      severityText: "Severe",
+      updated: "2026-01-01T00:00:00+00:00",
+    };
+    render(renderIncidentList({ show_incident_list: true } as ABCEmergencyMapCardConfig, [r], () => {}), container);
+    const timeEl = container.querySelector(".incident-row-time");
+    expect(timeEl).not.toBeNull();
+    expect(timeEl?.textContent?.trim()).toBe("2026-01-01T00:00:00+00:00");
+    const headline = container.querySelector(".incident-headline");
+    expect(headline).not.toBeNull();
+    const pos = headline!.compareDocumentPosition(timeEl!);
+    expect(pos & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(container.querySelector(".incident-row")?.textContent).toContain("Bushfire near Lithgow");
+  });
+
   it("calls onSelect with the entity id when a row is activated", () => {
     const container = document.createElement("div");
     document.body.appendChild(container);

@@ -117,7 +117,7 @@ export function renderIncidentList(
               <span class="incident-severity">${row.severityText}</span>
               <span class="incident-headline">${row.headline}</span>
               ${row.updated
-                ? html`<time class="incident-time" datetime=${row.updated}>${row.updated}</time>`
+                ? html`<time class="incident-row-time" datetime=${row.updated}>${row.updated}</time>`
                 : nothing}
             </button>
           </li>
