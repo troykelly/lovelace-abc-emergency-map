@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.22] - 2026-12-06
+
+### Fixed
+
+- **Marker popup fits narrow screens and dark theme** - the marker popup fits a 390 px screen, its close control is a visible x inset inside the popup, and its dark close glyph meets contrast (#202, #231)
+  - Verified in a headless browser on a dark page: popup 285 px wide, fits the viewport, close control inside, glyph 12.91:1
+
 ## [1.2.21] - 2026-12-06
 
 ### Fixed
