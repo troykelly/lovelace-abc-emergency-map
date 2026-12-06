@@ -976,6 +976,28 @@ export class IncidentPolygonManager {
       // slides away from the column.
       this._map.panBy([-shortfall, 0], { animate: false });
     }
+    this._clearFitControlVertically(popupEl);
+  }
+
+  /**
+   * Narrow width only (#208): after open, pans the map down so the popup top
+   * sits CONTROL_CLEARANCE_PX below the bottom of the top-left fit control.
+   * Desktop width is unchanged. Does nothing if the popup or control is missing.
+   */
+  private _clearFitControlVertically(popupEl: HTMLElement): void {
+    const width = this._map.getSize?.().x ?? Infinity;
+    if (width > NARROW_MAP_WIDTH_PX) return;
+    const container = this._map.getContainer?.();
+    const control = container?.querySelector?.(".fit-control") as HTMLElement | null | undefined;
+    if (!container || !control) return;
+    const controlBottom = control.getBoundingClientRect().bottom;
+    const popupTop = popupEl.getBoundingClientRect().top;
+    const delta = controlBottom + CONTROL_CLEARANCE_PX - popupTop;
+    if (delta > 0) {
+      // A negative y moves content up, so the view pans down and the popup
+      // moves below the control.
+      this._map.panBy([0, -delta], { animate: false });
+    }
   }
 
   /**

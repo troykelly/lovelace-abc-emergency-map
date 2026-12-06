@@ -1555,3 +1555,97 @@ describe("IncidentPolygonManager popup wraps long entity text (#98 repair wrap)"
     expect(article.style.wordBreak).toBe("break-word");
   });
 });
+
+/**
+ * Repair for #97/#98 (vertical clear): at narrow width (390px) the open popup
+ * top sits 5px above the bottom of the top-left fit control. After open, the map
+ * pans down so the popup top clears the control bottom by 12px. Desktop is unchanged.
+ */
+describe("IncidentPolygonManager popup pan clears the fit control vertically (#208)", () => {
+  const polygon = {
+    type: "Polygon",
+    coordinates: [[[151, -33], [152, -33], [152, -34], [151, -34], [151, -33]]],
+  };
+  let openHandlers: Array<(e: unknown) => void>;
+
+  beforeEach(() => {
+    openHandlers = [];
+    vi.stubGlobal("L", {
+      geoJSON: (feature: unknown, options: { onEachFeature?: (f: unknown, l: unknown) => void }) => {
+        const layer = {
+          remove: vi.fn(),
+          addData: vi.fn(),
+          clearLayers: vi.fn(),
+          setStyle: vi.fn(),
+          bindPopup: vi.fn(),
+          on: vi.fn((ev: string, fn: (e: unknown) => void) => {
+            if (ev === "popupopen") openHandlers.push(fn);
+          }),
+          eachLayer: vi.fn(),
+          getBounds: vi.fn(),
+          addTo() {
+            options?.onEachFeature?.(feature, layer);
+            return layer;
+          },
+        };
+        return layer;
+      },
+    });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  /** Builds a map whose fit control bottom is 222px and whose popup top is popupTop. */
+  function openAtWidth(width: number, popupTop: number) {
+    const panBy = vi.fn();
+    const control = { getBoundingClientRect: () => ({ left: 19, right: 67, top: 190, bottom: 222 }) };
+    const container = {
+      getBoundingClientRect: () => ({ left: 0, top: 0, right: width, bottom: 600 }),
+      querySelector: (sel: string) => (sel === ".fit-control" ? control : null),
+    };
+    const map = {
+      getSize: () => ({ x: width, y: 600 }),
+      getContainer: () => container,
+      panBy,
+    };
+    const manager = new IncidentPolygonManager(map as never, { type: "custom:abc-emergency-map-card" } as never);
+    manager.updatePolygonsForEntities(
+      {
+        states: {
+          "geo_location.a": {
+            entity_id: "geo_location.a",
+            state: "active",
+            attributes: { friendly_name: "Fire A", latitude: -33.5, longitude: 151.5, alert_level: "severe", geojson: polygon },
+            last_changed: "2026-01-01T00:00:00Z",
+            last_updated: "2026-01-01T00:00:00Z",
+            context: { id: "t", parent_id: null, user_id: null },
+          },
+        },
+      } as never,
+      ["geo_location.a"]
+    );
+    // Popup left edge is 80px, clear of the column horizontally, so only vertical clear can pan.
+    const popup = {
+      getElement: () => ({ getBoundingClientRect: () => ({ left: 80, right: 300, top: popupTop, bottom: 400 }) }),
+    };
+    expect(openHandlers.length).toBeGreaterThanOrEqual(1);
+    for (const fn of openHandlers) fn({ popup });
+    return panBy;
+  }
+
+  it("pans the map down by at least 17px at 390px when the popup top is 5px above the control bottom", () => {
+    const panBy = openAtWidth(390, 217);
+    expect(panBy).toHaveBeenCalledTimes(1);
+    const [offset] = panBy.mock.calls[0] as [[number, number]];
+    expect(offset[0]).toBe(0);
+    // Downward correction: popup top 217 must reach control bottom 222 + 12 = 234.
+    expect(-offset[1]).toBeGreaterThanOrEqual(17);
+  });
+
+  it("does not pan vertically at 1280px desktop width", () => {
+    const panBy = openAtWidth(1280, 217);
+    expect(panBy).not.toHaveBeenCalled();
+  });
+});
