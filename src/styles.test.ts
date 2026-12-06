@@ -210,3 +210,118 @@ describe("incident badge contrast and placement (#128)", () => {
     expect(block).toMatch(/top:\s*8px/);
   });
 });
+
+describe("incident list layout (#122)", () => {
+  const css = styles.cssText;
+
+  it("scrolls the list container inside the card with a max-height and overflow-y auto", () => {
+    const block = declarationsFor(css, ".incident-list");
+    expect(block).toBeDefined();
+    // Whole-row height: three rows at the measured 56.32px pitch (issue #122 clip fix).
+    expect(block).toMatch(/max-height:\s*148\.7px/);
+    expect(block).toMatch(/overflow-y:\s*auto/);
+  });
+
+  it("wraps row text inside the card with white-space normal and word-break break-word", () => {
+    const block = declarationsFor(css, ".incident-row");
+    expect(block).toBeDefined();
+    expect(block).toMatch(/white-space:\s*normal/);
+    expect(block).toMatch(/word-break:\s*break-word/);
+  });
+
+  it("keeps the focus outline on the row (no outline: none)", () => {
+    const block = declarationsFor(css, ".incident-row");
+    expect(block).toBeDefined();
+    expect(block).not.toMatch(/outline:\s*none/);
+  });
+
+  it("shows a visible scrollbar or bottom fade on the list so scrolling is obvious", () => {
+    const list = declarationsFor(css, ".incident-list");
+    const thumb = declarationsFor(css, ".incident-list::-webkit-scrollbar-thumb");
+    const fade = declarationsFor(css, ".incident-list-wrapper::after");
+    const hasScrollbar = list !== undefined && /scrollbar-width:\s*thin/.test(list) && thumb !== undefined;
+    const hasFade = fade !== undefined && /linear-gradient/.test(fade);
+    expect(hasScrollbar || hasFade).toBe(true);
+  });
+
+  it("gives the list bottom padding so the last visible row is not cut mid-line", () => {
+    const block = declarationsFor(css, ".incident-list");
+    expect(block).toBeDefined();
+    expect(block).toMatch(/padding-bottom:\s*[1-9]\d*px|padding:\s*0\s+0\s+[1-9]\d*px/);
+  });
+
+  it("snaps the list scroll to row boundaries (scroll-snap-type y mandatory)", () => {
+    const block = declarationsFor(css, ".incident-list");
+    expect(block).toBeDefined();
+    expect(block).toMatch(/scroll-snap-type:\s*y\s+mandatory/);
+  });
+
+  it("aligns each incident row to the snap start (scroll-snap-align start)", () => {
+    const block = declarationsFor(css, ".incident-row");
+    expect(block).toBeDefined();
+    expect(block).toMatch(/scroll-snap-align:\s*start/);
+  });
+
+  it("styles .incident-row-time as its own smaller, muted line", () => {
+    const block = declarationsFor(css, ".incident-row-time");
+    expect(block).toBeDefined();
+    expect(block).toMatch(/display:\s*block/);
+    expect(block).toMatch(/font-size:\s*0\.[0-9]+em|font-size:\s*\d+(\.\d+)?(px|%)/);
+    expect(block).toMatch(/color:/);
+  });
+});
+
+describe("incident list scrollbar and scroll cue (#122)", () => {
+  const css = styles.cssText;
+  const LIST = ".incident-list";
+
+  it("keeps the list height and max-height at 148.7px (whole-row boundary)", () => {
+    const block = declarationsFor(css, LIST);
+    expect(block).toBeDefined();
+    expect(block).toMatch(/max-height:\s*148\.7px/);
+  });
+
+  it("gives the webkit scrollbar a visible width of at least 8px", () => {
+    const block = declarationsFor(css, `${LIST}::-webkit-scrollbar`);
+    expect(block).toBeDefined();
+    const width = Number(block!.match(/width:\s*(\d+)px/)![1]);
+    expect(width).toBeGreaterThanOrEqual(8);
+  });
+
+  it("gives the scrollbar track a divider-colour background with a fallback", () => {
+    const block = declarationsFor(css, `${LIST}::-webkit-scrollbar-track`);
+    expect(block).toBeDefined();
+    expect(block).toMatch(/background:\s*var\(--divider-color,\s*#e0e0e0\)/);
+  });
+
+  it("gives the scrollbar thumb a secondary-text colour, 4px radius and fallback", () => {
+    const block = declarationsFor(css, `${LIST}::-webkit-scrollbar-thumb`);
+    expect(block).toBeDefined();
+    expect(block).toMatch(/background:\s*var\(--secondary-text-color,\s*#727272\)/);
+    expect(block).toMatch(/border-radius:\s*4px/);
+  });
+
+  it("sets scrollbar-color to the thumb and track colours for Firefox", () => {
+    const block = declarationsFor(css, LIST);
+    expect(block).toMatch(
+      /scrollbar-color:\s*var\(--secondary-text-color,\s*#727272\)\s+var\(--divider-color,\s*#e0e0e0\)/,
+    );
+  });
+
+  it("has no ::after overlay on the list that covers rows (no sticky, no negative margin-top)", () => {
+    // Match every rule whose selector targets .incident-list::after, in any form.
+    const afterRules = [...css.matchAll(/\.incident-list[^{}]*::after\s*\{([^}]*)\}/g)].map((m) => m[1]!);
+    for (const block of afterRules) {
+      expect(block).not.toMatch(/position:\s*sticky/);
+      expect(block).not.toMatch(/margin-top:\s*-/);
+    }
+  });
+});
+
+describe("incident row severity label (#122 r3)", () => {
+  it("sets a bold font weight on .incident-row-severity", () => {
+    const block = declarationsFor(styles.cssText, ".incident-row-severity");
+    expect(block).toBeDefined();
+    expect(block).toMatch(/font-weight:\s*(600|bold)/);
+  });
+});

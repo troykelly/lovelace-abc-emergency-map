@@ -782,5 +782,83 @@ export const styles = css`
   .skip-link:focus {
     top: 0;
   }
+
+  /* Incident list (#122): full card width, scrolls inside the card. */
+  .incident-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    box-sizing: border-box;
+    max-height: 148.7px;
+    overflow-y: auto;
+    /* Rest the scroll on row boundaries so no row is left cut at the list edge (#122). */
+    scroll-snap-type: y mandatory;
+    /* Bottom padding keeps the last visible row from being cut mid-line. */
+    padding: 0 0 8px;
+    /* Visible scrollbar so scrolling is obvious (Firefox and WebKit). */
+    scrollbar-width: thin;
+    scrollbar-color: var(--secondary-text-color, #727272) var(--divider-color, #e0e0e0);
+  }
+
+  .incident-list::-webkit-scrollbar {
+    width: 8px;
+  }
+
+  .incident-list::-webkit-scrollbar-track {
+    background: var(--divider-color, #e0e0e0);
+  }
+
+  .incident-list::-webkit-scrollbar-thumb {
+    background: var(--secondary-text-color, #727272);
+    border-radius: 4px;
+  }
+
+  .incident-list > li {
+    margin: 0;
+    padding: 0;
+  }
+
+  /* Severity is a small bold label, separate from the headline (#122). */
+  .incident-row-severity {
+    display: block;
+    font-size: 0.85em;
+    font-weight: 600;
+  }
+
+  /* Cue below the list, shown only when the list scrolls (#122). Not an overlay. */
+  .incident-list-more {
+    margin-top: 4px;
+    font-size: 0.8em;
+    color: var(--secondary-text-color, #727272);
+  }
+
+  /* Timestamp sits on its own smaller, muted line inside the row. */
+  .incident-row-time {
+    display: block;
+    margin-top: 2px;
+    font-size: 0.8em;
+    color: var(--secondary-text-color, #727272);
+  }
+
+  /* Each row is a full-width button; text wraps inside the card. */
+  .incident-row {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+    margin: 0 0 4px 0;
+    padding: 4px 8px;
+    /* Each row is a snap point, so the list scroll stops on a whole row (#122). */
+    scroll-snap-align: start;
+    font: inherit;
+    color: var(--primary-text-color, #212121);
+    background: transparent;
+    border: 1px solid var(--divider-color, #e0e0e0);
+    border-radius: 4px;
+    text-align: left;
+    white-space: normal;
+    word-break: break-word;
+    cursor: pointer;
+  }
 `;
 

@@ -1,0 +1,250 @@
+/**
+ * Tests for the keyboard-accessible incident list (#122).
+ */
+
+import { describe, it, expect, vi } from "vitest";
+import { render } from "lit";
+import type { HassEntity } from "home-assistant-js-websocket";
+import type { HomeAssistant } from "custom-card-helpers";
+import {
+  buildIncidentRows,
+  formatIncidentTime,
+  isIncidentListEnabled,
+  renderIncidentList,
+  sortIncidentRows,
+  type IncidentListRow,
+} from "./incident-list";
+import type { ABCEmergencyMapCardConfig } from "./types";
+
+const POLYGON = {
+  type: "Polygon",
+  coordinates: [
+    [
+      [150, -34],
+      [151, -34],
+      [151, -33],
+      [150, -33],
+      [150, -34],
+    ],
+  ],
+};
+
+function entity(id: string, attributes: Record<string, unknown>): HassEntity {
+  return {
+    entity_id: id,
+    state: "active",
+    attributes: { friendly_name: id, ...attributes },
+    last_changed: "2026-01-01T00:00:00+00:00",
+    last_updated: "2026-01-01T00:00:00+00:00",
+    context: { id: "t", parent_id: null, user_id: null },
+  } as HassEntity;
+}
+
+function hassWith(states: HassEntity[]): HomeAssistant {
+  return {
+    states: Object.fromEntries(states.map((s) => [s.entity_id, s])),
+  } as unknown as HomeAssistant;
+}
+
+function row(id: string, severity: IncidentListRow["severity"]): IncidentListRow {
+  return { id, headline: id, severity, severityText: severity, updated: undefined };
+}
+
+describe("sortIncidentRows", () => {
+  it("sorts by severity descending, then entity id ascending", () => {
+    const sorted = sortIncidentRows([
+      row("geo_location.b", "minor"),
+      row("geo_location.z", "extreme"),
+      row("geo_location.a", "minor"),
+      row("geo_location.m", "severe"),
+      row("geo_location.c", "extreme"),
+    ]);
+    expect(sorted.map((r) => r.id)).toEqual([
+      "geo_location.c",
+      "geo_location.z",
+      "geo_location.m",
+      "geo_location.a",
+      "geo_location.b",
+    ]);
+  });
+
+  it("is deterministic regardless of input order", () => {
+    const input = [
+      row("geo_location.x", "moderate"),
+      row("geo_location.y", "unknown"),
+      row("geo_location.w", "moderate"),
+      row("geo_location.v", "extreme"),
+    ];
+    const forward = sortIncidentRows(input).map((r) => r.id);
+    const reversed = sortIncidentRows([...input].reverse()).map((r) => r.id);
+    expect(reversed).toEqual(forward);
+    expect(forward).toEqual([
+      "geo_location.v",
+      "geo_location.w",
+      "geo_location.x",
+      "geo_location.y",
+    ]);
+  });
+
+  it("puts unknown severity below minor", () => {
+    const sorted = sortIncidentRows([
+      row("geo_location.u", "unknown"),
+      row("geo_location.n", "minor"),
+    ]);
+    expect(sorted.map((r) => r.id)).toEqual(["geo_location.n", "geo_location.u"]);
+  });
+});
+
+describe("buildIncidentRows", () => {
+  it("creates a row for a point-only warning (no geometry)", () => {
+    const hass = hassWith([
+      entity("geo_location.point", {
+        latitude: -33.8,
+        longitude: 151.2,
+        alert_level: "severe",
+      }),
+    ]);
+    const rows = buildIncidentRows(hass, ["geo_location.point"]);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].id).toBe("geo_location.point");
+    expect(rows[0].severity).toBe("severe");
+    expect(rows[0].severityText).toBe("Severe");
+  });
+
+  it("creates one distinct row per overlapping polygon incident", () => {
+    const hass = hassWith([
+      entity("geo_location.fire_a", {
+        latitude: -33.5,
+        longitude: 150.5,
+        alert_level: "extreme",
+        geojson: POLYGON,
+      }),
+      entity("geo_location.fire_b", {
+        latitude: -33.6,
+        longitude: 150.6,
+        alert_level: "minor",
+        geojson: POLYGON,
+      }),
+    ]);
+    const rows = buildIncidentRows(hass, ["geo_location.fire_b", "geo_location.fire_a"]);
+    const ids = rows.map((r) => r.id);
+    expect(ids).toEqual(["geo_location.fire_a", "geo_location.fire_b"]);
+    expect(rows[0].severityText).toBe("Extreme");
+  });
+
+  it("skips ids that have no state or no coordinates", () => {
+    const hass = hassWith([entity("geo_location.nocoords", { alert_level: "minor" })]);
+    expect(buildIncidentRows(hass, ["geo_location.nocoords", "geo_location.missing"])).toEqual([]);
+  });
+});
+
+describe("renderIncidentList", () => {
+  it("renders nothing when the option is off (default)", () => {
+    const container = document.createElement("div");
+    render(renderIncidentList({} as ABCEmergencyMapCardConfig, [row("geo_location.a", "minor")], () => {}), container);
+    expect(container.querySelector("[data-incident-list]")).toBeNull();
+    expect(container.querySelectorAll("button").length).toBe(0);
+  });
+
+  it("is off unless show_incident_list is exactly true", () => {
+    expect(isIncidentListEnabled({} as ABCEmergencyMapCardConfig)).toBe(false);
+    expect(isIncidentListEnabled({ show_incident_list: false } as ABCEmergencyMapCardConfig)).toBe(false);
+    expect(isIncidentListEnabled({ show_incident_list: true } as ABCEmergencyMapCardConfig)).toBe(true);
+  });
+
+  it("renders an empty-state text and no rows for an empty list", () => {
+    const container = document.createElement("div");
+    render(renderIncidentList({ show_incident_list: true } as ABCEmergencyMapCardConfig, [], () => {}), container);
+    expect(container.querySelectorAll("button").length).toBe(0);
+    expect(container.textContent).toContain("No incidents");
+  });
+
+  it("renders each row as a button with severity text and headline", () => {
+    const container = document.createElement("div");
+    const rows = sortIncidentRows([row("geo_location.a", "minor"), row("geo_location.b", "extreme")]);
+    render(renderIncidentList({ show_incident_list: true } as ABCEmergencyMapCardConfig, rows, () => {}), container);
+    const buttons = container.querySelectorAll("button");
+    expect(buttons.length).toBe(2);
+    expect(buttons[0].getAttribute("data-incident-id")).toBe("geo_location.b");
+    expect(buttons[0].textContent).toContain("extreme");
+  });
+
+  it("renders the timestamp in an incident-row-time element after the headline", () => {
+    const container = document.createElement("div");
+    const r: IncidentListRow = {
+      id: "geo_location.t",
+      headline: "Bushfire near Lithgow",
+      severity: "severe",
+      severityText: "Severe",
+      updated: "2026-01-01T00:00:00+00:00",
+    };
+    render(renderIncidentList({ show_incident_list: true } as ABCEmergencyMapCardConfig, [r], () => {}), container);
+    const timeEl = container.querySelector(".incident-row-time");
+    expect(timeEl).not.toBeNull();
+    expect(timeEl?.textContent?.trim()).toBe("00:00 1 Jan 2026");
+    const headline = container.querySelector(".incident-row-headline");
+    expect(headline).not.toBeNull();
+    const pos = headline!.compareDocumentPosition(timeEl!);
+    expect(pos & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(container.querySelector(".incident-row")?.textContent).toContain("Bushfire near Lithgow");
+  });
+
+  it("calls onSelect with the entity id when a row is activated", () => {
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const onSelect = vi.fn();
+    render(renderIncidentList({ show_incident_list: true } as ABCEmergencyMapCardConfig, [row("geo_location.a", "minor")], onSelect), container);
+    (container.querySelector("button") as HTMLButtonElement).click();
+    expect(onSelect).toHaveBeenCalledWith("geo_location.a");
+    container.remove();
+  });
+});
+
+describe("formatIncidentTime", () => {
+  it("formats an ISO time as UTC hh:mm, day, short month, year", () => {
+    expect(formatIncidentTime("2026-12-06T14:59:34.326Z")).toBe("14:59 6 Dec 2026");
+  });
+
+  it("returns the input unchanged when it does not parse", () => {
+    expect(formatIncidentTime("not a time")).toBe("not a time");
+  });
+});
+
+describe("renderIncidentList severity and headline markup (#122 r3)", () => {
+  it("renders severity as its own incident-row-severity element before the headline", () => {
+    const container = document.createElement("div");
+    const r: IncidentListRow = {
+      id: "geo_location.s",
+      headline: "Flood warning",
+      severity: "moderate",
+      severityText: "Moderate",
+      updated: undefined,
+    };
+    render(renderIncidentList({ show_incident_list: true } as ABCEmergencyMapCardConfig, [r], () => {}), container);
+    const sev = container.querySelector(".incident-row-severity");
+    const head = container.querySelector(".incident-row-headline");
+    expect(sev?.textContent?.trim()).toBe("Moderate");
+    expect(head?.textContent?.trim()).toBe("Flood warning");
+    expect(sev!.compareDocumentPosition(head!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});
+
+describe("renderIncidentList more-incidents cue (#122 r3)", () => {
+  const cfg = { show_incident_list: true } as ABCEmergencyMapCardConfig;
+  const rows = [row("geo_location.a", "minor")];
+
+  it("renders no cue by default", () => {
+    const container = document.createElement("div");
+    render(renderIncidentList(cfg, rows, () => {}), container);
+    expect(container.querySelector(".incident-list-more")).toBeNull();
+  });
+
+  it("renders the cue text after the list when the list overflows", () => {
+    const container = document.createElement("div");
+    render(renderIncidentList(cfg, rows, () => {}, true), container);
+    const cue = container.querySelector(".incident-list-more");
+    expect(cue?.textContent?.trim()).toBe("More incidents below");
+    const list = container.querySelector("ul.incident-list");
+    expect(list!.compareDocumentPosition(cue!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});

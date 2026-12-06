@@ -1144,6 +1144,19 @@ export class IncidentPolygonManager {
   }
 
   /**
+   * Opens the popup of an incident's drawn polygon (#122). Returns false when no
+   * polygon is drawn for the entity.
+   */
+  public openPolygonPopup(entityId: string): boolean {
+    const layer = this._layers.get(entityId);
+    if (!layer) return false;
+    (layer as unknown as SubLayerHost).eachLayer?.((sub) => {
+      sub.openPopup?.();
+    });
+    return true;
+  }
+
+  /**
    * Whether an incident's polygon is currently drawn on the map. A marker may be
    * hidden only while this is true (#115).
    */
