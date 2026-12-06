@@ -313,6 +313,57 @@ export function getAllEntities(
   return entities;
 }
 
+const PRIOR_TABINDEX_ATTR = "data-prior-tabindex";
+
+/**
+ * Removes a hidden marker from keyboard focus. Saves the prior tabindex so
+ * restoreMarkerFocus can put it back.
+ */
+function removeMarkerFocus(element: HTMLElement): void {
+  if (!element.hasAttribute(PRIOR_TABINDEX_ATTR)) {
+    element.setAttribute(PRIOR_TABINDEX_ATTR, element.getAttribute("tabindex") ?? "");
+  }
+  element.setAttribute("tabindex", "-1");
+  element.setAttribute("aria-hidden", "true");
+  // The card renders inside a shadow root, so document.activeElement is the
+  // host. Read focus from the element's own root instead.
+  const root = element.getRootNode() as Document | ShadowRoot;
+  if (root.activeElement === element) {
+    element.blur();
+  }
+}
+
+/**
+ * Brings a marker element in line with its zoom state. Hidden markers leave the
+ * tab order; visible markers get their prior tabindex back. The hidden state is
+ * read from the element, because Leaflet can rewrite tabindex on a reused icon.
+ */
+function syncMarkerFocus(element: HTMLElement): void {
+  if (element.classList.contains("zoom-hidden")) {
+    removeMarkerFocus(element);
+  } else {
+    restoreMarkerFocus(element);
+  }
+}
+
+/**
+ * Restores a visible marker's keyboard focus target saved by removeMarkerFocus.
+ * Does nothing while the element is still zoom-hidden.
+ */
+function restoreMarkerFocus(element: HTMLElement): void {
+  if (element.classList.contains("zoom-hidden")) return;
+  const prior = element.getAttribute(PRIOR_TABINDEX_ATTR);
+  if (prior !== null) {
+    if (prior === "") {
+      element.removeAttribute("tabindex");
+    } else {
+      element.setAttribute("tabindex", prior);
+    }
+    element.removeAttribute(PRIOR_TABINDEX_ATTR);
+  }
+  element.removeAttribute("aria-hidden");
+}
+
 /**
  * Builds the DOM for a marker icon. The picture URL is validated and applied as
  * a DOM style property; it is never interpolated into CSS text (#127). An
@@ -444,6 +495,10 @@ export class EntityMarkerManager {
       // Update icon (in case picture changed)
       const icon = this._createIcon(data);
       existingMarker.setIcon(icon);
+      // Leaflet re-applies tabindex "0" to the reused icon element; re-apply
+      // the zoom state so a hidden marker stays out of the tab order.
+      const iconElement = existingMarker.getElement();
+      if (iconElement) syncMarkerFocus(iconElement);
 
       // Update popup content
       existingMarker.setPopupContent(createPopupContent(data));
@@ -508,8 +563,10 @@ export class EntityMarkerManager {
       if (element) {
         if (visible) {
           element.classList.remove("zoom-hidden");
+          restoreMarkerFocus(element);
         } else {
           element.classList.add("zoom-hidden");
+          removeMarkerFocus(element);
         }
       }
     }
