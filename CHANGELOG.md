@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.21] - 2026-12-06
+
+### Fixed
+
+- **Popups clear the fit control at all widths** - marker and polygon incident popups sit below the top-left fit control at 390, 768 and 1440 px, not under it (#202, #229)
+  - Verified in a headless browser: gaps positive at all three widths for both popup types
+
 ## [1.2.20] - 2026-12-06
 
 ### Fixed
