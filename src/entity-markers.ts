@@ -421,7 +421,11 @@ export function createPopupContent(data: EntityMarkerData): HTMLElement {
   title.id = uniqueId;
   article.appendChild(title);
 
-  article.appendChild(createSafeElement("small", "entity-popup-id", data.entityId));
+  // Long entity IDs must wrap inside the popup width (#210).
+  const entityIdEl = createSafeElement("small", "entity-popup-id", data.entityId);
+  entityIdEl.style.overflowWrap = "anywhere";
+  entityIdEl.style.wordBreak = "break-word";
+  article.appendChild(entityIdEl);
 
   const list = document.createElement("dl");
   list.className = "entity-popup-details";
