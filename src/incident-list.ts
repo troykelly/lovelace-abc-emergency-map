@@ -1,0 +1,128 @@
+/**
+ * Keyboard-accessible incident list (#122).
+ *
+ * Optional list rendered below the map. Rows are sorted by severity (highest
+ * first), then by entity id (ascending) so the order is deterministic. Each row
+ * is a native button, so Tab, Enter and Space work without extra key handling.
+ */
+
+import { html, nothing, type TemplateResult } from "lit";
+import { repeat } from "lit/directives/repeat.js";
+import type { HassEntity } from "home-assistant-js-websocket";
+import type { HomeAssistant } from "custom-card-helpers";
+import type { ABCEmergencyMapCardConfig, EmergencyIncident } from "./types";
+
+/** One row in the incident list. */
+export interface IncidentListRow {
+  /** Entity id; also the stable secondary sort key. */
+  id: string;
+  headline: string;
+  severity: EmergencyIncident["alert_level"];
+  /** Text severity shown to the user, e.g. "Extreme". */
+  severityText: string;
+  /** Authority time from the entity, when present. */
+  updated: string | undefined;
+}
+
+/** Severity rank: higher means more severe. Matches incident-polygons.ts. */
+const SEVERITY_RANK: Record<IncidentListRow["severity"], number> = {
+  unknown: -1,
+  minor: 0,
+  moderate: 1,
+  severe: 2,
+  extreme: 3,
+};
+
+const SEVERITY_TEXT: Record<IncidentListRow["severity"], string> = {
+  unknown: "Unknown",
+  minor: "Minor",
+  moderate: "Moderate",
+  severe: "Severe",
+  extreme: "Extreme",
+};
+
+/** Returns true only when the optional list is explicitly turned on. */
+export function isIncidentListEnabled(config: ABCEmergencyMapCardConfig): boolean {
+  return config.show_incident_list === true;
+}
+
+/**
+ * Sorts rows by severity descending, then id ascending. Returns a new array.
+ */
+export function sortIncidentRows(rows: IncidentListRow[]): IncidentListRow[] {
+  return [...rows].sort((a, b) => {
+    const bySeverity = SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity];
+    if (bySeverity !== 0) return bySeverity;
+    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+  });
+}
+
+/**
+ * Builds sorted rows from the given entity ids. An id with no state or no
+ * numeric coordinates is skipped, as it cannot be placed on the map.
+ */
+export function buildIncidentRows(hass: HomeAssistant, entityIds: string[]): IncidentListRow[] {
+  const rows: IncidentListRow[] = [];
+  for (const id of new Set(entityIds)) {
+    const entity: HassEntity | undefined = hass.states[id];
+    if (!entity) continue;
+    const { latitude, longitude, alert_level, friendly_name } = entity.attributes;
+    if (typeof latitude !== "number" || typeof longitude !== "number") continue;
+
+    const raw = typeof alert_level === "string" ? alert_level.toLowerCase() : "";
+    const severity: IncidentListRow["severity"] =
+      raw === "extreme" || raw === "severe" || raw === "moderate" || raw === "minor"
+        ? raw
+        : "unknown";
+
+    rows.push({
+      id,
+      headline: typeof friendly_name === "string" && friendly_name ? friendly_name : id,
+      severity,
+      severityText: SEVERITY_TEXT[severity],
+      updated: entity.last_updated || entity.last_changed,
+    });
+  }
+  return sortIncidentRows(rows);
+}
+
+/**
+ * Renders the list. Returns nothing when the option is off. Rows are keyed by
+ * entity id, so a refresh updates text in place and keeps the focused row.
+ */
+export function renderIncidentList(
+  config: ABCEmergencyMapCardConfig,
+  rows: IncidentListRow[],
+  onSelect: (id: string) => void
+): TemplateResult | typeof nothing {
+  if (!isIncidentListEnabled(config)) return nothing;
+
+  if (rows.length === 0) {
+    return html`<div class="incident-list-empty" data-incident-list>No incidents to list.</div>`;
+  }
+
+  return html`
+    <ul class="incident-list" data-incident-list aria-label="Incidents">
+      ${repeat(
+        rows,
+        (row) => row.id,
+        (row) => html`
+          <li>
+            <button
+              type="button"
+              class="incident-row"
+              data-incident-id=${row.id}
+              @click=${() => onSelect(row.id)}
+            >
+              <span class="incident-severity">${row.severityText}</span>
+              <span class="incident-headline">${row.headline}</span>
+              ${row.updated
+                ? html`<time class="incident-time" datetime=${row.updated}>${row.updated}</time>`
+                : nothing}
+            </button>
+          </li>
+        `
+      )}
+    </ul>
+  `;
+}

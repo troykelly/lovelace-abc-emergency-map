@@ -27,6 +27,7 @@ import { HistoryTrailManager } from "./history-trails";
 import { IncidentPolygonManager } from "./incident-polygons";
 import { IncidentBadgeTracker, badgeLabel, resolveBadgePosition, type IncidentBadgeState } from "./incident-badge";
 import { DEFAULT_SHOW_BADGE, DEFAULT_SHOW_NEW_INDICATOR } from "./types";
+import { buildIncidentRows, isIncidentListEnabled, renderIncidentList, type IncidentListRow } from "./incident-list";
 import { StateUpdateTracker, type StateChangedEventLike } from "./state-update-tracker";
 import { StateEventSubscription } from "./state-event-subscription";
 import { VisibilityGate } from "./visibility-gate";
@@ -74,6 +75,11 @@ export class ABCEmergencyMapCard extends LitElement {
   /** Incident badge tracker (#128): baseline at first render, "new" only after it. */
   private _badgeTracker = new IncidentBadgeTracker();
   @state() private _badgeState: IncidentBadgeState = { count: 0, newCount: 0 };
+
+  /** Incident list rows (#122). Built only when show_incident_list is on. */
+  @state() private _incidentRows: IncidentListRow[] = [];
+  /** Entity id of the list row whose details were opened; focus returns to it on close. */
+  private _listOpenerId?: string;
 
   /** Native source index, updated incrementally from HA state_changed events. */
   private _nativeSourceIndex?: NativeGeoLocationSourceIndex;
@@ -207,6 +213,7 @@ export class ABCEmergencyMapCard extends LitElement {
           ${this._renderMapContent()}
           ${this._renderBadge()}
         </div>
+        ${renderIncidentList(this._config, this._incidentRows, (id) => this._selectIncident(id))}
 
         <!-- Live region for screen reader announcements -->
         <div
@@ -232,6 +239,25 @@ export class ABCEmergencyMapCard extends LitElement {
     if (target) {
       target.focus();
     }
+  }
+
+  /**
+   * Opens the details of an incident chosen from the list (#122). Focus moves to
+   * the matching marker or polygon, then its popup opens. No pan is requested.
+   */
+  private _selectIncident(id: string): void {
+    this._listOpenerId = id;
+    if (this._markerManager?.openMarkerPopup(id)) return;
+    this._incidentManager?.openPolygonPopup(id);
+  }
+
+  /** Returns focus to the list row that opened the popup, if it is still rendered. */
+  private _restoreListFocus(): void {
+    const id = this._listOpenerId;
+    this._listOpenerId = undefined;
+    if (!id) return;
+    const row = this.shadowRoot?.querySelector<HTMLElement>(`[data-incident-id="${CSS.escape(id)}"]`);
+    row?.focus();
   }
 
   /**
@@ -624,6 +650,9 @@ export class ABCEmergencyMapCard extends LitElement {
       // Initialize incident polygon manager for ABC Emergency
       this._incidentManager = new IncidentPolygonManager(this._map, this._config!);
 
+      // Return focus to the list row when its popup closes (#122)
+      this._map.on("popupclose", () => this._restoreListFocus());
+
       // Set up zoom event listener for marker visibility control
       if (this._config?.marker_min_zoom !== undefined) {
         this._boundZoomHandler = () => this._updateMarkerZoomVisibility();
@@ -992,6 +1021,12 @@ export class ABCEmergencyMapCard extends LitElement {
       ? getBadgeEntityIds(this.hass, this._config, this._nativeSourceIndex)
       : [];
     this._badgeState = this._badgeTracker.update(badgeIds);
+
+    // Incident list (#122): rebuilt from the same IDs. Rows are keyed, so a refresh
+    // updates text in place. Nothing here pans the map or moves focus.
+    this._incidentRows = isIncidentListEnabled(this._config)
+      ? buildIncidentRows(this.hass, badgeIds)
+      : [];
 
     // Sync polygon footprints before deciding marker visibility, so a marker is
     // hidden only when its polygon is actually drawn (#115). Polygons are synced

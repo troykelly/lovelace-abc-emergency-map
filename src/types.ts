@@ -159,6 +159,11 @@ export interface ABCEmergencyMapCardConfig extends LovelaceCardConfig {
   /** Badge position (default: "top-right") */
   badge_position?: "top-left" | "top-right" | "bottom-left" | "bottom-right";
   /**
+   * Show a keyboard-accessible incident list below the map (#122).
+   * @default false
+   */
+  show_incident_list?: boolean;
+  /**
    * Dynamic geo_location entity sources.
    * Configure sensor or binary_sensor entities that expose `entity_ids` or
    * `containing_entity_ids` attributes listing geo_location entity IDs.

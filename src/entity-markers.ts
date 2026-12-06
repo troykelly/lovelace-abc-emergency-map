@@ -583,6 +583,18 @@ export class EntityMarkerManager {
   }
 
   /**
+   * Opens a marker's popup and focuses its icon (#122). Returns false when no
+   * marker exists for the entity (for example, a polygon-only incident).
+   */
+  public openMarkerPopup(entityId: string): boolean {
+    const marker = this._markers.get(entityId);
+    if (!marker) return false;
+    marker.openPopup();
+    marker.getElement()?.focus();
+    return true;
+  }
+
+  /**
    * Gets the number of active markers.
    */
   public get markerCount(): number {
