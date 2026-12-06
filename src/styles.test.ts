@@ -27,3 +27,30 @@ describe("map stacking context (#97)", () => {
     expect(block).toMatch(/isolation:\s*isolate/);
   });
 });
+
+describe("incident popup close control (#98 repair)", () => {
+  const css = styles.cssText;
+
+  it("places the close control inside the popup header, not straddling its edge", () => {
+    const block = declarationsFor(css, ".leaflet-container .incident-popup-container a.leaflet-popup-close-button");
+    expect(block).toBeDefined();
+    expect(block).toMatch(/top:\s*(\d+)px/);
+    const top = Number(block!.match(/top:\s*(\d+)px/)![1]);
+    // Inside the popup, not offset above its top edge.
+    expect(top).toBeGreaterThanOrEqual(0);
+    expect(block).toMatch(/position:\s*absolute/);
+  });
+
+  it("uses a text colour of #595959 or darker for the close glyph", () => {
+    const block = declarationsFor(css, ".leaflet-container .incident-popup-container a.leaflet-popup-close-button");
+    expect(block).toBeDefined();
+    expect(block).toMatch(/color:\s*#595959/i);
+  });
+
+  it("gives the close control a 24x24 px minimum target", () => {
+    const block = declarationsFor(css, ".leaflet-container .incident-popup-container a.leaflet-popup-close-button");
+    expect(block).toBeDefined();
+    expect(block).toMatch(/width:\s*24px/);
+    expect(block).toMatch(/height:\s*24px/);
+  });
+});

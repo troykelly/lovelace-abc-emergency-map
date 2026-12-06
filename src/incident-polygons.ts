@@ -36,6 +36,13 @@ const DEFAULT_STROKE_OPACITY = 0.8;
 const DEFAULT_STROKE_WEIGHT = 2;
 
 /**
+ * Leaflet auto-pan padding for incident popups, [x, y] in pixels. The top-left
+ * value keeps the popup clear of the zoom and fit control column (#97/#98).
+ */
+const POPUP_AUTOPAN_PADDING_TOP_LEFT: [number, number] = [48, 16];
+const POPUP_AUTOPAN_PADDING_BOTTOM_RIGHT: [number, number] = [8, 8];
+
+/**
  * GeoJSON geometry types we support
  */
 type SupportedGeometryType = "Polygon" | "MultiPolygon" | "Point";
@@ -853,6 +860,13 @@ export class IncidentPolygonManager {
         maxWidth: 300,
         minWidth: 200,
         className: "incident-popup-container",
+        // Keep an open popup on screen when the map re-fits or zooms (#97/#98
+        // repair). Leaflet re-pans it on every moveend while it is open.
+        keepInView: true,
+        // Clear the top-left zoom and fit control column (about 30px plus its
+        // margin) and the map edges, so the popup never sits under the controls.
+        autoPanPaddingTopLeft: POPUP_AUTOPAN_PADDING_TOP_LEFT,
+        autoPanPaddingBottomRight: POPUP_AUTOPAN_PADDING_BOTTOM_RIGHT,
       }
     );
   }
