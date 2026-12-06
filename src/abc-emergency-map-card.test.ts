@@ -18,6 +18,7 @@ vi.mock("./leaflet-loader", () => ({
 
 // Map-owning helpers are not under test; replace them with inert stubs.
 vi.mock("./entity-markers", () => ({
+  getBadgeEntityIds: () => [],
   EntityMarkerManager: class {
     setZoomVisibility() {}
     destroy() {}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { extractEntityMarkerData, getAllEntities, getEntityIdsFromNativeSources, NativeGeoLocationSourceIndex } from "./entity-markers";
+import { extractEntityMarkerData, getAllEntities, getBadgeEntityIds, getEntityIdsFromNativeSources, NativeGeoLocationSourceIndex } from "./entity-markers";
 import type { HassEntity } from "home-assistant-js-websocket";
 import type { ABCEmergencyMapCardConfig } from "./types";
 import type { HomeAssistant } from "custom-card-helpers";
@@ -159,5 +159,65 @@ describe("geo_location marker availability", () => {
   it("preserves existing person and device_tracker behavior when state is unavailable", () => {
     expect(extractEntityMarkerData("person.sample", state("person", "unavailable"))).not.toBeNull();
     expect(extractEntityMarkerData("device_tracker.sample", state("device_tracker", "unavailable"))).not.toBeNull();
+  });
+});
+
+describe("badge entity IDs (#128)", () => {
+  function geoState(source: string, extra: Record<string, unknown> = {}, state = "active"): State {
+    return { entity_id: "", state, attributes: { source, ...extra }, last_updated: "2026-01-01T00:00:00Z" };
+  }
+
+  it("includes a geo_location with no coordinates (polygon-only incident)", () => {
+    const hass = hassWith({
+      "geo_location.poly_fire": geoState("ABC", { geojson: { type: "Polygon", coordinates: [] } }),
+    });
+    const ids = getBadgeEntityIds(hass, { ...baseConfig, entities: ["geo_location.poly_fire"] });
+    expect(ids).toEqual(["geo_location.poly_fire"]);
+  });
+
+  it("includes a geo_location whose state is unavailable", () => {
+    const hass = hassWith({
+      "geo_location.gone": geoState("ABC", { latitude: -33.8, longitude: 151.2 }, "unavailable"),
+    });
+    const ids = getBadgeEntityIds(hass, { ...baseConfig, entities: ["geo_location.gone"] });
+    expect(ids).toEqual(["geo_location.gone"]);
+  });
+
+  it("excludes zones and device trackers", () => {
+    const hass = hassWith({
+      "geo_location.fire": geoState("ABC", { latitude: -33.8, longitude: 151.2 }),
+      "device_tracker.phone": { entity_id: "", state: "home", attributes: { latitude: -33.8, longitude: 151.2 }, last_updated: "" },
+      "zone.home": { entity_id: "", state: "zoning", attributes: { latitude: -33.8, longitude: 151.2 }, last_updated: "" },
+    });
+    const ids = getBadgeEntityIds(hass, {
+      ...baseConfig,
+      entities: ["geo_location.fire", "device_tracker.phone", "zone.home"],
+    });
+    expect(ids).toEqual(["geo_location.fire"]);
+  });
+
+  it("deduplicates IDs across static, legacy source and native sources", () => {
+    const hass = hassWith({
+      "geo_location.a": geoState("ABC", { latitude: -33.8, longitude: 151.2 }),
+      "geo_location.b": geoState("ABC", { geojson: {} }, "unavailable"),
+      "sensor.legacy": { entity_id: "", state: "1", attributes: { entity_ids: ["geo_location.a", "geo_location.b"] }, last_updated: "" },
+    });
+    const index = new NativeGeoLocationSourceIndex(hass.states);
+    const ids = getBadgeEntityIds(
+      hass,
+      {
+        ...baseConfig,
+        entities: ["geo_location.a"],
+        geo_location_sources: ["sensor.legacy"],
+        native_geo_location_sources: ["ABC"],
+      },
+      index
+    ).sort();
+    expect(ids).toEqual(["geo_location.a", "geo_location.b"]);
+  });
+
+  it("ignores configured IDs that are not in hass.states", () => {
+    const hass = hassWith({});
+    expect(getBadgeEntityIds(hass, { ...baseConfig, entities: ["geo_location.missing"] })).toEqual([]);
   });
 });
