@@ -275,10 +275,10 @@ describe("incident list scrollbar and scroll cue (#122)", () => {
   const css = styles.cssText;
   const LIST = ".incident-list";
 
-  it("keeps the list height and max-height unchanged at 168.9px", () => {
+  it("keeps the list height and max-height at 148.7px (whole-row boundary)", () => {
     const block = declarationsFor(css, LIST);
     expect(block).toBeDefined();
-    expect(block).toMatch(/max-height:\s*168\.9px/);
+    expect(block).toMatch(/max-height:\s*148\.7px/);
   });
 
   it("gives the webkit scrollbar a visible width of at least 8px", () => {
