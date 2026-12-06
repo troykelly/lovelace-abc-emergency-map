@@ -270,3 +270,56 @@ describe("incident list layout (#122)", () => {
     expect(block).toMatch(/color:/);
   });
 });
+
+describe("incident list scrollbar and scroll cue (#122)", () => {
+  const css = styles.cssText;
+  const LIST = ".incident-list";
+
+  it("keeps the list height and max-height unchanged at 168.9px", () => {
+    const block = declarationsFor(css, LIST);
+    expect(block).toBeDefined();
+    expect(block).toMatch(/max-height:\s*168\.9px/);
+  });
+
+  it("gives the webkit scrollbar a visible width of at least 8px", () => {
+    const block = declarationsFor(css, `${LIST}::-webkit-scrollbar`);
+    expect(block).toBeDefined();
+    const width = Number(block!.match(/width:\s*(\d+)px/)![1]);
+    expect(width).toBeGreaterThanOrEqual(8);
+  });
+
+  it("gives the scrollbar track a divider-colour background with a fallback", () => {
+    const block = declarationsFor(css, `${LIST}::-webkit-scrollbar-track`);
+    expect(block).toBeDefined();
+    expect(block).toMatch(/background:\s*var\(--divider-color,\s*#e0e0e0\)/);
+  });
+
+  it("gives the scrollbar thumb a secondary-text colour, 4px radius and fallback", () => {
+    const block = declarationsFor(css, `${LIST}::-webkit-scrollbar-thumb`);
+    expect(block).toBeDefined();
+    expect(block).toMatch(/background:\s*var\(--secondary-text-color,\s*#727272\)/);
+    expect(block).toMatch(/border-radius:\s*4px/);
+  });
+
+  it("sets scrollbar-color to the thumb and track colours for Firefox", () => {
+    const block = declarationsFor(css, LIST);
+    expect(block).toMatch(
+      /scrollbar-color:\s*var\(--secondary-text-color,\s*#727272\)\s+var\(--divider-color,\s*#e0e0e0\)/,
+    );
+  });
+
+  it("draws a bottom fade over the last 24px of the list without JavaScript", () => {
+    const block = declarationsFor(css, `${LIST}::after`);
+    expect(block).toBeDefined();
+    expect(block).toMatch(/position:\s*sticky/);
+    expect(block).toMatch(/bottom:\s*0/);
+    expect(block).toMatch(/height:\s*24px/);
+    expect(block).toMatch(/pointer-events:\s*none/);
+    expect(block).toMatch(/linear-gradient\([^)]*transparent/);
+  });
+
+  it("uses the card background variable with a fallback for the fade", () => {
+    const block = declarationsFor(css, `${LIST}::after`);
+    expect(block).toMatch(/var\(--card-background-color,\s*#[0-9a-f]{3,6}\)/i);
+  });
+});

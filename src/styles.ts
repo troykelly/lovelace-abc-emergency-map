@@ -796,22 +796,36 @@ export const styles = css`
     scroll-snap-type: y mandatory;
     /* Bottom padding keeps the last visible row from being cut mid-line. */
     padding: 0 0 8px;
-    /* Visible, thin scrollbar so scrolling is obvious (Firefox and WebKit). */
+    /* Visible scrollbar so scrolling is obvious (Firefox and WebKit). */
     scrollbar-width: thin;
-    scrollbar-color: var(--scrollbar-thumb-color, rgba(128, 128, 128, 0.7)) transparent;
+    scrollbar-color: var(--secondary-text-color, #727272) var(--divider-color, #e0e0e0);
   }
 
   .incident-list::-webkit-scrollbar {
-    width: 6px;
+    width: 8px;
   }
 
   .incident-list::-webkit-scrollbar-track {
-    background: transparent;
+    background: var(--divider-color, #e0e0e0);
   }
 
   .incident-list::-webkit-scrollbar-thumb {
-    background: var(--scrollbar-thumb-color, rgba(128, 128, 128, 0.7));
-    border-radius: 3px;
+    background: var(--secondary-text-color, #727272);
+    border-radius: 4px;
+  }
+
+  /* Bottom fade: a scroll cue that needs no JavaScript (#122). It sits inside the
+     list: the negative margin pulls it back over the last 24px of the content, so it
+     takes no extra height and the list height stays 168.9px. */
+  .incident-list::after {
+    content: "";
+    position: sticky;
+    bottom: 0;
+    display: block;
+    height: 24px;
+    margin-top: -24px;
+    pointer-events: none;
+    background: linear-gradient(to bottom, transparent, var(--card-background-color, #ffffff));
   }
 
   .incident-list > li {
