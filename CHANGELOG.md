@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.18] - 2026-12-06
+
+### Fixed
+
+- **A failed Leaflet script is removed before the fallback runs** - a failed JS load no longer leaves its script element in the document (#126, #223)
+  - Partial: local asset packaging is still open in #126
+
 ## [1.2.17] - 2026-12-06
 
 ### Changed
