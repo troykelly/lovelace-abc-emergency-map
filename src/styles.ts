@@ -819,6 +819,20 @@ export const styles = css`
     padding: 0;
   }
 
+  /* Severity is a small bold label, separate from the headline (#122). */
+  .incident-row-severity {
+    display: block;
+    font-size: 0.85em;
+    font-weight: 600;
+  }
+
+  /* Cue below the list, shown only when the list scrolls (#122). Not an overlay. */
+  .incident-list-more {
+    margin-top: 4px;
+    font-size: 0.8em;
+    color: var(--secondary-text-color, #727272);
+  }
+
   /* Timestamp sits on its own smaller, muted line inside the row. */
   .incident-row-time {
     display: block;

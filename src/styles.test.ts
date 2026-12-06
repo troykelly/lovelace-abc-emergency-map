@@ -317,3 +317,11 @@ describe("incident list scrollbar and scroll cue (#122)", () => {
     }
   });
 });
+
+describe("incident row severity label (#122 r3)", () => {
+  it("sets a bold font weight on .incident-row-severity", () => {
+    const block = declarationsFor(styles.cssText, ".incident-row-severity");
+    expect(block).toBeDefined();
+    expect(block).toMatch(/font-weight:\s*(600|bold)/);
+  });
+});

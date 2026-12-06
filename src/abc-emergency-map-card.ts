@@ -78,6 +78,8 @@ export class ABCEmergencyMapCard extends LitElement {
 
   /** Incident list rows (#122). Built only when show_incident_list is on. */
   @state() private _incidentRows: IncidentListRow[] = [];
+  /** True when the rendered incident list overflows its max-height (#122). */
+  @state() private _incidentOverflow = false;
   /** Entity id of the list row whose details were opened; focus returns to it on close. */
   private _listOpenerId?: string;
 
@@ -213,7 +215,7 @@ export class ABCEmergencyMapCard extends LitElement {
           ${this._renderMapContent()}
           ${this._renderBadge()}
         </div>
-        ${renderIncidentList(this._config, this._incidentRows, (id) => this._selectIncident(id))}
+        ${renderIncidentList(this._config, this._incidentRows, (id) => this._selectIncident(id), this._incidentOverflow)}
 
         <!-- Live region for screen reader announcements -->
         <div
@@ -393,6 +395,18 @@ export class ABCEmergencyMapCard extends LitElement {
    * Called after the first render.
    * Initializes the Leaflet map.
    */
+  /**
+   * Sets the "More incidents below" cue flag from the rendered list. CSS cannot
+   * detect overflow, and the native scrollbar is 0 px on narrow screens (#122).
+   */
+  private _measureIncidentOverflow(): void {
+    const list = this.renderRoot?.querySelector<HTMLElement>("ul.incident-list");
+    const overflow = !!list && list.scrollHeight > list.clientHeight;
+    if (overflow !== this._incidentOverflow) {
+      this._incidentOverflow = overflow;
+    }
+  }
+
   protected async firstUpdated(
     _changedProperties: PropertyValues
   ): Promise<void> {
@@ -406,6 +420,7 @@ export class ABCEmergencyMapCard extends LitElement {
    */
   protected updated(changedProperties: PropertyValues): void {
     super.updated(changedProperties);
+    this._measureIncidentOverflow();
     if (changedProperties.has("hass") && this.hass) {
       const previousHass = changedProperties.get("hass") as HomeAssistant | undefined;
       if (this._stateEventConnection !== this.hass.connection) {

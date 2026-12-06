@@ -8,6 +8,7 @@ import type { HassEntity } from "home-assistant-js-websocket";
 import type { HomeAssistant } from "custom-card-helpers";
 import {
   buildIncidentRows,
+  formatIncidentTime,
   isIncidentListEnabled,
   renderIncidentList,
   sortIncidentRows,
@@ -180,8 +181,8 @@ describe("renderIncidentList", () => {
     render(renderIncidentList({ show_incident_list: true } as ABCEmergencyMapCardConfig, [r], () => {}), container);
     const timeEl = container.querySelector(".incident-row-time");
     expect(timeEl).not.toBeNull();
-    expect(timeEl?.textContent?.trim()).toBe("2026-01-01T00:00:00+00:00");
-    const headline = container.querySelector(".incident-headline");
+    expect(timeEl?.textContent?.trim()).toBe("00:00 1 Jan 2026");
+    const headline = container.querySelector(".incident-row-headline");
     expect(headline).not.toBeNull();
     const pos = headline!.compareDocumentPosition(timeEl!);
     expect(pos & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -196,5 +197,54 @@ describe("renderIncidentList", () => {
     (container.querySelector("button") as HTMLButtonElement).click();
     expect(onSelect).toHaveBeenCalledWith("geo_location.a");
     container.remove();
+  });
+});
+
+describe("formatIncidentTime", () => {
+  it("formats an ISO time as UTC hh:mm, day, short month, year", () => {
+    expect(formatIncidentTime("2026-12-06T14:59:34.326Z")).toBe("14:59 6 Dec 2026");
+  });
+
+  it("returns the input unchanged when it does not parse", () => {
+    expect(formatIncidentTime("not a time")).toBe("not a time");
+  });
+});
+
+describe("renderIncidentList severity and headline markup (#122 r3)", () => {
+  it("renders severity as its own incident-row-severity element before the headline", () => {
+    const container = document.createElement("div");
+    const r: IncidentListRow = {
+      id: "geo_location.s",
+      headline: "Flood warning",
+      severity: "moderate",
+      severityText: "Moderate",
+      updated: undefined,
+    };
+    render(renderIncidentList({ show_incident_list: true } as ABCEmergencyMapCardConfig, [r], () => {}), container);
+    const sev = container.querySelector(".incident-row-severity");
+    const head = container.querySelector(".incident-row-headline");
+    expect(sev?.textContent?.trim()).toBe("Moderate");
+    expect(head?.textContent?.trim()).toBe("Flood warning");
+    expect(sev!.compareDocumentPosition(head!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});
+
+describe("renderIncidentList more-incidents cue (#122 r3)", () => {
+  const cfg = { show_incident_list: true } as ABCEmergencyMapCardConfig;
+  const rows = [row("geo_location.a", "minor")];
+
+  it("renders no cue by default", () => {
+    const container = document.createElement("div");
+    render(renderIncidentList(cfg, rows, () => {}), container);
+    expect(container.querySelector(".incident-list-more")).toBeNull();
+  });
+
+  it("renders the cue text after the list when the list overflows", () => {
+    const container = document.createElement("div");
+    render(renderIncidentList(cfg, rows, () => {}, true), container);
+    const cue = container.querySelector(".incident-list-more");
+    expect(cue?.textContent?.trim()).toBe("More incidents below");
+    const list = container.querySelector("ul.incident-list");
+    expect(list!.compareDocumentPosition(cue!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });

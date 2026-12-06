@@ -41,6 +41,21 @@ const SEVERITY_TEXT: Record<IncidentListRow["severity"], string> = {
   extreme: "Extreme",
 };
 
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/**
+ * Formats an ISO time for people as UTC "hh:mm d Mon yyyy", e.g. "14:59 6 Dec 2026".
+ * Returns the input unchanged when it does not parse.
+ */
+export function formatIncidentTime(iso: string): string {
+  const ms = Date.parse(iso);
+  if (Number.isNaN(ms)) return iso;
+  const d = new Date(ms);
+  const hh = String(d.getUTCHours()).padStart(2, "0");
+  const mm = String(d.getUTCMinutes()).padStart(2, "0");
+  return `${hh}:${mm} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+}
+
 /** Returns true only when the optional list is explicitly turned on. */
 export function isIncidentListEnabled(config: ABCEmergencyMapCardConfig): boolean {
   return config.show_incident_list === true;
@@ -89,11 +104,14 @@ export function buildIncidentRows(hass: HomeAssistant, entityIds: string[]): Inc
 /**
  * Renders the list. Returns nothing when the option is off. Rows are keyed by
  * entity id, so a refresh updates text in place and keeps the focused row.
+ * `showMoreCue` is true only when the card measured the list as scrollable; the
+ * cue is a separate line after the list, never an overlay on a row.
  */
 export function renderIncidentList(
   config: ABCEmergencyMapCardConfig,
   rows: IncidentListRow[],
-  onSelect: (id: string) => void
+  onSelect: (id: string) => void,
+  showMoreCue = false
 ): TemplateResult | typeof nothing {
   if (!isIncidentListEnabled(config)) return nothing;
 
@@ -114,15 +132,18 @@ export function renderIncidentList(
               data-incident-id=${row.id}
               @click=${() => onSelect(row.id)}
             >
-              <span class="incident-severity">${row.severityText}</span>
-              <span class="incident-headline">${row.headline}</span>
+              <span class="incident-row-severity">${row.severityText}</span>
+              <span class="incident-row-headline">${row.headline}</span>
               ${row.updated
-                ? html`<time class="incident-row-time" datetime=${row.updated}>${row.updated}</time>`
+                ? html`<time class="incident-row-time" datetime=${row.updated}>${formatIncidentTime(row.updated)}</time>`
                 : nothing}
             </button>
           </li>
         `
       )}
     </ul>
+    ${showMoreCue
+      ? html`<div class="incident-list-more">More incidents below</div>`
+      : nothing}
   `;
 }
