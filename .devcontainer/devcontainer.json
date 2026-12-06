@@ -1,25 +1,23 @@
 {
   "name": "ABC Emergency Map Card",
-  "build": {
-    "dockerfile": "Dockerfile",
-    "context": ".."
-  },
+  "dockerComposeFile": "docker-compose.yml",
+  "service": "app",
+  "runServices": [
+    "app",
+    "homeassistant"
+  ],
+  "workspaceFolder": "/workspaces/lovelace-abc-emergency-map",
+  "shutdownAction": "stopCompose",
   "postCreateCommand": ".devcontainer/postCreateCommand.sh",
   "postStartCommand": ".devcontainer/postStartCommand.sh",
   "containerEnv": {
     "PYTHONASYNCIODEBUG": "1",
-    "UV_LINK_MODE": "copy",
-    "HA_TEST_DIR": ".devcontainer/ha-test"
+    "UV_LINK_MODE": "copy"
   },
   "forwardPorts": [
-    5000,
     8123
   ],
   "portsAttributes": {
-    "5000": {
-      "label": "Dev Server",
-      "onAutoForward": "notify"
-    },
     "8123": {
       "label": "Home Assistant",
       "onAutoForward": "notify"
@@ -37,10 +35,7 @@
       "version": "latest",
       "shellautocompletion": true
     },
-    "ghcr.io/devcontainers/features/github-cli:1": {},
-    "ghcr.io/devcontainers-extra/features/apt-packages:1": {
-      "packages": "ffmpeg,libturbojpeg0,libpcap-dev,zsh,fzf"
-    }
+    "ghcr.io/devcontainers/features/github-cli:1": {}
   },
   "customizations": {
     "vscode": {
@@ -68,8 +63,6 @@
         "files.trimTrailingWhitespace": true,
         "editor.defaultFormatter": "esbenp.prettier-vscode",
         "python.analysis.typeCheckingMode": "basic",
-        "python.defaultInterpreterPath": "/home/vscode/.local/ha-venv/bin/python",
-        "python.terminal.activateEnvInCurrentTerminal": true,
         "[typescript]": {
           "editor.defaultFormatter": "esbenp.prettier-vscode"
         },
@@ -96,16 +89,5 @@
       }
     }
   },
-  "runArgs": [
-    "-e",
-    "GIT_EDITOR=code --wait",
-    "--security-opt",
-    "label=disable",
-    "--env-file",
-    "${localWorkspaceFolder}/.env"
-  ],
-  "remoteUser": "vscode",
-  "mounts": [
-    "source=lovelace-abc-emergency-map-vscode-home,target=/home/vscode,type=volume"
-  ]
+  "remoteUser": "vscode"
 }

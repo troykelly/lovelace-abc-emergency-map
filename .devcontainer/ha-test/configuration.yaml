@@ -1,23 +1,28 @@
 # Test Home Assistant instance for the ABC Emergency Map Card.
-# Offline by design: no live ABC endpoints are configured.
+# Offline by design: no ABC Emergency integration and no live ABC endpoints.
+# Mounted with this directory at /config by ../docker-compose.yml.
 homeassistant:
   name: Lovelace Card Test
   unit_system: metric
   time_zone: Australia/Sydney
   latitude: -33.8688
   longitude: 151.2093
+  elevation: 0
+  country: AU
 
 default_config:
 
 lovelace:
-  mode: yaml
+  # Load resources from YAML (replaces the deprecated "mode: yaml" fallback).
+  resource_mode: yaml
   resources:
+    # dist/ is mounted read-only at /config/www, served by HA at /local/.
     - url: /local/abc-emergency-map-card.js
       type: module
   dashboards:
-    emergency-test:
+    abc-emergency-test: # url path; must contain a hyphen
       mode: yaml
-      title: Emergency Test
+      filename: ui-lovelace.yaml
+      title: ABC Emergency Test
       icon: mdi:alert
       show_in_sidebar: true
-      filename: ui-lovelace.yaml

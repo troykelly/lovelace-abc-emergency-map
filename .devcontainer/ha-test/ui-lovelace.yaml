@@ -1,8 +1,15 @@
+# Test dashboard for the ABC Emergency Map Card (served at /abc-emergency-test).
 title: ABC Emergency Map Test
 views:
   - title: Emergency Map
     path: emergency-map
     cards:
       - type: custom:abc-emergency-map-card
-        title: Emergency Incidents
-        default_zoom: 6
+        title: Emergency Incidents (offline test)
+        default_zoom: 9
+      - type: markdown
+        title: Development notes
+        content: |
+          The card is loaded from `/local/abc-emergency-map-card.js`, which is
+          the repo's `dist/` mounted read-only into Home Assistant.
+          Run `pnpm run dev` (or `pnpm run build`), then hard-refresh the browser.

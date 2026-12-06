@@ -1,7 +1,10 @@
-ha.env
-.storage/
-*.db
-*.db-shm
-*.db-wal
-www/*.js
-home-assistant.log
+# Home Assistant writes runtime state into this directory (it is /config in the
+# homeassistant container): .storage/ (auth, onboarding), the database, logs,
+# .HA_VERSION, blueprints/, the www/ mount point, and so on. Ignore everything
+# except the tracked test config. ha.env holds a local token: never commit it.
+*
+!.gitignore
+!README.md
+!configuration.yaml
+!ui-lovelace.yaml
+!ha.env.example

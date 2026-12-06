@@ -1,0 +1,55 @@
+# Dev container stack. VS Code / the devcontainer CLI starts both services from
+# devcontainer.json ("dockerComposeFile"). Docker is not needed inside "app".
+#
+#   app            the dev container, built from .devcontainer/Dockerfile
+#   homeassistant  Home Assistant Core from the official image, pinned by tag
+#                  and digest, sharing app's network namespace
+#
+# homeassistant uses network_mode "service:app", so HA listens on app's
+# localhost: http://localhost:8123 works inside the dev container, and the
+# "forwardPorts": [8123] entry in devcontainer.json forwards it to
+# http://localhost:8123 on the host. No "ports:" here, so the host port is not
+# bound twice (Compose publish plus editor forward).
+name: lovelace-abc-emergency-map
+
+services:
+  app:
+    build:
+      context: ..
+      dockerfile: .devcontainer/Dockerfile
+    command: sleep infinity
+    environment:
+      GIT_EDITOR: code --wait
+      HA_URL: http://localhost:8123
+    env_file:
+      # Optional local secrets; both files are git-ignored. Needs Compose 2.24+.
+      - path: ../.env
+        required: false
+      - path: ha-test/ha.env
+        required: false
+    security_opt:
+      - label:disable
+    volumes:
+      - ..:/workspaces/lovelace-abc-emergency-map:cached
+      - vscode-home:/home/vscode
+
+  homeassistant:
+    image: ghcr.io/home-assistant/home-assistant:2026.2.3@sha256:96fa92d83fa8dae987fbbbcf58b1fea1140985ff6a8517b37f7b65c76ef20133
+    network_mode: service:app
+    depends_on:
+      - app
+    environment:
+      TZ: Australia/Sydney
+    volumes:
+      # Test config. HA writes its runtime state (.storage, database, logs)
+      # here too; ha-test/.gitignore keeps all of that out of git.
+      - ./ha-test:/config
+      # Built card, read-only. HA serves /config/www at /local/, so
+      # dist/abc-emergency-map-card.js is /local/abc-emergency-map-card.js.
+      - ../dist:/config/www:ro
+    stop_grace_period: 60s
+    restart: unless-stopped
+
+volumes:
+  vscode-home:
+    name: lovelace-abc-emergency-map-vscode-home
