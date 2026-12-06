@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.13] - 2026-12-06
+
+### Fixed
+
+- **Dark-theme close control meets contrast** - the incident popup close control is light on dark popups (3.70:1 to 12.91:1, WCAG AA) (#202, #213)
+  - Verified in a headless browser on the built result, dark theme active
+
 ## [1.2.12] - 2026-12-06
 
 ### Fixed
