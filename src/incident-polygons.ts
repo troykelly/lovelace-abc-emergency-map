@@ -12,6 +12,7 @@ import type {
   GeoJSON as LeafletGeoJSON,
   Layer,
   PathOptions,
+  LatLng,
   LatLngBounds,
 } from "leaflet";
 import type { ABCEmergencyMapCardConfig, EmergencyIncident } from "./types";
@@ -49,15 +50,17 @@ const POPUP_AUTOPAN_PADDING_TOP_LEFT: [number, number] = [
 ];
 const POPUP_AUTOPAN_PADDING_BOTTOM_RIGHT: [number, number] = [8, 8];
 
-/**
- * Open-time popup offset, [x, y] in pixels. A 48px rightward shift moves the
- * popup's left edge past the zoom/fit control column (right edge at x=67 at
- * 390px) when it first opens, not only after an auto-pan (#98 repair r2).
- */
-const POPUP_OPEN_OFFSET: [number, number] = [48, 0];
-
 /** Popup width cap in px: fits the map less the control column so text wraps. */
 const POPUP_MAX_WIDTH = 260;
+
+/** Feature sub-layer as Leaflet exposes it: the popup is bound to it. */
+type SubLayerHost = {
+  eachLayer?: (fn: (sub: {
+    isPopupOpen?: () => boolean;
+    getPopup?: () => { getLatLng?: () => LatLng } | undefined;
+    openPopup?: (latlng?: LatLng) => unknown;
+  }) => void) => unknown;
+};
 
 /**
  * GeoJSON geometry types we support
@@ -650,11 +653,15 @@ export class IncidentPolygonManager {
 
     // Only incidents that changed are removed and re-drawn. Removing a layer
     // closes its popup, so an unchanged incident the user is reading keeps its
-    // layer and popup open even when another incident updates (#98).
+    // layer and popup open even when another incident updates (#98). An open
+    // popup on a rebuilt layer is remembered here and re-opened below (#98 r3).
+    const reopenAt = new Map<string, LatLng>();
     for (const item of incidentsToRender) {
       if (!needsRebuild(item)) continue;
       const existingLayer = this._layers.get(item.entityId);
       if (existingLayer) {
+        const openAt = this._openPopupLatLng(existingLayer);
+        if (openAt) reopenAt.set(item.entityId, openAt);
         existingLayer.remove();
         this._layers.delete(item.entityId);
       }
@@ -667,6 +674,13 @@ export class IncidentPolygonManager {
       this._updatePolygonLayer(item.entityId, item.incident, item.geometry, item.isNew, item.isUpdated);
     }
 
+    // Re-open the popup that was open before the rebuild, on the new layer. Its
+    // content was bound from the updated incident, so the new text is shown.
+    for (const [entityId, latlng] of reopenAt) {
+      const layer = this._layers.get(entityId);
+      if (layer) this._reopenPopup(layer, latlng);
+    }
+
     // Restore severity stacking without touching layer lifecycle: raise each
     // layer in sorted order so the most severe incident ends on top.
     for (const item of incidentsToRender) {
@@ -675,6 +689,26 @@ export class IncidentPolygonManager {
         | undefined;
       layer?.bringToFront?.();
     }
+  }
+
+  /**
+   * Returns the anchor point of the popup currently open on a GeoJSON group, or
+   * null when none is open. Leaflet binds the popup to the feature sub-layer.
+   */
+  private _openPopupLatLng(layer: LeafletGeoJSON): LatLng | null {
+    let openAt: LatLng | null = null;
+    (layer as unknown as SubLayerHost).eachLayer?.((sub) => {
+      if (openAt || !sub.isPopupOpen?.()) return;
+      openAt = sub.getPopup?.()?.getLatLng?.() ?? null;
+    });
+    return openAt;
+  }
+
+  /** Re-opens the popup on a GeoJSON group's feature layers at an anchor point. */
+  private _reopenPopup(layer: LeafletGeoJSON, latlng: LatLng): void {
+    (layer as unknown as SubLayerHost).eachLayer?.((sub) => {
+      sub.openPopup?.(latlng);
+    });
   }
 
   /**
@@ -884,7 +918,7 @@ export class IncidentPolygonManager {
       article,
       {
         // Width cap: the popup must fit the map less the control column (372px
-        // map at 390px minus the 48px offset and right clearance), so text wraps.
+        // map at 390px minus the column and right clearance), so text wraps.
         maxWidth: POPUP_MAX_WIDTH,
         minWidth: 200,
         className: "incident-popup-container",
@@ -895,9 +929,9 @@ export class IncidentPolygonManager {
         // the map edges, so the popup never sits under the controls.
         autoPanPaddingTopLeft: POPUP_AUTOPAN_PADDING_TOP_LEFT,
         autoPanPaddingBottomRight: POPUP_AUTOPAN_PADDING_BOTTOM_RIGHT,
-        // Open-time placement (not only on pan): shift the popup right so its
-        // left edge starts past the control column (#98 repair r2).
-        offset: POPUP_OPEN_OFFSET,
+        // No open-time offset: the popup tip stays on the clicked point. The
+        // control column is cleared by the auto-pan padding above and by the
+        // post-open pan in _clearControlColumn (#98 r3, finding 2).
       }
     );
   }

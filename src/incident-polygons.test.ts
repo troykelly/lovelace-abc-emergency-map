@@ -1144,6 +1144,132 @@ describe("IncidentPolygonManager popup survives an update to another incident (#
 });
 
 /**
+ * Regression test for #98 (PR #201 design gate round 3, finding 1): an update
+ * to the open incident must not close its popup. Leaflet binds the popup to the
+ * feature sub-layer of a GeoJSON group and closes it when the group is removed,
+ * so a rebuilt layer must re-open the popup on the replacement feature layer.
+ */
+describe("IncidentPolygonManager update keeps the open popup open (#98 r3)", () => {
+  const polygon = {
+    type: "Polygon",
+    coordinates: [[[151, -33], [152, -33], [152, -34], [151, -34], [151, -33]]],
+  };
+
+  function makeEntity(headline: string, alertText: string) {
+    return {
+      entity_id: "geo_location.a",
+      state: "active",
+      attributes: {
+        friendly_name: headline,
+        latitude: -33.5,
+        longitude: 151.5,
+        alert_level: "severe",
+        alert_text: alertText,
+        geojson: polygon,
+      },
+      last_changed: "2026-01-01T00:00:00Z",
+      last_updated: "2026-01-01T00:00:00Z",
+      context: { id: "t", parent_id: null, user_id: null },
+    };
+  }
+
+  type Feature = {
+    bindPopup: ReturnType<typeof vi.fn>;
+    openPopup: ReturnType<typeof vi.fn>;
+    isPopupOpen: ReturnType<typeof vi.fn>;
+    getPopup: ReturnType<typeof vi.fn>;
+  };
+  type Group = {
+    remove: ReturnType<typeof vi.fn>;
+    addData: ReturnType<typeof vi.fn>;
+    clearLayers: ReturnType<typeof vi.fn>;
+    setStyle: ReturnType<typeof vi.fn>;
+    eachLayer: (fn: (l: Feature) => void) => void;
+    getBounds: ReturnType<typeof vi.fn>;
+    addTo: () => Group;
+    feature: Feature;
+  };
+  let groups: Group[];
+  // Feature layers whose popup Leaflet currently shows.
+  let openFeatures: Set<Feature>;
+
+  beforeEach(() => {
+    groups = [];
+    openFeatures = new Set();
+    vi.stubGlobal("L", {
+      geoJSON: (_feature: unknown, options: { onEachFeature?: (f: unknown, l: Feature) => void }) => {
+        const feature: Feature = {
+          bindPopup: vi.fn(),
+          openPopup: vi.fn(() => openFeatures.add(feature)),
+          isPopupOpen: vi.fn(() => openFeatures.has(feature)),
+          getPopup: vi.fn(() => ({ getLatLng: () => ({ lat: -33.5, lng: 151.5 }) })),
+        };
+        const group: Group = {
+          // Removing the group closes the popup bound to its feature layer.
+          remove: vi.fn(() => openFeatures.delete(feature)),
+          addData: vi.fn(),
+          clearLayers: vi.fn(),
+          setStyle: vi.fn(),
+          eachLayer: (fn) => fn(feature),
+          getBounds: vi.fn(),
+          feature,
+          addTo() {
+            options?.onEachFeature?.(_feature, feature);
+            return group;
+          },
+        };
+        groups.push(group);
+        return group;
+      },
+    });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("re-opens the popup on the rebuilt layer when the open incident updates", () => {
+    const manager = new IncidentPolygonManager({} as never, { type: "custom:abc-emergency-map-card" } as never);
+    manager.updatePolygonsForEntities(
+      { states: { "geo_location.a": makeEntity("Fire A", "Leave now") } } as never,
+      ["geo_location.a"]
+    );
+    // The user has the popup of the first layer open.
+    const first = groups[0];
+    openFeatures.add(first.feature);
+
+    // The incident's data changes (new alert text), so its layer is rebuilt.
+    manager.updatePolygonsForEntities(
+      { states: { "geo_location.a": makeEntity("Fire A", "Leave now. Road closed") } } as never,
+      ["geo_location.a"]
+    );
+
+    // The old layer was removed (closing its popup). The popup must be open on
+    // the replacement layer, with the new content.
+    expect(first.remove).toHaveBeenCalled();
+    const current = groups[groups.length - 1];
+    expect(current).not.toBe(first);
+    expect(current.feature.openPopup).toHaveBeenCalled();
+    expect(openFeatures.has(current.feature)).toBe(true);
+  });
+
+  it("does not re-open a popup the user had already closed", () => {
+    const manager = new IncidentPolygonManager({} as never, { type: "custom:abc-emergency-map-card" } as never);
+    manager.updatePolygonsForEntities(
+      { states: { "geo_location.a": makeEntity("Fire A", "Leave now") } } as never,
+      ["geo_location.a"]
+    );
+    // The popup is closed (never opened, or dismissed by the user).
+    manager.updatePolygonsForEntities(
+      { states: { "geo_location.a": makeEntity("Fire A", "Leave now. Road closed") } } as never,
+      ["geo_location.a"]
+    );
+    const current = groups[groups.length - 1];
+    expect(current.feature.openPopup).not.toHaveBeenCalled();
+  });
+});
+
+/**
  * Repair for #98 (PR #201 round 2): the popup must open clear of the top-left
  * zoom/fit control column at open time, not only after an auto-pan. The column
  * is x 19..67 at 390 px, so the popup's left edge must start right of x=67.
@@ -1201,11 +1327,10 @@ describe("IncidentPolygonManager popup opens clear of the control column (#98 re
     expect(popupOptions).toHaveLength(1);
     const opts = popupOptions[0];
 
-    // Open-time placement: the popup offset (x, y) must shift it right of the
-    // column's right edge (x=67 at 390 px). A horizontal offset >= 48 clears it.
+    // The popup tip must stay on the clicked point: no open-time shift. The
+    // column is cleared by auto-pan padding and a post-open pan instead (#98 r3).
     const offset = opts.offset as [number, number] | undefined;
-    expect(offset).toBeDefined();
-    expect(offset![0]).toBeGreaterThanOrEqual(48);
+    expect(offset === undefined || (offset[0] === 0 && offset[1] === 0)).toBe(true);
 
     // Width cap: the popup may not be wider than the map less the control column,
     // so text wraps instead of sliding under the controls.
