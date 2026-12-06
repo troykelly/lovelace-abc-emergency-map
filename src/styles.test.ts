@@ -99,6 +99,21 @@ describe("incident popup close control placement (#98 r3, finding 3)", () => {
   });
 });
 
+/** WCAG 2.x relative luminance and contrast ratio for #rgb / #rrggbb colours. */
+function contrastRatio(a: string, b: string): number {
+  const lum = (hex: string): number => {
+    let h = hex.replace("#", "");
+    if (h.length === 3) h = h.split("").map((c) => c + c).join("");
+    const [r, g, bl] = [0, 2, 4].map((i) => {
+      const c = parseInt(h.slice(i, i + 2), 16) / 255;
+      return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+  };
+  const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
 describe("incident popup close control colour (#98 r3, finding 4)", () => {
   const css = styles.cssText;
 
@@ -108,9 +123,16 @@ describe("incident popup close control colour (#98 r3, finding 4)", () => {
     expect(block).not.toMatch(/color:\s*#595959/i);
   });
 
-  it("uses the HA theme secondary text colour with a fallback", () => {
+  it("uses the HA theme primary text colour (not secondary) with a fallback", () => {
     const block = declarationsFor(css, CLOSE_SELECTOR);
-    expect(block).toMatch(/color:\s*var\(--secondary-text-color,\s*#[0-9a-f]{3,6}\)/i);
+    expect(block).toMatch(/color:\s*var\(--primary-text-color,\s*#[0-9a-f]{3,6}\)/i);
+    expect(block).not.toMatch(/--secondary-text-color/);
+  });
+
+  it("keeps the fallback glyph colour at least 4.5:1 on a white popup surface", () => {
+    const block = declarationsFor(css, CLOSE_SELECTOR)!;
+    const hex = block.match(/color:\s*var\(--primary-text-color,\s*(#[0-9a-f]{3,6})\)/i)![1];
+    expect(contrastRatio(hex, "#ffffff")).toBeGreaterThanOrEqual(4.5);
   });
 
   it("does not hard-code #595959 in the hover or focus states", () => {

@@ -413,7 +413,10 @@ function e(e,t,i,o){var n,s=arguments.length,r=s<3?t:null===o?o=Object.getOwnPro
   /* Close control: a 24x24 target placed fully inside the popup white surface
      (top/right inset, not straddling its edge) so it never hangs over the top
      edge (#98 r3). Its colour is the HA theme secondary text colour, so it keeps
-     contrast on a dark theme too; the fixed #595959 is removed (#98 r3). */
+     contrast on a dark theme too; the fixed #595959 is removed (#98 r3).
+     The glyph uses the primary text colour, not the secondary one: the
+     secondary colour measured 3.7:1 on the dark popup surface (#98). Contrast
+     is verified in a live browser against the dark and light popup surfaces. */
   .leaflet-container .incident-popup-container a.leaflet-popup-close-button {
     position: absolute;
     top: 4px;
@@ -422,7 +425,7 @@ function e(e,t,i,o){var n,s=arguments.length,r=s<3?t:null===o?o=Object.getOwnPro
     height: 24px;
     line-height: 24px;
     text-align: center;
-    color: var(--secondary-text-color, #666);
+    color: var(--primary-text-color, #212121);
     font: 16px/24px Tahoma, Verdana, sans-serif;
     text-decoration: none;
   }
