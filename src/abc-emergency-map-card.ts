@@ -407,6 +407,14 @@ export class ABCEmergencyMapCard extends LitElement {
     }
   }
 
+  /**
+   * Re-runs the overflow measure. Called from updated() and from the resize
+   * path, because a resize can change overflow without a card update (#122).
+   */
+  private _measureListOverflow(): void {
+    this._measureIncidentOverflow();
+  }
+
   protected async firstUpdated(
     _changedProperties: PropertyValues
   ): Promise<void> {
@@ -420,7 +428,7 @@ export class ABCEmergencyMapCard extends LitElement {
    */
   protected updated(changedProperties: PropertyValues): void {
     super.updated(changedProperties);
-    this._measureIncidentOverflow();
+    this._measureListOverflow();
     if (changedProperties.has("hass") && this.hass) {
       const previousHass = changedProperties.get("hass") as HomeAssistant | undefined;
       if (this._stateEventConnection !== this.hass.connection) {
@@ -868,6 +876,8 @@ export class ABCEmergencyMapCard extends LitElement {
     // invalidateSize tells Leaflet to recalculate its size
     this._map.invalidateSize({ animate: false });
     this._lastInvalidatedSize = key;
+    // A size change can flip list overflow without a card update (#122).
+    this._measureListOverflow();
   }
 
   /**
