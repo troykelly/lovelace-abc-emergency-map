@@ -381,3 +381,37 @@ describe("incident row severity label (#122 r3)", () => {
     expect(block).toMatch(/font-weight:\s*(600|bold)/);
   });
 });
+
+describe("incident list narrow-card layout (#122)", () => {
+  const css = styles.cssText;
+  const LIST = ".incident-list";
+  const ROW = ".incident-row";
+
+  it("keeps the list within its card: width 100% and box-sizing border-box", () => {
+    const block = declarationsFor(css, LIST);
+    expect(block).toBeDefined();
+    expect(block).toMatch(/width:\s*100%/);
+    expect(block).toMatch(/box-sizing:\s*border-box/);
+  });
+
+  it("scrolls the list instead of growing: max-height 148.7px and overflow-y auto", () => {
+    const block = declarationsFor(css, LIST);
+    expect(block).toBeDefined();
+    expect(block).toMatch(/max-height:\s*148\.7px/);
+    expect(block).toMatch(/overflow-y:\s*auto/);
+  });
+
+  it("wraps long headlines inside a narrow card: white-space normal and word-break break-word", () => {
+    const block = declarationsFor(css, ROW);
+    expect(block).toBeDefined();
+    expect(block).toMatch(/white-space:\s*normal/);
+    expect(block).toMatch(/word-break:\s*break-word/);
+  });
+
+  it("keeps each row within the list: width 100% and box-sizing border-box", () => {
+    const block = declarationsFor(css, ROW);
+    expect(block).toBeDefined();
+    expect(block).toMatch(/width:\s*100%/);
+    expect(block).toMatch(/box-sizing:\s*border-box/);
+  });
+});
