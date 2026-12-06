@@ -39,7 +39,14 @@ const DEFAULT_STROKE_WEIGHT = 2;
  * Leaflet auto-pan padding for incident popups, [x, y] in pixels. The top-left
  * value keeps the popup clear of the zoom and fit control column (#97/#98).
  */
-const POPUP_AUTOPAN_PADDING_TOP_LEFT: [number, number] = [48, 16];
+/** Right edge of the top-left zoom/fit control column (x 19..67 at 390px). */
+const CONTROL_COLUMN_RIGHT_PX = 67;
+/** Clearance kept between the control column and an open popup (px). */
+const CONTROL_CLEARANCE_PX = 12;
+const POPUP_AUTOPAN_PADDING_TOP_LEFT: [number, number] = [
+  CONTROL_COLUMN_RIGHT_PX + CONTROL_CLEARANCE_PX,
+  16,
+];
 const POPUP_AUTOPAN_PADDING_BOTTOM_RIGHT: [number, number] = [8, 8];
 
 /**
@@ -864,6 +871,15 @@ export class IncidentPolygonManager {
 
     article.appendChild(body);
 
+    // Leaflet applies the open-time offset and autopan before popupopen fires,
+    // and either can leave the popup under the control column. After opening,
+    // measure the popup against the column and pan the map so the popup's left
+    // edge clears it (#98 repair r3). The pan goes through the map, not the offset.
+    (layer as Layer & { on?: (ev: string, fn: (e: { popup: { getElement?: () => HTMLElement | undefined } }) => void) => unknown }).on?.(
+      "popupopen",
+      (e) => this._clearControlColumn(e.popup)
+    );
+
     (layer as Layer & { bindPopup: (content: HTMLElement, options?: object) => void }).bindPopup(
       article,
       {
@@ -884,6 +900,28 @@ export class IncidentPolygonManager {
         offset: POPUP_OPEN_OFFSET,
       }
     );
+  }
+
+  /**
+   * After a popup opens, pans the map right by the amount needed so the popup's
+   * left edge clears the zoom/fit control column by CONTROL_CLEARANCE_PX (#98
+   * repair r3). Does nothing when the popup already clears the column.
+   */
+  private _clearControlColumn(popup: { getElement?: () => HTMLElement | undefined }): void {
+    const popupEl = popup.getElement?.();
+    const container = this._map.getContainer?.();
+    if (!popupEl || !container) return;
+    const mapRect = container.getBoundingClientRect();
+    const popupRect = popupEl.getBoundingClientRect();
+    // Column right edge in container coordinates, from the open-time layout.
+    const columnRight = CONTROL_COLUMN_RIGHT_PX + CONTROL_CLEARANCE_PX;
+    const popupLeftInMap = popupRect.left - mapRect.left;
+    const shortfall = columnRight - popupLeftInMap;
+    if (shortfall > 0) {
+      // panBy moves the view; a negative x moves content right, so the popup
+      // slides away from the column.
+      this._map.panBy([-shortfall, 0], { animate: false });
+    }
   }
 
   /**

@@ -1217,3 +1217,75 @@ describe("IncidentPolygonManager popup opens clear of the control column (#98 re
     expect(opts.autoPanPaddingTopLeft).toBeDefined();
   });
 });
+
+/**
+ * Repair for #98 (round 2, lead decision): the open-time offset is overridden,
+ * so the popup must also be panned clear of the zoom/fit control column once it
+ * opens, and autopan must respect the same clearance.
+ */
+describe("IncidentPolygonManager popup pan clears the control column (#98 repair r3)", () => {
+  const polygon = {
+    type: "Polygon",
+    coordinates: [[[151, -33], [152, -33], [152, -34], [151, -34], [151, -33]]],
+  };
+  let popupOptions: Array<Record<string, unknown>>;
+  let openHandlers: Array<(e: unknown) => void>;
+
+  beforeEach(() => {
+    popupOptions = [];
+    openHandlers = [];
+    vi.stubGlobal("L", {
+      geoJSON: (feature: unknown, options: { onEachFeature?: (f: unknown, l: unknown) => void }) => {
+        const layer = {
+          remove: vi.fn(),
+          addData: vi.fn(),
+          clearLayers: vi.fn(),
+          setStyle: vi.fn(),
+          bindPopup: vi.fn((_c: unknown, opts: Record<string, unknown>) => popupOptions.push(opts)),
+          on: vi.fn((ev: string, fn: (e: unknown) => void) => {
+            if (ev === "popupopen") openHandlers.push(fn);
+          }),
+          eachLayer: vi.fn(),
+          getBounds: vi.fn(),
+          addTo() {
+            options?.onEachFeature?.(feature, layer);
+            return layer;
+          },
+        };
+        return layer;
+      },
+    });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("pads autopan clear of the control column and pans the popup right on open", () => {
+    const manager = new IncidentPolygonManager({} as never, { type: "custom:abc-emergency-map-card" } as never);
+    manager.updatePolygonsForEntities(
+      {
+        states: {
+          "geo_location.a": {
+            entity_id: "geo_location.a",
+            state: "active",
+            attributes: { friendly_name: "Fire A", latitude: -33.5, longitude: 151.5, alert_level: "severe", geojson: polygon },
+            last_changed: "2026-01-01T00:00:00Z",
+            last_updated: "2026-01-01T00:00:00Z",
+            context: { id: "t", parent_id: null, user_id: null },
+          },
+        },
+      } as never,
+      ["geo_location.a"]
+    );
+    expect(popupOptions).toHaveLength(1);
+    const opts = popupOptions[0];
+
+    // Autopan top-left padding is the control column's right edge (67) plus 12.
+    const tl = opts.autoPanPaddingTopLeft as [number, number];
+    expect(tl[0]).toBeGreaterThanOrEqual(67 + 12);
+
+    // A popupopen handler must exist to measure and pan the popup after it opens.
+    expect(openHandlers.length).toBeGreaterThanOrEqual(1);
+  });
+});
