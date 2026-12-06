@@ -642,6 +642,7 @@ export class ABCEmergencyMapCardEditor extends LitElement {
           <div class="toggle-description">${description}</div>
         </div>
         <ha-switch
+          aria-label="${label}"
           .checked=${value}
           @change=${(e: Event) => this._toggleChanged(e, configKey)}
         ></ha-switch>
@@ -666,6 +667,7 @@ export class ABCEmergencyMapCardEditor extends LitElement {
           <span class="slider-value">${value}</span>
         </div>
         <ha-slider
+          .label=${label}
           .value=${value}
           .min=${min}
           .max=${max}
@@ -702,6 +704,7 @@ export class ABCEmergencyMapCardEditor extends LitElement {
           <span class="slider-value">${displayText}</span>
         </div>
         <ha-slider
+          .label=${label}
           .value=${displayValue}
           .min=${min}
           .max=${max}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { extractEntityMarkerData, getAllEntities, getEntityIdsFromNativeSources, NativeGeoLocationSourceIndex } from "./entity-markers";
+import { EntityMarkerManager, extractEntityMarkerData, getAllEntities, getEntityIdsFromNativeSources, NativeGeoLocationSourceIndex } from "./entity-markers";
 import type { HassEntity } from "home-assistant-js-websocket";
 import type { ABCEmergencyMapCardConfig } from "./types";
 import type { HomeAssistant } from "custom-card-helpers";
@@ -159,5 +159,65 @@ describe("geo_location marker availability", () => {
   it("preserves existing person and device_tracker behavior when state is unavailable", () => {
     expect(extractEntityMarkerData("person.sample", state("person", "unavailable"))).not.toBeNull();
     expect(extractEntityMarkerData("device_tracker.sample", state("device_tracker", "unavailable"))).not.toBeNull();
+  });
+});
+
+describe("zoom-hidden marker keyboard focus (#123)", () => {
+  function fakeMarkerManager(elements: HTMLElement[]) {
+    const manager = new EntityMarkerManager({} as never) as unknown as {
+      _markers: Map<string, { getElement: () => HTMLElement }>;
+      setZoomVisibility: (visible: boolean) => void;
+    };
+    elements.forEach((el, i) => manager._markers.set(`geo_location.m${i}`, { getElement: () => el }));
+    return manager as unknown as EntityMarkerManager;
+  }
+
+  it("removes a zoom-hidden marker from the tab order and restores it when visible", () => {
+    const el = document.createElement("div");
+    el.setAttribute("tabindex", "0");
+    const manager = fakeMarkerManager([el]);
+
+    manager.setZoomVisibility(false);
+    expect(el.classList.contains("zoom-hidden")).toBe(true);
+    expect(el.getAttribute("tabindex")).toBe("-1");
+    expect(el.getAttribute("aria-hidden")).toBe("true");
+
+    manager.setZoomVisibility(true);
+    expect(el.classList.contains("zoom-hidden")).toBe(false);
+    expect(el.getAttribute("tabindex")).toBe("0");
+    expect(el.hasAttribute("aria-hidden")).toBe(false);
+  });
+
+  it("does not add a tabindex to a marker that Leaflet left non-focusable", () => {
+    const el = document.createElement("div");
+    const manager = fakeMarkerManager([el]);
+
+    manager.setZoomVisibility(false);
+    manager.setZoomVisibility(true);
+    expect(el.hasAttribute("tabindex")).toBe(false);
+  });
+});
+
+describe("zoom-hidden focus inside a shadow root (#123)", () => {
+  it("blurs a focused marker that becomes zoom-hidden", () => {
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const shadow = host.attachShadow({ mode: "open" });
+    const el = document.createElement("div");
+    el.setAttribute("tabindex", "0");
+    shadow.appendChild(el);
+    el.focus();
+    expect(shadow.activeElement).toBe(el);
+
+    const manager = new EntityMarkerManager({} as never) as unknown as {
+      _markers: Map<string, { getElement: () => HTMLElement }>;
+      setZoomVisibility: (visible: boolean) => void;
+    };
+    manager._markers.set("geo_location.s", { getElement: () => el });
+    manager.setZoomVisibility(false);
+
+    expect(shadow.activeElement).not.toBe(el);
+    expect(el.getAttribute("tabindex")).toBe("-1");
+    host.remove();
   });
 });
