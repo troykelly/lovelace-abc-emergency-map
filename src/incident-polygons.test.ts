@@ -1142,3 +1142,78 @@ describe("IncidentPolygonManager popup survives an update to another incident (#
     expect(openLayer.remove).not.toHaveBeenCalled();
   });
 });
+
+/**
+ * Repair for #98 (PR #201 round 2): the popup must open clear of the top-left
+ * zoom/fit control column at open time, not only after an auto-pan. The column
+ * is x 19..67 at 390 px, so the popup's left edge must start right of x=67.
+ */
+describe("IncidentPolygonManager popup opens clear of the control column (#98 repair r2)", () => {
+  const polygon = {
+    type: "Polygon",
+    coordinates: [[[151, -33], [152, -33], [152, -34], [151, -34], [151, -33]]],
+  };
+  let popupOptions: Array<Record<string, unknown>>;
+
+  beforeEach(() => {
+    popupOptions = [];
+    vi.stubGlobal("L", {
+      geoJSON: (feature: unknown, options: { onEachFeature?: (f: unknown, l: unknown) => void }) => {
+        const layer = {
+          remove: vi.fn(),
+          addData: vi.fn(),
+          clearLayers: vi.fn(),
+          setStyle: vi.fn(),
+          bindPopup: vi.fn((_c: unknown, opts: Record<string, unknown>) => popupOptions.push(opts)),
+          eachLayer: vi.fn(),
+          getBounds: vi.fn(),
+          addTo() {
+            options?.onEachFeature?.(feature, layer);
+            return layer;
+          },
+        };
+        return layer;
+      },
+    });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("offsets the popup right of the control column and caps its width to the map", () => {
+    const manager = new IncidentPolygonManager({} as never, { type: "custom:abc-emergency-map-card" } as never);
+    manager.updatePolygonsForEntities(
+      {
+        states: {
+          "geo_location.a": {
+            entity_id: "geo_location.a",
+            state: "active",
+            attributes: { friendly_name: "Fire A", latitude: -33.5, longitude: 151.5, alert_level: "severe", geojson: polygon },
+            last_changed: "2026-01-01T00:00:00Z",
+            last_updated: "2026-01-01T00:00:00Z",
+            context: { id: "t", parent_id: null, user_id: null },
+          },
+        },
+      } as never,
+      ["geo_location.a"]
+    );
+    expect(popupOptions).toHaveLength(1);
+    const opts = popupOptions[0];
+
+    // Open-time placement: the popup offset (x, y) must shift it right of the
+    // column's right edge (x=67 at 390 px). A horizontal offset >= 48 clears it.
+    const offset = opts.offset as [number, number] | undefined;
+    expect(offset).toBeDefined();
+    expect(offset![0]).toBeGreaterThanOrEqual(48);
+
+    // Width cap: the popup may not be wider than the map less the control column,
+    // so text wraps instead of sliding under the controls.
+    expect(opts.maxWidth as number).toBeLessThanOrEqual(300);
+    expect(opts.minWidth as number).toBeLessThanOrEqual(opts.maxWidth as number);
+
+    // Earlier repair options stay in place.
+    expect(opts.keepInView).toBe(true);
+    expect(opts.autoPanPaddingTopLeft).toBeDefined();
+  });
+});
