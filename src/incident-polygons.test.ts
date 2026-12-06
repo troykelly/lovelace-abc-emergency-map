@@ -324,6 +324,74 @@ describe("IncidentPolygonManager keeps unchanged popups open (#98)", () => {
     expect(layers[0].remove).not.toHaveBeenCalled();
   });
 
+  it("does not remove an unchanged incident layer when a different incident updates (#98)", () => {
+    const map = {} as never;
+    const manager = new IncidentPolygonManager(map, { type: "custom:abc-emergency-map-card" } as never);
+    const before = makeHass({
+      "geo_location.a": makeEntity("geo_location.a", "Fire A"),
+      "geo_location.b": makeEntity("geo_location.b", "Fire B"),
+    });
+    manager.updatePolygonsForEntities(before, ["geo_location.a", "geo_location.b"]);
+    expect(layers).toHaveLength(2);
+    const unchangedLayer = layers[0];
+
+    // Only incident B changes. Incident A's popup must stay open, so its layer
+    // must not be removed (Leaflet closes a popup when its layer is removed).
+    const after = makeHass({
+      "geo_location.a": makeEntity("geo_location.a", "Fire A"),
+      "geo_location.b": makeEntity("geo_location.b", "Fire B (updated)"),
+    });
+    manager.updatePolygonsForEntities(after, ["geo_location.a", "geo_location.b"]);
+
+    expect(unchangedLayer.remove).not.toHaveBeenCalled();
+  });
+
+  it("keeps severity order when a less severe incident changes beside a more severe one (#98)", () => {
+    // Every layer records the entity it was drawn for, in call order, so the
+    // test can assert the final stacking order regardless of re-creation.
+    const raised: string[] = [];
+    vi.stubGlobal("L", {
+      geoJSON: (feature: { properties?: { id?: string } }) => {
+        const id = feature?.properties?.id ?? "";
+        const layer = {
+          id,
+          remove: vi.fn(),
+          addData: vi.fn(),
+          clearLayers: vi.fn(),
+          setStyle: vi.fn(),
+          bindPopup: vi.fn(),
+          eachLayer: vi.fn(),
+          getBounds: vi.fn(),
+          bringToFront: vi.fn(() => raised.push(id)),
+          addTo() {
+            return layer;
+          },
+        };
+        layers.push(layer as never);
+        return layer;
+      },
+    });
+
+    const map = {} as never;
+    const manager = new IncidentPolygonManager(map, { type: "custom:abc-emergency-map-card" } as never);
+    const extreme = makeEntity("geo_location.extreme", "Extreme");
+    extreme.attributes.alert_level = "extreme";
+    const minor = makeEntity("geo_location.minor", "Minor");
+    minor.attributes.alert_level = "minor";
+    const before = makeHass({ "geo_location.extreme": extreme, "geo_location.minor": minor });
+    manager.updatePolygonsForEntities(before, ["geo_location.extreme", "geo_location.minor"]);
+    raised.length = 0;
+
+    // Only the minor incident changes; the extreme incident must stay above it.
+    const minorChanged = makeEntity("geo_location.minor", "Minor (updated)");
+    minorChanged.attributes.alert_level = "minor";
+    const after = makeHass({ "geo_location.extreme": extreme, "geo_location.minor": minorChanged });
+    manager.updatePolygonsForEntities(after, ["geo_location.extreme", "geo_location.minor"]);
+
+    // The most severe layer is raised last, so it finishes on top.
+    expect(raised[raised.length - 1]).toBe("geo_location.extreme");
+  });
+
   it("still rebuilds an incident whose data actually changed", () => {
     const map = {} as never;
     const manager = new IncidentPolygonManager(map, { type: "custom:abc-emergency-map-card" } as never);
