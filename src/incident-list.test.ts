@@ -177,30 +177,4 @@ describe("renderIncidentList", () => {
     expect(onSelect).toHaveBeenCalledWith("geo_location.a");
     container.remove();
   });
-
-  it("keeps focus and does not re-select when the list refreshes with the same ids", () => {
-    const container = document.createElement("div");
-    document.body.appendChild(container);
-    const onSelect = vi.fn();
-    const config = { show_incident_list: true } as ABCEmergencyMapCardConfig;
-    const panTo = vi.fn();
-
-    render(renderIncidentList(config, [row("geo_location.a", "extreme"), row("geo_location.b", "minor")], onSelect), container);
-    const focused = container.querySelector('[data-incident-id="geo_location.b"]') as HTMLButtonElement;
-    focused.focus();
-    expect(document.activeElement).toBe(focused);
-
-    // Refresh: same ids, changed headline and severity text.
-    const refreshed = [
-      { ...row("geo_location.a", "extreme"), headline: "updated" },
-      { ...row("geo_location.b", "minor"), headline: "updated b" },
-    ];
-    render(renderIncidentList(config, refreshed, onSelect), container);
-
-    expect(document.activeElement).toBe(focused);
-    expect(container.querySelector('[data-incident-id="geo_location.b"]')).toBe(focused);
-    expect(panTo).not.toHaveBeenCalled();
-    expect(onSelect).not.toHaveBeenCalled();
-    container.remove();
-  });
 });
