@@ -166,6 +166,28 @@ describe("incident popup close control dark theme contrast (#202)", () => {
   it("gives #e0e0e0 at least 4.5:1 on the dark popup surface #1c1c1c", () => {
     expect(contrastRatio("#e0e0e0", "#1c1c1c")).toBeGreaterThanOrEqual(4.5);
   });
+
+  // The marker popup (entity-markers.ts bindPopup) has no incident-popup-container
+  // class, so the incident selector above does not reach its close control.
+  const MARKER_CLOSE_SELECTOR = ".leaflet-container .leaflet-popup a.leaflet-popup-close-button";
+  const DARK_MARKER_CLOSE_SELECTOR = `ha-card.theme-dark ${MARKER_CLOSE_SELECTOR}`;
+
+  it("sets the dark-theme close glyph to #e0e0e0 for the marker popup close control", () => {
+    const block = declarationsFor(css, DARK_MARKER_CLOSE_SELECTOR);
+    expect(block).toBeDefined();
+    expect(block).toMatch(/color:\s*#e0e0e0/i);
+  });
+
+  it("keeps the light-theme incident close glyph rule unchanged (no dark colour leaks into light)", () => {
+    const block = declarationsFor(css, CLOSE_SELECTOR);
+    expect(block).toMatch(/color:\s*var\(--primary-text-color,\s*#212121\)/);
+    expect(block).not.toMatch(/#e0e0e0/i);
+    // No light-theme (unscoped) rule may set the dark glyph colour.
+    const unscopedRules = [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)]
+      .filter((m) => m[1]!.trim().split(/\s*,\s*/).includes(MARKER_CLOSE_SELECTOR))
+      .map((m) => m[2]!);
+    expect(unscopedRules.filter((b) => /#e0e0e0/i.test(b))).toHaveLength(0);
+  });
 });
 
 /** Returns every declaration block for an exact selector (including inside @media). */
