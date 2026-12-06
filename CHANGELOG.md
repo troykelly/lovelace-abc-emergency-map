@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.17] - 2026-12-06
+
+### Changed
+
+- **Documented offline and network use** - the troubleshooting guide now states which parts of the card work offline and which need the network (#126, #221)
+  - Partial: local asset packaging and the script leak are still open in #126
+
 ## [1.2.16] - 2026-12-06
 
 ### Fixed
