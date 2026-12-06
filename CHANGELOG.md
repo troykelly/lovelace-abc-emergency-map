@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.15] - 2026-12-06
+
+### Changed
+
+- **The map skips redundant resize work** - a zero-size or unchanged map container no longer triggers a map size recalculation (#129, #217)
+  - Partial: the sizing strategy for the dashboard card is still open in #129
+
 ## [1.2.14] - 2026-12-06
 
 ### Fixed
