@@ -318,7 +318,7 @@ export async function loadCSSWithFallback(): Promise<void> {
  * @param integrity - SRI hash for verification (may be skipped in Cast)
  * @returns Promise that resolves when script is loaded
  */
-function loadScript(url: string, integrity: string): Promise<void> {
+export function loadScript(url: string, integrity: string): Promise<void> {
   return new Promise((resolve, reject) => {
     // Check if Leaflet is already available
     if (typeof window !== "undefined" && "L" in window) {
@@ -337,8 +337,11 @@ function loadScript(url: string, integrity: string): Promise<void> {
     }
 
     script.onload = () => resolve();
-    script.onerror = () =>
+    script.onerror = () => {
+      // Remove the failed script so a retry or CDN fallback does not see it
+      script.remove();
       reject(new Error(`Failed to load Leaflet JS from ${url}`));
+    };
 
     document.head.appendChild(script);
   });
