@@ -340,6 +340,8 @@ export const styles = css`
   .incident-popup-header {
     margin-bottom: 8px;
     padding-bottom: 6px;
+    /* Reserve room for the 24px close control on a fine pointer (#98 r3). */
+    padding-right: 28px;
     border-bottom: 1px solid var(--divider-color, #e0e0e0);
   }
 
@@ -414,8 +416,10 @@ export const styles = css`
     padding: 0;
   }
 
-  /* Close control: sits fully inside the popup header, is 24x24 at minimum and
-     uses #595959 (>= 4.5:1 on white) so it is legible against the map (#98). */
+  /* Close control: a 24x24 target placed fully inside the popup white surface
+     (top/right inset, not straddling its edge) so it never hangs over the top
+     edge (#98 r3). Its colour is the HA theme secondary text colour, so it keeps
+     contrast on a dark theme too; the fixed #595959 is removed (#98 r3). */
   .leaflet-container .incident-popup-container a.leaflet-popup-close-button {
     position: absolute;
     top: 4px;
@@ -424,14 +428,14 @@ export const styles = css`
     height: 24px;
     line-height: 24px;
     text-align: center;
-    color: #595959;
+    color: var(--secondary-text-color, #666);
     font: 16px/24px Tahoma, Verdana, sans-serif;
     text-decoration: none;
   }
 
   .leaflet-container .incident-popup-container a.leaflet-popup-close-button:hover,
   .leaflet-container .incident-popup-container a.leaflet-popup-close-button:focus {
-    color: #595959;
+    color: var(--primary-text-color, #333);
   }
 
   /* Incident animation keyframes */
@@ -623,6 +627,12 @@ export const styles = css`
       padding: 0 !important;
       right: 0 !important;
       top: 0 !important;
+    }
+
+    /* Coarse pointer: reserve 48px so the larger close target never covers the
+       title (#98 r3). */
+    .incident-popup-header {
+      padding-right: 48px;
     }
   }
 
