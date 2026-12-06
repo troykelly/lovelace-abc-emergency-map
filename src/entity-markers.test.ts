@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { EntityMarkerManager, extractEntityMarkerData, getAllEntities, getBadgeEntityIds, getEntityIdsFromNativeSources, NativeGeoLocationSourceIndex } from "./entity-markers";
 import type { HassEntity } from "home-assistant-js-websocket";
 import type { ABCEmergencyMapCardConfig } from "./types";
@@ -215,6 +215,9 @@ describe("zoom-hidden marker survives an entity icon update (#123)", () => {
     }
     setLatLng(): void {}
     setPopupContent(): void {}
+    on(): this {
+      return this;
+    }
     remove(): void {}
     getLatLng(): { lat: number; lng: number } {
       return { lat: 0, lng: 0 };
@@ -354,5 +357,75 @@ describe("badge entity IDs (#128)", () => {
   it("ignores configured IDs that are not in hass.states", () => {
     const hass = hassWith({});
     expect(getBadgeEntityIds(hass, { ...baseConfig, entities: ["geo_location.missing"] })).toEqual([]);
+  });
+});
+
+describe("marker popup control-column clearance (#202)", () => {
+  type Handler = (e: { popup: unknown }) => void;
+
+  function fakeLeafletForMarker() {
+    const captured: { popupOptions?: Record<string, unknown>; openHandlers: Handler[] } = { openHandlers: [] };
+    const chain = {
+      setLatLng: () => chain,
+      setIcon: () => chain,
+      setPopupContent: () => chain,
+      getElement: () => undefined,
+      getLatLng: () => ({ lat: 0, lng: 0 }),
+      bindTooltip: () => chain,
+      addTo: () => chain,
+      remove: () => undefined,
+      on: (ev: string, fn: Handler) => {
+        if (ev === "popupopen") captured.openHandlers.push(fn);
+        return chain;
+      },
+      bindPopup: (_content: unknown, opts?: Record<string, unknown>) => {
+        captured.popupOptions = opts;
+        return chain;
+      },
+    };
+    return {
+      captured,
+      L: {
+        divIcon: () => ({}),
+        marker: () => chain,
+      },
+    };
+  }
+
+  function bindMarkerAtWidth(width: number) {
+    const fake = fakeLeafletForMarker();
+    const originalL = (globalThis as { L?: unknown }).L;
+    (globalThis as { L?: unknown }).L = fake.L;
+    try {
+      const map = { getSize: () => ({ x: width, y: 600 }), getContainer: () => ({}), panBy: () => undefined };
+      const manager = new EntityMarkerManager(map as never);
+      manager.updateMarkers([
+        { entityId: "geo_location.m", name: "m", latitude: 0, longitude: 0, domain: "geo_location", state: "active" } as never,
+      ]);
+      return fake.captured;
+    } finally {
+      (globalThis as { L?: unknown }).L = originalL;
+    }
+  }
+
+  it("turns marker popup autoPan off at 390px", () => {
+    const captured = bindMarkerAtWidth(390);
+    expect(captured.popupOptions?.autoPan).toBe(false);
+  });
+
+  it("does not turn marker popup autoPan off at 1280px", () => {
+    const captured = bindMarkerAtWidth(1280);
+    expect(captured.popupOptions?.autoPan).not.toBe(false);
+  });
+
+  it("runs the shared control clear on the marker popupopen event", async () => {
+    const helper = await import("./control-clearance");
+    const spy = vi.spyOn(helper, "clearControlColumn");
+    const captured = bindMarkerAtWidth(390);
+    expect(captured.openHandlers.length).toBeGreaterThanOrEqual(1);
+    const popup = { getElement: () => undefined };
+    for (const fn of captured.openHandlers) fn({ popup });
+    expect(spy).toHaveBeenCalledWith(expect.anything(), popup);
+    spy.mockRestore();
   });
 });
