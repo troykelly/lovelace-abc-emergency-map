@@ -25,6 +25,8 @@ import { ZoneManager, getAllZones } from "./zone-renderer";
 import { BoundsManager } from "./bounds-manager";
 import { HistoryTrailManager } from "./history-trails";
 import { IncidentPolygonManager } from "./incident-polygons";
+import { IncidentBadgeTracker, badgeLabel, resolveBadgePosition, type IncidentBadgeState } from "./incident-badge";
+import { DEFAULT_SHOW_BADGE, DEFAULT_SHOW_NEW_INDICATOR } from "./types";
 import { StateUpdateTracker, type StateChangedEventLike } from "./state-update-tracker";
 import { StateEventSubscription } from "./state-event-subscription";
 import {
@@ -67,6 +69,10 @@ export class ABCEmergencyMapCard extends LitElement {
 
   /** Entity marker manager */
   private _markerManager?: EntityMarkerManager;
+
+  /** Incident badge tracker (#128): baseline at first render, "new" only after it. */
+  private _badgeTracker = new IncidentBadgeTracker();
+  @state() private _badgeState: IncidentBadgeState = { count: 0, newCount: 0 };
 
   /** Native source index, updated incrementally from HA state_changed events. */
   private _nativeSourceIndex?: NativeGeoLocationSourceIndex;
@@ -186,6 +192,7 @@ export class ABCEmergencyMapCard extends LitElement {
           aria-label="${cardTitle}"
         >
           ${this._renderMapContent()}
+          ${this._renderBadge()}
         </div>
 
         <!-- Live region for screen reader announcements -->
@@ -212,6 +219,36 @@ export class ABCEmergencyMapCard extends LitElement {
     if (target) {
       target.focus();
     }
+  }
+
+  /**
+   * Renders the incident count badge (#128). Shown when show_badge is enabled
+   * and there is at least one incident. "new" applies only to incidents that
+   * appeared after the first render.
+   */
+  private _renderBadge(): TemplateResult | string {
+    const showBadge = this._config?.show_badge ?? DEFAULT_SHOW_BADGE;
+    if (!showBadge || this._badgeState.count === 0) return "";
+
+    const showNew = this._config?.show_new_indicator ?? DEFAULT_SHOW_NEW_INDICATOR;
+    const position = resolveBadgePosition(this._config?.badge_position);
+    const label = badgeLabel(this._badgeState, showNew);
+    const accessibleName = label.newText
+      ? `${label.count} incidents, ${label.newText}`
+      : `${label.count} incidents`;
+
+    return html`
+      <div
+        class="incident-badge badge-${position}"
+        role="status"
+        aria-label="${accessibleName}"
+      >
+        <span class="badge-count" aria-hidden="true">${label.count}</span>
+        ${label.newText
+          ? html`<span class="badge-new" aria-hidden="true">${label.newText}</span>`
+          : ""}
+      </div>
+    `;
   }
 
   /**
@@ -882,6 +919,13 @@ export class ABCEmergencyMapCard extends LitElement {
     // incident would have no representation at all (#115).
     const polygonsRendered = this._config.show_warning_levels !== false;
     const polygonThreshold = this._config.marker_polygon_threshold;
+
+    // Badge (#128): count unique incident (geo_location) IDs only, never
+    // device trackers or zones. "new" applies only after the first render.
+    const badgeIds = allEntities
+      .map(e => e.entityId)
+      .filter(id => id.startsWith("geo_location."));
+    this._badgeState = this._badgeTracker.update(badgeIds);
 
     // Sync polygon footprints before deciding marker visibility, so a marker is
     // hidden only when its polygon is actually drawn (#115). Polygons are synced

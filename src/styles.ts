@@ -63,6 +63,37 @@ export const styles = css`
     font-weight: 700;
   }
 
+  /* Badge placement over the map (#128). Stays above Leaflet panes and
+     controls, and does not cover the attribution or zoom control. */
+  .map-wrapper > .incident-badge {
+    position: absolute;
+    z-index: 800;
+    pointer-events: none;
+    max-width: calc(100% - 24px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .map-wrapper > .badge-top-left {
+    top: 8px;
+    left: 8px;
+  }
+
+  .map-wrapper > .badge-top-right {
+    top: 8px;
+    right: 8px;
+  }
+
+  .map-wrapper > .badge-bottom-left {
+    bottom: 28px;
+    left: 8px;
+  }
+
+  .map-wrapper > .badge-bottom-right {
+    bottom: 28px;
+    right: 8px;
+  }
+
   .badge-new {
     font-size: 11px;
     font-weight: 400;
