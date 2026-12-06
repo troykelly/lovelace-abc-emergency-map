@@ -50,30 +50,21 @@ RUN mkdir -p /workspaces/lovelace-abc-emergency-map/config/www
 # Switch to vscode user
 USER vscode
 
-# Create virtual environment for Home Assistant
-ENV HA_VENV=/home/vscode/.local/ha-venv
-RUN python -m venv ${HA_VENV}
-
-# Install Home Assistant and development dependencies
-RUN ${HA_VENV}/bin/pip install --upgrade pip setuptools wheel && \
-    ${HA_VENV}/bin/pip install \
-    homeassistant \
-    pytest \
-    pytest-asyncio \
-    pytest-cov \
-    pytest-homeassistant-custom-component \
-    ruff \
-    mypy \
-    pre-commit
+# Python tooling for the card's test helpers. Home Assistant itself runs from the
+# pinned official image in .devcontainer/ha-test (see its README), not from a venv.
+RUN python -m venv /home/vscode/.local/ha-venv && \
+    /home/vscode/.local/ha-venv/bin/pip install --upgrade pip && \
+    /home/vscode/.local/ha-venv/bin/pip install pytest ruff
 
 # Set up Oh My Zsh
 RUN sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)" "" --unattended || true
 
 # Add useful aliases and PATH configuration
 RUN echo '\n# Home Assistant Development\n\
-export PATH="${HA_VENV}/bin:$PATH"\n\
-alias ha="hass -c /workspaces/lovelace-abc-emergency-map/config"\n\
-alias halog="tail -f /workspaces/lovelace-abc-emergency-map/config/home-assistant.log"\n\
+alias ha="docker compose -f /workspaces/lovelace-abc-emergency-map/.devcontainer/ha-test/compose.yaml up -d"
+\
+alias halog="docker compose -f /workspaces/lovelace-abc-emergency-map/.devcontainer/ha-test/compose.yaml logs -f"
+\
 \n# Lovelace Card Development\n\
 alias build="pnpm run build"\n\
 alias dev="pnpm run dev"\n\
@@ -89,9 +80,10 @@ fi\n\
 
 # Add to bashrc as fallback
 RUN echo '\n# Home Assistant Development\n\
-export PATH="${HA_VENV}/bin:$PATH"\n\
-alias ha="hass -c /workspaces/lovelace-abc-emergency-map/config"\n\
-alias halog="tail -f /workspaces/lovelace-abc-emergency-map/config/home-assistant.log"\n\
+alias ha="docker compose -f /workspaces/lovelace-abc-emergency-map/.devcontainer/ha-test/compose.yaml up -d"
+\
+alias halog="docker compose -f /workspaces/lovelace-abc-emergency-map/.devcontainer/ha-test/compose.yaml logs -f"
+\
 alias build="pnpm run build"\n\
 alias dev="pnpm run dev"\n\
 alias deploy="pnpm run build && cp dist/abc-emergency-map-card.js config/www/"\n\

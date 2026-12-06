@@ -1,0 +1,23 @@
+# Test Home Assistant instance for the ABC Emergency Map Card.
+# Offline by design: no live ABC endpoints are configured.
+homeassistant:
+  name: Lovelace Card Test
+  unit_system: metric
+  time_zone: Australia/Sydney
+  latitude: -33.8688
+  longitude: 151.2093
+
+default_config:
+
+lovelace:
+  mode: yaml
+  resources:
+    - url: /local/abc-emergency-map-card.js
+      type: module
+  dashboards:
+    emergency-test:
+      mode: yaml
+      title: Emergency Test
+      icon: mdi:alert
+      show_in_sidebar: true
+      filename: ui-lovelace.yaml

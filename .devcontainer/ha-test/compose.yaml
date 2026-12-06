@@ -1,0 +1,13 @@
+services:
+  homeassistant:
+    image: ${HA_IMAGE:-ghcr.io/home-assistant/home-assistant:2026.2.3}
+    env_file: ha.env
+    environment:
+      TZ: ${TZ:-Australia/Sydney}
+    volumes:
+      - ./:/config
+      - ./www:/config/www
+    ports:
+      - "8123:8123"
+    stop_grace_period: 60s
+    restart: unless-stopped

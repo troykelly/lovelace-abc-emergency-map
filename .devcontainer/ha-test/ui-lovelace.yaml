@@ -1,0 +1,8 @@
+title: ABC Emergency Map Test
+views:
+  - title: Emergency Map
+    path: emergency-map
+    cards:
+      - type: custom:abc-emergency-map-card
+        title: Emergency Incidents
+        default_zoom: 6
