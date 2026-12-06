@@ -1489,6 +1489,17 @@ describe("IncidentPolygonManager autopan top padding by map width (#98 repair na
     expect(tl[1]).toBe(16);
     expect(tl[0]).toBeGreaterThanOrEqual(67 + 12);
   });
+
+  it("reserves at least 120px bottom-right autopan room at 390px so the popup can clear the fit control (#209)", () => {
+    const opts = openWithMapWidth(390);
+    const br = opts.autoPanPaddingBottomRight as [number, number];
+    expect(br[1]).toBeGreaterThanOrEqual(120);
+  });
+
+  it("keeps the desktop bottom-right autopan padding at [8, 8] at 1280px (#209)", () => {
+    const opts = openWithMapWidth(1280);
+    expect(opts.autoPanPaddingBottomRight).toEqual([8, 8]);
+  });
 });
 
 /**

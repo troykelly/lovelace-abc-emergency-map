@@ -55,6 +55,8 @@ const POPUP_AUTOPAN_PADDING_TOP_LEFT: [number, number] = [
   POPUP_AUTOPAN_TOP_PX,
 ];
 const POPUP_AUTOPAN_PADDING_BOTTOM_RIGHT: [number, number] = [8, 8];
+/** Bottom autopan reserve at narrow width (px): room below the popup for the fit-control clear (#209). */
+const POPUP_AUTOPAN_BOTTOM_NARROW_PX = 120;
 
 /** Popup width cap in px: fits the map less the control column so text wraps. */
 const POPUP_MAX_WIDTH = 260;
@@ -938,7 +940,7 @@ export class IncidentPolygonManager {
         // Clear the top-left zoom and fit control column (x 19..67 at 390px) and
         // the map edges, so the popup never sits under the controls.
         autoPanPaddingTopLeft: this._popupAutoPanPaddingTopLeft(),
-        autoPanPaddingBottomRight: POPUP_AUTOPAN_PADDING_BOTTOM_RIGHT,
+        autoPanPaddingBottomRight: this._popupAutoPanPaddingBottomRight(),
         // No open-time offset: the popup tip stays on the clicked point. The
         // control column is cleared by the auto-pan padding above and by the
         // post-open pan in _clearControlColumn (#98 r3, finding 2).
@@ -954,6 +956,17 @@ export class IncidentPolygonManager {
     const width = this._map.getSize?.().x ?? Infinity;
     const top = width <= NARROW_MAP_WIDTH_PX ? POPUP_AUTOPAN_TOP_NARROW_PX : POPUP_AUTOPAN_TOP_PX;
     return [POPUP_AUTOPAN_PADDING_TOP_LEFT[0], top];
+  }
+
+  /**
+   * Bottom-right autopan padding for the popup. At narrow map width it reserves
+   * room below the popup so the fit-control clear can complete (#209); desktop
+   * keeps the base value.
+   */
+  private _popupAutoPanPaddingBottomRight(): [number, number] {
+    const width = this._map.getSize?.().x ?? Infinity;
+    if (width <= NARROW_MAP_WIDTH_PX) return [POPUP_AUTOPAN_PADDING_BOTTOM_RIGHT[0], POPUP_AUTOPAN_BOTTOM_NARROW_PX];
+    return POPUP_AUTOPAN_PADDING_BOTTOM_RIGHT;
   }
 
   /**
