@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.25] - 2026-12-06
+
+### Changed
+
+- **Overlap selection guard for the incident list** - a test-only change that fails if selecting one of two overlapping incidents opens the other's popup (#122, #237)
+  - No runtime behaviour change; the built card is unchanged
+
 ## [1.2.24] - 2026-12-06
 
 ### Changed
