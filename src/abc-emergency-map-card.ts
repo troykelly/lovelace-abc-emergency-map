@@ -27,6 +27,7 @@ import { HistoryTrailManager } from "./history-trails";
 import { IncidentPolygonManager } from "./incident-polygons";
 import { StateUpdateTracker, type StateChangedEventLike } from "./state-update-tracker";
 import { StateEventSubscription } from "./state-event-subscription";
+import { VisibilityGate } from "./visibility-gate";
 import {
   isCastEnvironment,
   classifyCastError,
@@ -86,6 +87,12 @@ export class ABCEmergencyMapCard extends LitElement {
 
   /** ResizeObserver for container size changes */
   private _resizeObserver?: ResizeObserver;
+
+  /** Defers map refreshes while the card is not rendered on screen (#93) */
+  private _visibilityGate = new VisibilityGate(true);
+
+  /** IntersectionObserver that reports whether the card is on screen (#93) */
+  private _visibilityObserver?: IntersectionObserver;
 
   /** Debounce timer for resize events */
   private _resizeDebounce?: number;
@@ -344,9 +351,37 @@ export class ABCEmergencyMapCard extends LitElement {
         this._updateTileLayer();
       }
       if (stateChanged) {
-        this._updateMapData();
+        // Skip the redraw while hidden; a deferred refresh runs on show (#93).
+        if (this._visibilityGate.request()) {
+          this._updateMapData();
+        }
       }
     }
+  }
+
+  /**
+   * Starts watching whether the card is on screen. A hidden card does not
+   * redraw; when it becomes visible again, one deferred refresh runs (#93).
+   */
+  private _observeVisibility(): void {
+    if (this._visibilityObserver || typeof IntersectionObserver === "undefined") return;
+    this._visibilityObserver = new IntersectionObserver((entries) => {
+      const visible = entries.some((entry) => entry.isIntersecting);
+      this._visibilityGate.setVisible(visible);
+      // Keep a pending refresh until the map exists, so an early show is not lost (#93).
+      if (visible && this._map && this._visibilityGate.takePending()) {
+        this._updateMapData();
+      }
+    });
+    this._visibilityObserver.observe(this);
+  }
+
+  /** Stops the visibility watch started by _observeVisibility (#93). */
+  private _unobserveVisibility(): void {
+    this._visibilityObserver?.disconnect();
+    this._visibilityObserver = undefined;
+    this._visibilityGate.setVisible(true);
+    this._visibilityGate.takePending();
   }
 
   private _configureStateTracker(hass: HomeAssistant): void {
@@ -385,7 +420,11 @@ export class ABCEmergencyMapCard extends LitElement {
       const entityId = event.data?.entity_id;
       if (!entityId) return;
       this._nativeSourceIndex?.apply({ entity_id: entityId, new_state: event.data?.new_state ?? null });
-      if (entityId.startsWith("geo_location.") && this._map) this._updateMapData();
+      // Route through the same gate as updated(); a hidden card defers the redraw (#93).
+      if (entityId.startsWith("geo_location.") && this._visibilityGate.request() && this._map) {
+        this._visibilityGate.takePending();
+        this._updateMapData();
+      }
     });
   }
 
@@ -412,6 +451,7 @@ export class ABCEmergencyMapCard extends LitElement {
     this._stateEventSubscription.stop();
     this._stateEventConnection = undefined;
     this._stateTracker = undefined;
+    this._unobserveVisibility();
     this._cleanup();
   }
 
@@ -424,6 +464,9 @@ export class ABCEmergencyMapCard extends LitElement {
 
     // Add theme change listener
     this._addThemeListener();
+
+    // Pause map refreshes while the card is not on screen (#93)
+    this._observeVisibility();
 
     // If we were previously initialized and got disconnected, re-initialize
     if (this._loadingState === "ready" && !this._map) {
@@ -555,7 +598,11 @@ export class ABCEmergencyMapCard extends LitElement {
       // Load initial data if hass is available
       if (this.hass) {
         this._configureStateTracker(this.hass);
-        this._updateMapData();
+        // A hidden card defers this first draw; the catch-up runs when shown (#93).
+        if (this._visibilityGate.request()) {
+          this._visibilityGate.takePending();
+          this._updateMapData();
+        }
       }
 
       if (inCast) {
