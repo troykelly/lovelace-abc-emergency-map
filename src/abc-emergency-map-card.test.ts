@@ -17,7 +17,8 @@ vi.mock("./leaflet-loader", () => ({
 }));
 
 // Map-owning helpers are not under test; replace them with inert stubs.
-vi.mock("./entity-markers", () => ({
+vi.mock("./entity-markers", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./entity-markers")>()),
   EntityMarkerManager: class {
     setZoomVisibility() {}
     destroy() {}
@@ -148,5 +149,161 @@ describe("ABCEmergencyMapCard map initialization (#155)", () => {
     expect(mapCalls).toHaveLength(1);
     expect((mapCalls[0].container as HTMLElement).id).toBe("map");
     expect(internals._map).not.toBeNull();
+  });
+});
+
+type VisibilityInternals = {
+  _map: unknown;
+  _nativeSourceIndex?: { getEntityIds(sources: string[]): string[] };
+  _stateEventConnection?: unknown;
+  _stateTracker?: unknown;
+  _currentDarkMode?: boolean;
+  _visibilityGate: unknown;
+  _isDarkMode(): boolean;
+  _observeVisibility(): void;
+  _updateMapData: () => void;
+  hass: unknown;
+  updated: (changed: Map<string, unknown>) => void;
+};
+
+type ObserverEntry = { isIntersecting: boolean };
+
+describe("ABCEmergencyMapCard visibility gate (#93)", () => {
+  let card: ABCEmergencyMapCard;
+  let observerCallback: ((entries: ObserverEntry[]) => void) | undefined;
+  let nativeListener: ((event: unknown) => void) | undefined;
+  const originalIntersectionObserver = (globalThis as unknown as { IntersectionObserver?: unknown })
+    .IntersectionObserver;
+
+  /** Hass stub whose connection records the native state_changed listener. */
+  function makeHass() {
+    return {
+      states: {},
+      connection: {
+        subscribeEvents: vi.fn((callback: (event: unknown) => void) => {
+          nativeListener = callback;
+          return Promise.resolve(() => Promise.resolve());
+        }),
+      },
+    };
+  }
+
+  function fakeMap() {
+    return { on: () => {}, off: () => {}, remove: () => {}, invalidateSize: () => {}, setView: () => {} };
+  }
+
+  beforeEach(async () => {
+    observerCallback = undefined;
+    nativeListener = undefined;
+    class FakeIntersectionObserver {
+      constructor(callback: (entries: ObserverEntry[]) => void) {
+        observerCallback = callback;
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+      takeRecords() {
+        return [];
+      }
+    }
+    (globalThis as unknown as { IntersectionObserver: unknown }).IntersectionObserver = FakeIntersectionObserver;
+    (globalThis as unknown as { L: unknown }).L = {
+      map: vi.fn(() => fakeMap()),
+      tileLayer: vi.fn(() => ({
+        addTo: () => ({ remove: () => {} }),
+        remove: () => {},
+      })),
+    };
+    await import("./abc-emergency-map-card");
+    card = document.createElement("abc-emergency-map-card") as ABCEmergencyMapCard;
+    card.setConfig({ type: "custom:abc-emergency-map-card", entities: ["geo_location.a"] } as never);
+  });
+
+  afterEach(() => {
+    card.remove();
+    delete (globalThis as unknown as { L?: unknown }).L;
+    (globalThis as unknown as { IntersectionObserver?: unknown }).IntersectionObserver =
+      originalIntersectionObserver;
+  });
+
+  it("hidden skips updated() and the native source listener; shown runs exactly one catch-up", () => {
+    const internals = card as unknown as VisibilityInternals;
+    const update = vi.spyOn(internals, "_updateMapData").mockImplementation(() => {});
+    internals._map = fakeMap();
+    internals.hass = makeHass();
+    internals._stateEventConnection = (internals.hass as ReturnType<typeof makeHass>).connection;
+    internals._stateTracker = { consume: () => true };
+    internals._currentDarkMode = internals._isDarkMode();
+    internals._observeVisibility();
+
+    observerCallback!([{ isIntersecting: false }]);
+
+    // State change through updated() while hidden: deferred.
+    internals.updated(new Map([["hass", undefined]]));
+    expect(update).not.toHaveBeenCalled();
+
+    // Native geo_location event while hidden: index applied, no redraw.
+    nativeListener!({
+      data: {
+        entity_id: "geo_location.b",
+        new_state: {
+          entity_id: "geo_location.b",
+          state: "1",
+          attributes: { source: "Src", latitude: -33, longitude: 151 },
+        },
+      },
+    });
+    expect(update).not.toHaveBeenCalled();
+    expect(internals._nativeSourceIndex?.getEntityIds(["Src"])).toEqual(["geo_location.b"]);
+
+    // Shown: exactly one catch-up, then nothing more.
+    observerCallback!([{ isIntersecting: true }]);
+    expect(update).toHaveBeenCalledTimes(1);
+    observerCallback!([{ isIntersecting: true }]);
+    expect(update).toHaveBeenCalledTimes(1);
+  });
+
+  it("hidden during map init draws nothing; shown after the map exists runs exactly one catch-up", async () => {
+    const internals = card as unknown as VisibilityInternals;
+    const update = vi.spyOn(internals, "_updateMapData").mockImplementation(() => {});
+    card.hass = makeHass() as never;
+    document.body.appendChild(card);
+    observerCallback!([{ isIntersecting: false }]);
+
+    await flushMacrotasks();
+    expect(internals._map).toBeTruthy();
+    expect(update).not.toHaveBeenCalled();
+
+    observerCallback!([{ isIntersecting: true }]);
+    expect(update).toHaveBeenCalledTimes(1);
+    observerCallback!([{ isIntersecting: true }]);
+    expect(update).toHaveBeenCalledTimes(1);
+  });
+
+  it("a refresh requested before the map exists is kept and runs once when the map exists", async () => {
+    const internals = card as unknown as VisibilityInternals;
+    // Count only redraws that reach a map, not early returns.
+    let draws = 0;
+    vi.spyOn(internals, "_updateMapData").mockImplementation(() => {
+      if (internals._map) draws++;
+    });
+    card.hass = makeHass() as never;
+    internals._observeVisibility();
+    observerCallback!([{ isIntersecting: false }]);
+    // A state change: the connection is already tracked, so updated() sees a change.
+    internals.hass = card.hass;
+    internals._stateEventConnection = (card.hass as unknown as ReturnType<typeof makeHass>).connection;
+    internals.updated(new Map([["hass", undefined]]));
+
+    // Shown while no map exists: the pending refresh must survive the show.
+    observerCallback!([{ isIntersecting: true }]);
+    expect(draws).toBe(0);
+    expect((internals._visibilityGate as unknown as { pending: boolean }).pending).toBe(true);
+
+    document.body.appendChild(card);
+    await flushMacrotasks();
+    expect(internals._map).toBeTruthy();
+    expect(draws).toBe(1);
+    expect((internals._visibilityGate as unknown as { pending: boolean }).pending).toBe(false);
   });
 });

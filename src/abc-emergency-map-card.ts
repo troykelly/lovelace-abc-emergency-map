@@ -368,7 +368,8 @@ export class ABCEmergencyMapCard extends LitElement {
     this._visibilityObserver = new IntersectionObserver((entries) => {
       const visible = entries.some((entry) => entry.isIntersecting);
       this._visibilityGate.setVisible(visible);
-      if (visible && this._visibilityGate.takePending()) {
+      // Keep a pending refresh until the map exists, so an early show is not lost (#93).
+      if (visible && this._map && this._visibilityGate.takePending()) {
         this._updateMapData();
       }
     });
@@ -419,7 +420,11 @@ export class ABCEmergencyMapCard extends LitElement {
       const entityId = event.data?.entity_id;
       if (!entityId) return;
       this._nativeSourceIndex?.apply({ entity_id: entityId, new_state: event.data?.new_state ?? null });
-      if (entityId.startsWith("geo_location.") && this._map) this._updateMapData();
+      // Route through the same gate as updated(); a hidden card defers the redraw (#93).
+      if (entityId.startsWith("geo_location.") && this._visibilityGate.request() && this._map) {
+        this._visibilityGate.takePending();
+        this._updateMapData();
+      }
     });
   }
 
@@ -593,7 +598,11 @@ export class ABCEmergencyMapCard extends LitElement {
       // Load initial data if hass is available
       if (this.hass) {
         this._configureStateTracker(this.hass);
-        this._updateMapData();
+        // A hidden card defers this first draw; the catch-up runs when shown (#93).
+        if (this._visibilityGate.request()) {
+          this._visibilityGate.takePending();
+          this._updateMapData();
+        }
       }
 
       if (inCast) {
