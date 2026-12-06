@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.11] - 2026-12-06
+
+### Fixed
+
+- **Hidden markers leave the keyboard tab order** - zoom-hidden markers are no longer reachable by Tab, and editor switches and sliders have accessible names (#123, #206)
+  - The tab order survives the icon reset on each entity update
+  - A focused marker that becomes hidden is blurred
+
 ## [1.2.10] - 2026-12-06
 
 ### Changed
