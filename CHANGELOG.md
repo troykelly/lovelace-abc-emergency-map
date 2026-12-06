@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.20] - 2026-12-06
+
+### Fixed
+
+- **Incident popup clears the fit control at narrow width** - at 390 px the popup opens below the top-left fit control instead of under it (#209, #227)
+  - Verified in a headless browser: popup 11.5 px below the control after settle
+
 ## [1.2.19] - 2026-12-06
 
 ### Added
