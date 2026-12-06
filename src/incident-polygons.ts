@@ -614,19 +614,21 @@ export class IncidentPolygonManager {
     // user is reading (see #98). When nothing has changed, leave every layer in
     // place: its z-order is already correct and its popup stays open. Otherwise
     // rebuild everything in severity order, as before.
-    const anyChanged = incidentsToRender.some(
-      (item) =>
-        !this._layers.has(item.entityId) ||
-        item.isNew ||
-        item.isUpdated ||
-        this._hasGeometryChanged(item.entityId, item.geometry)
-    );
-    if (!anyChanged) {
+    const needsRebuild = (item: (typeof incidentsToRender)[number]): boolean =>
+      !this._layers.has(item.entityId) ||
+      item.isNew ||
+      item.isUpdated ||
+      this._hasGeometryChanged(item.entityId, item.geometry);
+
+    if (!incidentsToRender.some(needsRebuild)) {
       return;
     }
 
-    // Remove all existing layers first to ensure correct z-order
+    // Only incidents that changed are removed and re-drawn. Removing a layer
+    // closes its popup, so an unchanged incident the user is reading keeps its
+    // layer and popup open even when another incident updates (#98).
     for (const item of incidentsToRender) {
+      if (!needsRebuild(item)) continue;
       const existingLayer = this._layers.get(item.entityId);
       if (existingLayer) {
         existingLayer.remove();
@@ -634,11 +636,21 @@ export class IncidentPolygonManager {
       }
     }
 
-    // Re-add in sorted order (first added = bottom, last added = top)
+    // Re-draw changed incidents in sorted order (first added = bottom, last
+    // added = top). Unchanged layers keep their existing z-order.
     for (const item of incidentsToRender) {
+      if (!needsRebuild(item)) continue;
       this._updatePolygonLayer(item.entityId, item.incident, item.geometry, item.isNew, item.isUpdated);
     }
 
+    // Restore severity stacking without touching layer lifecycle: raise each
+    // layer in sorted order so the most severe incident ends on top.
+    for (const item of incidentsToRender) {
+      const layer = this._layers.get(item.entityId) as
+        | (LeafletGeoJSON & { bringToFront?: () => unknown })
+        | undefined;
+      layer?.bringToFront?.();
+    }
   }
 
   /**
