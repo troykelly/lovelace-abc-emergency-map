@@ -23,8 +23,15 @@ export interface SourceHealth {
   problems: string[];
 }
 
-function isFailed(stateValue: string | undefined): boolean {
-  return stateValue === undefined || stateValue === "unavailable" || stateValue === "unknown";
+/**
+ * A geo_location state is the distance from home, so "unknown" is a valid
+ * value for a live incident with no distance (#196). Only "unavailable" fails
+ * it. Sensor and binary_sensor list sources fail on "unknown" too.
+ */
+function isFailed(entityId: string, stateValue: string | undefined): boolean {
+  if (stateValue === undefined || stateValue === "unavailable") return true;
+  if (entityId.startsWith("geo_location.")) return false;
+  return stateValue === "unknown";
 }
 
 /**
@@ -55,8 +62,21 @@ export function describeSourceHealth(
     const entity = hass.states?.[id];
     if (!entity) {
       problems.push(`Source not found: ${id}`);
-    } else if (isFailed(entity.state)) {
+    } else if (isFailed(id, entity.state)) {
       problems.push(`Source unavailable: ${id}`);
+    }
+  }
+
+  // A native source is a name matched against geo_location source attributes.
+  // A name with no match is a misconfiguration. A name whose matches are all
+  // unavailable is a failed source.
+  const geoStates = Object.entries(hass.states ?? {}).filter(([id]) => id.startsWith("geo_location."));
+  for (const name of nativeSources) {
+    const matches = geoStates.filter(([, entity]) => entity.attributes?.source === name);
+    if (matches.length === 0) {
+      problems.push(`Source not found: ${name}`);
+    } else if (matches.every(([, entity]) => entity.state === "unavailable")) {
+      problems.push(`Source unavailable: ${name}`);
     }
   }
 
