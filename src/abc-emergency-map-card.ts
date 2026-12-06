@@ -246,7 +246,7 @@ export class ABCEmergencyMapCard extends LitElement {
           `
           : ""}
         ${this._sourceStatusMessage
-          ? html`<div class="source-status" data-testid="source-status">${this._sourceStatusMessage}</div>`
+          ? html`<div class="source-status" role="status" data-testid="source-status">${this._sourceStatusMessage}</div>`
           : ""}
         <div
           class="map-wrapper"
@@ -461,6 +461,33 @@ export class ABCEmergencyMapCard extends LitElement {
   ): Promise<void> {
     super.firstUpdated(_changedProperties);
     await this._initializeMap();
+  }
+
+  /**
+   * Recomputes the source status before render (#121). It runs on the render
+   * path, so the status shows during loading and error, not only after a map.
+   */
+  protected willUpdate(changedProperties: PropertyValues): void {
+    super.willUpdate(changedProperties);
+    if (changedProperties.has("hass") || changedProperties.has("_config")) {
+      this._refreshSourceStatus();
+    }
+  }
+
+  /**
+   * Computes the source status text from hass and config. It never reads the map.
+   */
+  private _refreshSourceStatus(): void {
+    if (!this.hass || !this._config) {
+      this._sourceStatusMessage = undefined;
+      return;
+    }
+    const index = this._nativeSourceIndex ?? new NativeGeoLocationSourceIndex(this.hass.states);
+    const shown = getAllEntities(this.hass, this._config, index).length;
+    const health = describeSourceHealth(this.hass, this._config, shown);
+    if (this._sourceStatusMessage !== health.message) {
+      this._sourceStatusMessage = health.message;
+    }
   }
 
   /**
@@ -1071,11 +1098,6 @@ export class ABCEmergencyMapCard extends LitElement {
     const allEntities = this._markerManager
       ? getAllEntities(this.hass, this._config, this._nativeSourceIndex)
       : [];
-    const sourceHealth = describeSourceHealth(this.hass, this._config, allEntities.length);
-    if (this._sourceStatusMessage !== sourceHealth.message) {
-      this._sourceStatusMessage = sourceHealth.message;
-    }
-
     // Determine if we should hide markers for polygon entities
     const hideMarkersForPolygons = this._config.hide_markers_for_polygons ??
       DEFAULT_HIDE_MARKERS_FOR_POLYGONS;

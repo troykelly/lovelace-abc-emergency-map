@@ -89,3 +89,57 @@ describe("describeSourceHealth (#121)", () => {
     expect(health.message).not.toMatch(/-?\d+\.\d+/);
   });
 });
+
+describe("describeSourceHealth geo_location and native sources (#121 repair)", () => {
+  it("treats a geo_location state of unknown as populated, not failed (#196)", () => {
+    const hass = hassWith({
+      "geo_location.fire": {
+        state: "unknown",
+        attributes: { source: "ABC Emergency (New South Wales)", latitude: -33.7, longitude: 150.3 },
+      },
+    });
+    const health = describeSourceHealth(hass, { ...base, entities: ["geo_location.fire"] }, 1);
+    expect(health.state).toBe("populated");
+    expect(health.message).toBe("1 incident");
+    expect(health.problems).toEqual([]);
+  });
+
+  it("still treats an unknown sensor as failed", () => {
+    const hass = hassWith({ "sensor.abc_fire": { state: "unknown", attributes: {} } });
+    const health = describeSourceHealth(hass, { ...base, geo_location_sources: ["sensor.abc_fire"] }, 0);
+    expect(health.state).toBe("unavailable");
+    expect(health.message).toBe("Source unavailable: sensor.abc_fire");
+  });
+
+  it("reports a configured native source name that matches no geo_location entity", () => {
+    const hass = hassWith({
+      "geo_location.fire": { state: "2", attributes: { source: "Other Feed", latitude: -33, longitude: 151 } },
+    });
+    const health = describeSourceHealth(hass, { ...base, native_geo_location_sources: ["Missing Feed"] }, 0);
+    expect(health.state).toBe("unavailable");
+    expect(health.state).not.toBe("empty");
+    expect(health.problems).toEqual(["Source not found: Missing Feed"]);
+    expect(health.message).toBe("Source not found: Missing Feed");
+  });
+
+  it("reports unavailable, not No incidents, when every native match is unavailable and none is shown", () => {
+    const hass = hassWith({
+      "geo_location.a": { state: "unavailable", attributes: { source: "ABC Feed", latitude: -33, longitude: 151 } },
+      "geo_location.b": { state: "unavailable", attributes: { source: "ABC Feed", latitude: -34, longitude: 150 } },
+    });
+    const health = describeSourceHealth(hass, { ...base, native_geo_location_sources: ["ABC Feed"] }, 0);
+    expect(health.state).toBe("unavailable");
+    expect(health.message).toBe("Source unavailable: ABC Feed");
+    expect(health.problems).toEqual(["Source unavailable: ABC Feed"]);
+  });
+
+  it("reports a populated native source with no problems", () => {
+    const hass = hassWith({
+      "geo_location.a": { state: "unknown", attributes: { source: "ABC Feed", latitude: -33, longitude: 151 } },
+    });
+    const health = describeSourceHealth(hass, { ...base, native_geo_location_sources: ["ABC Feed"] }, 1);
+    expect(health.state).toBe("populated");
+    expect(health.message).toBe("1 incident");
+    expect(health.problems).toEqual([]);
+  });
+});
