@@ -161,6 +161,11 @@ async function fetchLeafletCSS(): Promise<string> {
   return leafletCSSContent;
 }
 
+/** Stylesheet links whose load event fired successfully */
+const loadedCSSLinks = new WeakSet<HTMLLinkElement>();
+/** Stylesheet links that are still loading, keyed by element */
+const pendingCSSLinks = new WeakMap<HTMLLinkElement, Promise<void>>();
+
 /**
  * Injects Leaflet CSS into a shadow root.
  *
@@ -205,38 +210,54 @@ export async function injectLeafletCSS(shadowRoot: ShadowRoot): Promise<void> {
  * @param isLocal - Whether this is a local HA path
  * @returns Promise that resolves when CSS is loaded
  */
-function loadCSS(url: string, integrity: string, isLocal: boolean = false): Promise<void> {
-  return new Promise((resolve, reject) => {
-    // Check if already loaded (check all possible URLs)
-    const existingLink =
-      document.querySelector(`link[href="${HA_LEAFLET_CSS_URL}"]`) ||
-      document.querySelector(`link[href="${LEAFLET_CSS_URL}"]`) ||
-      document.querySelector(`link[href="${LEAFLET_CSS_URL_FALLBACK}"]`);
-    if (existingLink) {
+export function loadCSS(url: string, integrity: string, isLocal: boolean = false): Promise<void> {
+  // Check if already loaded (check all possible URLs)
+  const existingLink =
+    document.querySelector<HTMLLinkElement>(`link[href="${HA_LEAFLET_CSS_URL}"]`) ||
+    document.querySelector<HTMLLinkElement>(`link[href="${LEAFLET_CSS_URL}"]`) ||
+    document.querySelector<HTMLLinkElement>(`link[href="${LEAFLET_CSS_URL_FALLBACK}"]`);
+  if (existingLink) {
+    // A link counts as loaded only after its load event fired (or the browser
+    // reports a parsed sheet). An errored link is removed on error, so it is
+    // never found here. A link still in flight is awaited, not duplicated.
+    if (loadedCSSLinks.has(existingLink) || existingLink.sheet) {
+      return Promise.resolve();
+    }
+    const pending = pendingCSSLinks.get(existingLink);
+    if (pending) {
+      return pending;
+    }
+  }
+
+  const link = document.createElement("link");
+  link.rel = "stylesheet";
+  link.href = url;
+
+  // Only set crossOrigin for external URLs
+  if (!isLocal) {
+    link.crossOrigin = "anonymous";
+  }
+
+  // SRI only for external CDN URLs in non-Cast environments
+  if (!isLocal && !isCastEnvironment() && integrity) {
+    link.integrity = integrity;
+  }
+
+  const promise = new Promise<void>((resolve, reject) => {
+    link.onload = () => {
+      loadedCSSLinks.add(link);
       resolve();
-      return;
-    }
-
-    const link = document.createElement("link");
-    link.rel = "stylesheet";
-    link.href = url;
-
-    // Only set crossOrigin for external URLs
-    if (!isLocal) {
-      link.crossOrigin = "anonymous";
-    }
-
-    // SRI only for external CDN URLs in non-Cast environments
-    if (!isLocal && !isCastEnvironment() && integrity) {
-      link.integrity = integrity;
-    }
-
-    link.onload = () => resolve();
-    link.onerror = () =>
+    };
+    link.onerror = () => {
+      // Remove the failed link so a retry or CDN fallback does not see it
+      link.remove();
       reject(new Error(`Failed to load Leaflet CSS from ${url}`));
+    };
 
     document.head.appendChild(link);
   });
+  pendingCSSLinks.set(link, promise);
+  return promise;
 }
 
 /**
@@ -249,7 +270,7 @@ function loadCSS(url: string, integrity: string, isLocal: boolean = false): Prom
  *
  * @returns Promise that resolves when CSS is loaded
  */
-async function loadCSSWithFallback(): Promise<void> {
+export async function loadCSSWithFallback(): Promise<void> {
   const errors: string[] = [];
 
   // Strategy 1: Try HA's local CSS first
