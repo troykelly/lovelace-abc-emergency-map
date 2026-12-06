@@ -139,3 +139,31 @@ describe("incident popup close control colour (#98 r3, finding 4)", () => {
     expect(css).not.toMatch(/incident-popup-container a\.leaflet-popup-close-button:(hover|focus)[^{]*\{[^}]*#595959/i);
   });
 });
+
+describe("incident popup close control dark theme contrast (#202)", () => {
+  const css = styles.cssText;
+  const DARK_CLOSE_SELECTOR = `ha-card.theme-dark ${CLOSE_SELECTOR}`;
+
+  it("keeps the light-theme close glyph colour unchanged", () => {
+    const block = declarationsFor(css, CLOSE_SELECTOR);
+    expect(block).toBeDefined();
+    expect(block).toMatch(/color:\s*var\(--primary-text-color,\s*#212121\)/);
+  });
+
+  it("sets the dark-theme close glyph colour to #e0e0e0 under ha-card.theme-dark", () => {
+    const block = declarationsFor(css, DARK_CLOSE_SELECTOR);
+    expect(block).toBeDefined();
+    expect(block).toMatch(/color:\s*#e0e0e0/i);
+  });
+
+  it("keeps the dark-theme glyph colour on hover and focus", () => {
+    const hover = declarationsFor(css, `ha-card.theme-dark ${CLOSE_SELECTOR}:hover`);
+    const focus = declarationsFor(css, `ha-card.theme-dark ${CLOSE_SELECTOR}:focus`);
+    expect(hover).toMatch(/color:\s*#e0e0e0/i);
+    expect(focus).toMatch(/color:\s*#e0e0e0/i);
+  });
+
+  it("gives #e0e0e0 at least 4.5:1 on the dark popup surface #1c1c1c", () => {
+    expect(contrastRatio("#e0e0e0", "#1c1c1c")).toBeGreaterThanOrEqual(4.5);
+  });
+});
