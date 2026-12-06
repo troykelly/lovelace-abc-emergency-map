@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.26] - 2026-12-06
+
+### Changed
+
+- **Focus-return guard for the incident list** - a test-only change that fails if closing an incident popup stops returning focus to the row that opened it (#122, #239)
+  - No runtime behaviour change; the built card is unchanged
+
 ## [1.2.25] - 2026-12-06
 
 ### Changed
