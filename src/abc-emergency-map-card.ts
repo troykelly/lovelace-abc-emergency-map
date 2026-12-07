@@ -210,6 +210,10 @@ export class ABCEmergencyMapCard extends LitElement {
       // Without a threshold, markers must be shown again
       this._markerManager?.setZoomVisibility(true);
       this._previousMarkersVisible = true;
+    } else if (wanted && this._zoomListenerAttached) {
+      // Threshold changed while the listener stays attached: re-apply it to the
+      // current markers now, without waiting for the next zoomend (#124).
+      this._updateMarkerZoomVisibility();
     }
   }
 

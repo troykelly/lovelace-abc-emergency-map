@@ -308,3 +308,63 @@ describe("ABCEmergencyMapCard visibility gate (#93)", () => {
     expect((internals._visibilityGate as unknown as { pending: boolean }).pending).toBe(false);
   });
 });
+
+describe("ABCEmergencyMapCard setConfig applies on an existing card (#124)", () => {
+  type ConfigInternals = {
+    _map: unknown;
+    _markerManager: unknown;
+    _zoomListenerAttached: boolean;
+    _boundZoomHandler?: () => void;
+  };
+
+  let card: ABCEmergencyMapCard;
+  let zoom: number;
+  let setZoomVisibility: ReturnType<typeof vi.fn>;
+  let mapOn: ReturnType<typeof vi.fn>;
+  let mapOff: ReturnType<typeof vi.fn>;
+
+  beforeEach(async () => {
+    zoom = 13;
+    setZoomVisibility = vi.fn();
+    mapOn = vi.fn();
+    mapOff = vi.fn();
+    (globalThis as unknown as { L: unknown }).L = {
+      tileLayer: vi.fn(() => ({ addTo: () => ({ remove: () => {} }), remove: () => {} })),
+    };
+    await import("./abc-emergency-map-card");
+    card = document.createElement("abc-emergency-map-card") as ABCEmergencyMapCard;
+    card.setConfig({ type: "custom:abc-emergency-map-card", marker_min_zoom: 12 } as never);
+
+    // Stand in for an initialized map and marker manager, without a network or DOM map.
+    const internals = card as unknown as ConfigInternals;
+    internals._map = {
+      on: mapOn,
+      off: mapOff,
+      getZoom: () => zoom,
+      remove: () => {},
+      invalidateSize: () => {},
+      setView: () => {},
+    };
+    internals._markerManager = { setZoomVisibility, destroy() {}, getMarkerPositions: () => [] };
+    internals._zoomListenerAttached = true;
+    internals._boundZoomHandler = () => {};
+  });
+
+  afterEach(() => {
+    card.remove();
+    delete (globalThis as unknown as { L?: unknown }).L;
+  });
+
+  it("raising marker_min_zoom above the current zoom hides markers at once, with no hass update", () => {
+    // Zoom 13 is at or above the old threshold 12, so markers are visible.
+    expect(zoom).toBeGreaterThanOrEqual(12);
+    setZoomVisibility.mockClear();
+
+    card.setConfig({ type: "custom:abc-emergency-map-card", marker_min_zoom: 14 } as never);
+
+    // The zoomend listener was already attached, so the threshold must be re-applied now.
+    expect(setZoomVisibility).toHaveBeenLastCalledWith(false);
+    expect(mapOn).not.toHaveBeenCalled();
+    expect(mapOff).not.toHaveBeenCalled();
+  });
+});
