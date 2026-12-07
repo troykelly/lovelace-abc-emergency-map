@@ -33,19 +33,18 @@ describe("leaflet-loader CSS fallback", () => {
     vi.restoreAllMocks();
   });
 
-  it("(a) removes a failed local link and falls through to the CDN", async () => {
+  it("(a) removes a failed local link and resolves from the bundled CSS before any CDN", async () => {
     const done = loadCSSWithFallback();
     // HA local link fails
     latestLink(HA_URL).dispatchEvent(new Event("error"));
-    await vi.waitFor(() => expect(linksFor(PRIMARY_URL)).toHaveLength(1));
+    await expect(done).resolves.toBeUndefined();
 
     // The failed HA link must be gone, not counted as success
     expect(linksFor(HA_URL)).toHaveLength(0);
-
-    // Primary CDN link loads
-    latestLink(PRIMARY_URL).dispatchEvent(new Event("load"));
-    await expect(done).resolves.toBeUndefined();
+    // Bundled CSS (second in order) satisfies the load; no CDN link is created
+    expect(linksFor(PRIMARY_URL)).toHaveLength(0);
     expect(linksFor(FALLBACK_URL)).toHaveLength(0);
+    expect(document.querySelectorAll("style[data-leaflet-css-bundled]")).toHaveLength(1);
   });
 
   it("(b) resolves an already-loaded link without appending a new one", async () => {

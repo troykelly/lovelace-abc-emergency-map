@@ -112,6 +112,11 @@ export const styles = css`
     border-left: 1px solid rgba(255, 255, 255, 0.3);
   }
 
+  .source-status {
+    padding: 4px 16px;
+    font-size: 0.9em;
+  }
+
   .map-wrapper {
     position: relative;
     width: 100%;

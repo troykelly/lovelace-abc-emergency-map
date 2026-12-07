@@ -52,3 +52,79 @@ jobs:
           if [ $GZIP_KB -gt 500 ]; then
             echo "::warning::Bundle size is large (${GZIP_KB}KB gzipped). Target is <50KB gzipped."
           fi
+
+  browser-contract:
+    name: Browser contract (hermetic)
+    runs-on: ubuntu-latest
+    needs: build
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 9
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "20"
+          cache: "pnpm"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm run build
+
+      - name: Browser contract tests
+        env:
+          # Preinstalled on ubuntu-latest runners. The suite fails if it is missing.
+          CHROME_PATH: /usr/bin/google-chrome
+        run: pnpm run test:browser
+
+  # Compatibility gate for dependency-upgrade PRs (#246). Runs only on
+  # Dependabot branches and repeats every suite that a release depends on,
+  # including the browser contract, so a helpers major or happy-dom upgrade
+  # is proven before merge. Do not add continue-on-error.
+  dependency-upgrade-gate:
+    name: Dependency upgrade gate
+    runs-on: ubuntu-latest
+    if: startsWith(github.head_ref, 'dependabot/')
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 9
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "20"
+          cache: "pnpm"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: TypeScript check
+        run: pnpm run typecheck
+
+      - name: Lint
+        run: pnpm run lint
+
+      - name: Unit tests
+        run: pnpm run test
+
+      - name: Build
+        run: pnpm run build
+
+      - name: Browser contract tests
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: pnpm run test:browser

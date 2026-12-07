@@ -21,6 +21,8 @@
  */
 
 import { isCastEnvironment } from "./cast-compat";
+import * as BundledLeaflet from "leaflet";
+import BUNDLED_LEAFLET_CSS from "virtual:leaflet-css";
 
 // Note: The global L declaration is in leaflet-types.d.ts
 
@@ -64,6 +66,8 @@ let leafletLoaded = false;
 
 /** Cached Leaflet CSS content for shadow DOM injection */
 let leafletCSSContent: string | null = null;
+/** In-flight CSS fetch shared by every caller in this document */
+let leafletCSSPromise: Promise<string> | null = null;
 
 /** Track which source was used successfully */
 let usedFallbackCDN = false;
@@ -74,8 +78,9 @@ let usedHALocalCSS = false;
  *
  * Strategy:
  * 1. Try HA's local CSS first (no external dependencies)
- * 2. Fall back to primary CDN (unpkg.com)
- * 3. Fall back to secondary CDN (jsdelivr.net)
+ * 2. Bundled stylesheet from this card's leaflet package (no network)
+ * 3. Fall back to primary CDN (unpkg.com)
+ * 4. Fall back to secondary CDN (jsdelivr.net)
  *
  * @returns Promise that resolves with the CSS content
  */
@@ -102,7 +107,13 @@ async function fetchCSSWithFallbacks(): Promise<string> {
     );
   }
 
-  // Strategy 2: Try primary CDN
+  // Strategy 2: Bundled stylesheet from this card's own leaflet package (no network)
+  if (BUNDLED_LEAFLET_CSS) {
+    console.log("ABC Emergency Map: Using bundled Leaflet CSS");
+    return BUNDLED_LEAFLET_CSS;
+  }
+
+  // Strategy 3: Try primary CDN
   try {
     console.log(`ABC Emergency Map: Trying primary CDN ${LEAFLET_CSS_URL}`);
     const response = await fetch(LEAFLET_CSS_URL);
@@ -118,7 +129,7 @@ async function fetchCSSWithFallbacks(): Promise<string> {
     );
   }
 
-  // Strategy 3: Try fallback CDN
+  // Strategy 4: Try fallback CDN
   try {
     console.log(`ABC Emergency Map: Trying fallback CDN ${LEAFLET_CSS_URL_FALLBACK}`);
     const response = await fetch(LEAFLET_CSS_URL_FALLBACK);
@@ -147,8 +158,9 @@ async function fetchCSSWithFallbacks(): Promise<string> {
  *
  * Loading order:
  * 1. HA's local CSS (best for Cast)
- * 2. Primary CDN (unpkg.com)
- * 3. Fallback CDN (jsdelivr.net)
+ * 2. Bundled stylesheet from this card's leaflet package (no network)
+ * 3. Primary CDN (unpkg.com)
+ * 4. Fallback CDN (jsdelivr.net)
  *
  * @returns Promise that resolves with the CSS content
  */
@@ -157,8 +169,20 @@ async function fetchLeafletCSS(): Promise<string> {
     return leafletCSSContent;
   }
 
-  leafletCSSContent = await fetchCSSWithFallbacks();
-  return leafletCSSContent;
+  // Share one in-flight fetch so concurrent shadow roots fetch CSS once.
+  if (!leafletCSSPromise) {
+    leafletCSSPromise = fetchCSSWithFallbacks()
+      .then((css) => {
+        leafletCSSContent = css;
+        return css;
+      })
+      .catch((error: unknown) => {
+        // Allow a later caller to retry after a failed fetch.
+        leafletCSSPromise = null;
+        throw error;
+      });
+  }
+  return leafletCSSPromise;
 }
 
 /** Stylesheet links whose load event fired successfully */
@@ -265,8 +289,9 @@ export function loadCSS(url: string, integrity: string, isLocal: boolean = false
  *
  * Strategy:
  * 1. Try HA's local CSS (no external dependencies, best for Cast)
- * 2. Fall back to primary CDN (unpkg.com)
- * 3. Fall back to secondary CDN (jsdelivr.net)
+ * 2. Bundled stylesheet from this card's leaflet package (no network)
+ * 3. Fall back to primary CDN (unpkg.com)
+ * 4. Fall back to secondary CDN (jsdelivr.net)
  *
  * @returns Promise that resolves when CSS is loaded
  */
@@ -284,7 +309,16 @@ export async function loadCSSWithFallback(): Promise<void> {
     console.log("ABC Emergency Map: HA local CSS link failed, trying CDN...");
   }
 
-  // Strategy 2: Try primary CDN
+  // Strategy 2: Bundled stylesheet, inlined into the document (no network)
+  try {
+    injectBundledLeafletCSSIntoDocument();
+    console.log("ABC Emergency Map: Using bundled Leaflet CSS");
+    return;
+  } catch (bundledError) {
+    errors.push(`Bundled: ${bundledError}`);
+  }
+
+  // Strategy 3: Try primary CDN
   try {
     await loadCSS(LEAFLET_CSS_URL, LEAFLET_CSS_INTEGRITY);
     console.log("ABC Emergency Map: Loaded primary CDN CSS");
@@ -294,7 +328,7 @@ export async function loadCSSWithFallback(): Promise<void> {
     console.warn("ABC Emergency Map: Primary CDN CSS failed, trying fallback...");
   }
 
-  // Strategy 3: Try fallback CDN
+  // Strategy 4: Try fallback CDN
   try {
     await loadCSS(LEAFLET_CSS_URL_FALLBACK, LEAFLET_CSS_INTEGRITY);
     usedFallbackCDN = true;
@@ -307,6 +341,18 @@ export async function loadCSSWithFallback(): Promise<void> {
   throw new Error(
     `Failed to load Leaflet CSS from all sources: ${errors.join("; ")}`
   );
+}
+
+/**
+ * Inlines the bundled Leaflet stylesheet into the document head, once.
+ * Used when HA's local CSS and both CDNs are unreachable.
+ */
+function injectBundledLeafletCSSIntoDocument(): void {
+  if (document.head.querySelector("style[data-leaflet-css-bundled]")) return;
+  const style = document.createElement("style");
+  style.setAttribute("data-leaflet-css-bundled", "true");
+  style.textContent = BUNDLED_LEAFLET_CSS;
+  document.head.appendChild(style);
 }
 
 /**
@@ -441,6 +487,24 @@ async function triggerHALeafletLoad(): Promise<boolean> {
 
 /** Track if we loaded from HA's bundled Leaflet */
 let usedHALeaflet = false;
+/** Track if we loaded the Leaflet package bundled with this card */
+let usedBundledLeaflet = false;
+
+/**
+ * Exposes the Leaflet package bundled with this card as window.L.
+ *
+ * The package is imported statically, so it ships inside the card bundle
+ * and needs no network access.
+ *
+ * @throws Error if the bundled module does not expose a Leaflet version
+ */
+function loadBundledLeaflet(): void {
+  const bundled = (BundledLeaflet as unknown as { default?: unknown }).default ?? BundledLeaflet;
+  if (typeof (bundled as { version?: unknown }).version !== "string") {
+    throw new Error("Bundled Leaflet did not expose a version");
+  }
+  (window as unknown as { L: unknown }).L = bundled;
+}
 
 /**
  * Loads Leaflet script with multi-level fallback support.
@@ -468,6 +532,17 @@ async function loadScriptWithFallback(): Promise<void> {
   if (haLeafletLoaded) {
     usedHALeaflet = true;
     return;
+  }
+
+  // Strategy 3: Use the Leaflet package bundled with this card (no network)
+  try {
+    loadBundledLeaflet();
+    usedBundledLeaflet = true;
+    return;
+  } catch (bundledError) {
+    console.warn(
+      `ABC Emergency Map: Bundled Leaflet unavailable, trying CDN... (${bundledError})`
+    );
   }
 
   const errors: string[] = [];
@@ -574,6 +649,7 @@ export async function loadLeaflet(): Promise<typeof L> {
       // Build status message showing what sources were used
       const sources: string[] = [];
       if (usedHALeaflet) sources.push("HA bundled JS");
+      if (usedBundledLeaflet) sources.push("card bundled JS");
       if (usedHALocalCSS) sources.push("HA local CSS");
       if (usedFallbackCDN) sources.push("fallback CDN");
 
