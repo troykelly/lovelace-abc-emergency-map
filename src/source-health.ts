@@ -114,7 +114,10 @@ export function describeSourceHealth(
   // the badge counts it (#121 F3). Polygon-only incidents are the example.
   for (const id of directIds) {
     // A missing direct ID is already "Source not found"; it is not also unresolved.
-    if (id.startsWith("geo_location.") && hass.states?.[id]) listedIds.add(id);
+    const direct = hass.states?.[id];
+    // A missing or unavailable direct entity is already reported as a failed
+    // source, so it is not also counted as unresolved (#121 round six).
+    if (id.startsWith("geo_location.") && direct && !isFailed(id, direct.state)) listedIds.add(id);
   }
   // A native source is a name matched against geo_location source attributes.
   // A name with no match is a misconfiguration. A name whose matches are all

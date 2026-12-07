@@ -384,3 +384,14 @@ describe("describeSourceHealth native listed count (#121 round five)", () => {
     expect(health.message).not.toBe("2 incidents unresolved");
   });
 });
+
+describe("describeSourceHealth single report per unavailable entity (#121 round six)", () => {
+  it("reports a directly listed unavailable geo_location once", () => {
+    const hass = hassWith({
+      "geo_location.gone": { state: "unavailable", attributes: { latitude: -33.7, longitude: 150.3 } },
+    });
+    const health = describeSourceHealth(hass, { ...base, entities: ["geo_location.gone"] }, 0);
+    expect(health.message).toBe("Source unavailable: geo_location.gone");
+    expect(health.message).not.toMatch(/unresolved/);
+  });
+});
