@@ -274,3 +274,50 @@ describe("describeSourceHealth review fixes (#121)", () => {
     expect(health.message).toMatch(/may be unavailable/i);
   });
 });
+
+describe("describeSourceHealth round three (#121)", () => {
+  it("does not read an incompatible list sensor as empty", () => {
+    const hass = hassWith({
+      "sensor.highest_alert_level": { state: "3", attributes: {} },
+    });
+    const health = describeSourceHealth(
+      hass,
+      { ...base, geo_location_sources: ["sensor.highest_alert_level"] },
+      0
+    );
+    expect(health.state).not.toBe("empty");
+    expect(health.message).not.toBe("No incidents");
+    expect(health.message).toBe("Source has no incident list: sensor.highest_alert_level");
+  });
+
+  it("reports not-configured when only person or device_tracker entities are set", () => {
+    const hass = hassWith({
+      "person.alex": { state: "home", attributes: { latitude: -33.7, longitude: 150.3 } },
+      "device_tracker.phone": { state: "home", attributes: { latitude: -33.7, longitude: 150.3 } },
+    });
+    const health = describeSourceHealth(
+      hass,
+      { ...base, entities: ["person.alex", "device_tracker.phone"] },
+      0
+    );
+    expect(health.state).toBe("not-configured");
+  });
+
+  it("names every failed source, not only the first", () => {
+    const hass = hassWith({
+      "sensor.a": { state: "unavailable", attributes: {} },
+      "sensor.b": { state: "unavailable", attributes: {} },
+    });
+    const health = describeSourceHealth(
+      hass,
+      { ...base, geo_location_sources: ["sensor.a", "sensor.b"] },
+      0
+    );
+    expect(health.problems).toEqual([
+      "Source unavailable: sensor.a",
+      "Source unavailable: sensor.b",
+    ]);
+    expect(health.message).toContain("sensor.a");
+    expect(health.message).toContain("sensor.b");
+  });
+});

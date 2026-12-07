@@ -47,14 +47,19 @@ export function describeSourceHealth(
   config: ABCEmergencyMapCardConfig,
   shownCount: number
 ): SourceHealth {
+  // Location-only entities (people, phones) are not incident sources, so they
+  // do not make a card "configured" for incident health (#121).
+  const isIncidentSource = (id: string) =>
+    !id.startsWith("person.") && !id.startsWith("device_tracker.");
   const configured: string[] = [
     ...(config.entity ? [config.entity] : []),
     ...(config.entities ?? []),
     ...(config.geo_location_sources ?? []),
   ];
+  const incidentConfigured = configured.filter(isIncidentSource);
   const nativeSources = config.native_geo_location_sources ?? [];
 
-  if (configured.length === 0 && nativeSources.length === 0) {
+  if (incidentConfigured.length === 0 && nativeSources.length === 0) {
     return { state: "not-configured", message: "No sources configured", problems: [] };
   }
 
@@ -65,6 +70,14 @@ export function describeSourceHealth(
       problems.push(`Source not found: ${id}`);
     } else if (isFailed(id, entity.state)) {
       problems.push(`Source unavailable: ${id}`);
+    } else if (
+      (config.geo_location_sources ?? []).includes(id) &&
+      !Array.isArray(entity.attributes?.entity_ids) &&
+      !Array.isArray(entity.attributes?.containing_entity_ids)
+    ) {
+      // A sensor with no incident list is not a valid feed, so its state
+      // (for example a count) must not read as an empty result (#121).
+      problems.push(`Source has no incident list: ${id}`);
     }
   }
 
@@ -125,7 +138,7 @@ export function describeSourceHealth(
   if (problems.length > 0 && shownCount === 0) {
     return {
       state: "unavailable",
-      message: problems[0],
+      message: problems.join(". "),
       problems,
     };
   }
@@ -133,7 +146,7 @@ export function describeSourceHealth(
   if (problems.length > 0) {
     return {
       state: "partial",
-      message: `${countText}. ${problems[0]}`,
+      message: [countText, ...problems].join(". "),
       problems,
     };
   }
