@@ -30,6 +30,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:browser": "vitest run --config vitest.browser.config.ts",
     "test:coverage": "vitest run --coverage",
     "test:all": "pnpm run typecheck && pnpm run lint && pnpm run test && pnpm run build"
   },
@@ -47,6 +48,7 @@
     "eslint-config-prettier": "^10.1.9",
     "happy-dom": "^21.0.4",
     "prettier": "^3.10.1",
+    "puppeteer-core": "^26.0.0",
     "rollup": "^4.69.3",
     "tslib": "^2.8.0",
     "typescript": "^5.7.0",
