@@ -1,6 +1,8 @@
 import { defineConfig } from "vitest/config";
+import { leafletCssAsString } from "./scripts/leaflet-css-plugin.mjs";
 
 export default defineConfig({
+  plugins: [leafletCssAsString()],
   test: {
     environment: "happy-dom",
     include: ["src/**/*.test.ts"],

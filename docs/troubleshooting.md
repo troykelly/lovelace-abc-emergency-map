@@ -517,12 +517,17 @@ The card runs on a local network with no public internet only in part. This sect
 
 ### Leaflet (the map library)
 
-The card loads Leaflet in this order and stops at the first that succeeds:
+The card ships its own copy of Leaflet 1.9.4 (JavaScript and stylesheet, from the same package). It uses that copy before any public host, so a normal start makes no CDN request for Leaflet.
 
-1. Home Assistant's own local Leaflet files (no external host). Works offline.
-2. `unpkg.com`, then `cdn.jsdelivr.net`. Needs the network.
+The card loads the stylesheet in this order and stops at the first that succeeds:
 
-If Home Assistant serves Leaflet locally, the card does not contact a public CDN for Leaflet. A failed local link is retried against the CDN; a failed link is never counted as loaded. Check the browser console for `Loaded HA's local Leaflet CSS` or `using fallback CDN`.
+1. Home Assistant's own local Leaflet stylesheet. Works offline.
+2. The stylesheet bundled in the card. Works offline.
+3. `unpkg.com`, then `cdn.jsdelivr.net`. Needs the network. Reached only if the bundled copy is not usable.
+
+The script loads in this order: `window.L` already present, Home Assistant's bundled Leaflet, the Leaflet package bundled in the card, then the CDNs. A failed link is removed and never counted as loaded.
+
+With no network, a card that is configured with a local tile URL starts and draws its markers and tiles. Check the browser console for `Using bundled Leaflet CSS`.
 
 ### Map tiles (the map background)
 
@@ -536,11 +541,11 @@ Incident data comes from Home Assistant's own entity states, so it needs no exte
 
 ### Release size
 
-The published release is a single file, `abc-emergency-map-card.js`, about 117 KB uncompressed at the time of writing (raw build output, not gzipped). The Leaflet library is not bundled into this file; it is loaded from Home Assistant or a CDN as above.
+The published release is a single file, `abc-emergency-map-card.js`. Its Leaflet library and stylesheet are bundled into it. At the measured build, it is 296,379 bytes raw and 82,807 bytes gzipped (level 9); the previous release without the bundled stylesheet was 280,173 bytes raw and 79,166 bytes gzipped.
 
 ### Cast devices
 
-Cast devices may have limited network access. A Cast device needs either Home Assistant serving Leaflet locally, or access to `unpkg.com` or `cdn.jsdelivr.net` for Leaflet. Tiles still need their own network access unless a local tile server is configured.
+Cast is not yet verified for this change. Cast devices may have limited network access. A Cast device with a local tile URL should start with no external request for Leaflet, but this has not been tested on a Cast device. Tiles still need their own network access unless a local tile server is configured.
 
 ---
 

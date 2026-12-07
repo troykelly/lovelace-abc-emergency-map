@@ -2,6 +2,8 @@ import typescript from "@rollup/plugin-typescript";
 import nodeResolve from "@rollup/plugin-node-resolve";
 import commonjs from "@rollup/plugin-commonjs";
 import terser from "@rollup/plugin-terser";
+import { leafletCssAsString } from "./scripts/leaflet-css-plugin.mjs";
+
 
 const production = !process.env.ROLLUP_WATCH;
 
@@ -17,6 +19,7 @@ export default {
     banner: `/* ABC Emergency Map Card - v${process.env.npm_package_version || "0.1.0"} */`,
   },
   plugins: [
+    leafletCssAsString(),
     // Resolve node_modules dependencies
     nodeResolve({
       browser: true,
