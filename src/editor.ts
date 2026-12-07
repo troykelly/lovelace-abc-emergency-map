@@ -565,9 +565,21 @@ export class ABCEmergencyMapCardEditor extends LitElement {
           <div class="form-row">
             <div class="help-text" id="native-source-help">Native Home Assistant source values from geo_location attributes.source. If two integrations use the same value, all matching entities appear.</div>
             <div class="source-options" role="group" aria-label="Native Home Assistant geolocation sources">
-              ${this._getNativeSourceOptions().length === 0
+              ${this._getNativeSourceOptions().length === 0 && (this._config?.native_geo_location_sources ?? []).length === 0
                 ? html`<div class="help-text">No native source values are available yet.</div>`
-                : this._getNativeSourceOptions().map(({ source, entityCount }) => html`
+                : nothing}
+              ${this._getMissingNativeSources().map((source) => html`
+                    <label class="source-option">
+                      <input
+                        type="checkbox"
+                        aria-describedby="native-source-help"
+                        .checked=${true}
+                        @change=${(ev: Event) => this._nativeGeoLocationSourceChanged(ev, source)}
+                      />
+                      <span>${source} (Not found in Home Assistant. Untick to remove.)</span>
+                    </label>
+                  `)}
+              ${this._getNativeSourceOptions().map(({ source, entityCount }) => html`
                     <label class="source-option">
                       <input
                         type="checkbox"
@@ -883,6 +895,12 @@ export class ABCEmergencyMapCardEditor extends LitElement {
       this._nativeSourceIndex?.apply({ entity_id: entityId, new_state: event.data?.new_state ?? null });
       if (entityId.startsWith("geo_location.")) this.requestUpdate();
     });
+  }
+
+  /** Configured native sources that match no entity (#121). */
+  private _getMissingNativeSources(): string[] {
+    const available = new Set(this._getNativeSourceOptions().map(({ source }) => source));
+    return (this._config?.native_geo_location_sources ?? []).filter((source) => !available.has(source));
   }
 
   private _getNativeSourceOptions(): Array<{ source: string; entityCount: number }> {

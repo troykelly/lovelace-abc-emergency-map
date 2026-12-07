@@ -9,6 +9,7 @@ import { LitElement, html, PropertyValues, TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import type { HomeAssistant } from "custom-card-helpers";
 import { styles } from "./styles";
+import { describeSourceHealth, sourceStatusIcon } from "./source-health";
 import type { ABCEmergencyMapCardConfig, TileProviderConfig } from "./types";
 import {
   DEFAULT_DARK_MODE,
@@ -58,6 +59,10 @@ export class ABCEmergencyMapCard extends LitElement {
   @state() private _config?: ABCEmergencyMapCardConfig;
   @state() private _loadingState: LoadingState = "loading";
   @state() private _errorMessage?: string;
+  /** Visible plain-text source status (#121). Stored as a string so equal text does not re-render. */
+  @state() private _sourceStatusMessage?: string;
+  /** Source health state behind the status line, for its icon (#121). */
+  @state() private _sourceStatusState?: string;
   @state() private _currentDarkMode: boolean = false;
 
   /** Leaflet map instance */
@@ -241,6 +246,12 @@ export class ABCEmergencyMapCard extends LitElement {
               <span class="header-title" id="map-title">${this._config.title}</span>
             </div>
           `
+          : ""}
+        ${this._sourceStatusMessage
+          ? html`<div class="source-status" role="status" data-testid="source-status" data-state="${this._sourceStatusState ?? ""}">
+              <ha-icon aria-hidden="true" icon="${sourceStatusIcon(this._sourceStatusState)}"></ha-icon>
+              <span>${this._sourceStatusMessage}</span>
+            </div>`
           : ""}
         <div
           class="map-wrapper"
@@ -455,6 +466,42 @@ export class ABCEmergencyMapCard extends LitElement {
   ): Promise<void> {
     super.firstUpdated(_changedProperties);
     await this._initializeMap();
+  }
+
+  /**
+   * Recomputes the source status before render (#121). It runs on the render
+   * path, so the status shows during loading and error, not only after a map.
+   */
+  protected willUpdate(changedProperties: PropertyValues): void {
+    super.willUpdate(changedProperties);
+    if (changedProperties.has("hass") || changedProperties.has("_config")) {
+      this._refreshSourceStatus();
+    }
+  }
+
+  /**
+   * Computes the source status text from hass and config. It never reads the map.
+   */
+  private _refreshSourceStatus(): void {
+    if (!this.hass || !this._config) {
+      this._sourceStatusMessage = undefined;
+      return;
+    }
+    // Build the index from current hass.states, not the event-fed index, so the
+    // count and the health read the same state (#121 F4).
+    const index = new NativeGeoLocationSourceIndex(this.hass.states);
+    // Count only drawn geo_location incidents, as the badge does. A person or
+    // device_tracker entity in the same config is not an incident (#121).
+    const shown = getAllEntities(this.hass, this._config, index).filter((entity) =>
+      entity.entityId.startsWith("geo_location.")
+    ).length;
+    const health = describeSourceHealth(this.hass, this._config, shown);
+    if (this._sourceStatusMessage !== health.message) {
+      this._sourceStatusMessage = health.message;
+    }
+    if (this._sourceStatusState !== health.state) {
+      this._sourceStatusState = health.state;
+    }
   }
 
   /**
@@ -1065,7 +1112,6 @@ export class ABCEmergencyMapCard extends LitElement {
     const allEntities = this._markerManager
       ? getAllEntities(this.hass, this._config, this._nativeSourceIndex)
       : [];
-
     // Determine if we should hide markers for polygon entities
     const hideMarkersForPolygons = this._config.hide_markers_for_polygons ??
       DEFAULT_HIDE_MARKERS_FOR_POLYGONS;

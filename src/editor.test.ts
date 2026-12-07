@@ -49,3 +49,20 @@ describe("editor control names (#123)", () => {
     el.remove();
   });
 });
+
+describe("editor native source health (#121)", () => {
+  it("shows a configured native source that matches no entity, with a not-found note", async () => {
+    const el = document.createElement("abc-emergency-map-card-editor") as ABCEmergencyMapCardEditor;
+    (el as unknown as { hass: unknown }).hass = { states: {} };
+    (el as unknown as { _config: unknown })._config = {
+      type: "custom:abc-emergency-map-card",
+      native_geo_location_sources: ["Missing Feed"],
+    };
+    document.body.appendChild(el);
+    await el.updateComplete;
+
+    const text = el.shadowRoot?.querySelector(".source-options")?.textContent ?? "";
+    expect(text).toContain("Missing Feed");
+    expect(text).toMatch(/not found in home assistant/i);
+  });
+});
