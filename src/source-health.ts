@@ -64,14 +64,29 @@ export function describeSourceHealth(
   }
 
   const problems: string[] = [];
-  for (const id of configured) {
+  const directIds = [
+    ...(config.entity ? [config.entity] : []),
+    ...(config.entities ?? []),
+  ];
+  for (const id of directIds) {
+    if (!isIncidentSource(id)) continue; // people and phones are not incident sources
+    if (!id.startsWith("geo_location.")) {
+      // The card draws only geo_location entities from entity/entities. A list
+      // sensor here is never expanded, so it must not read as an empty feed.
+      problems.push(`Not an incident entity: ${id}`);
+      continue;
+    }
+    const entity = hass.states?.[id];
+    if (!entity) problems.push(`Source not found: ${id}`);
+    else if (isFailed(id, entity.state)) problems.push(`Source unavailable: ${id}`);
+  }
+  for (const id of config.geo_location_sources ?? []) {
     const entity = hass.states?.[id];
     if (!entity) {
       problems.push(`Source not found: ${id}`);
     } else if (isFailed(id, entity.state)) {
       problems.push(`Source unavailable: ${id}`);
     } else if (
-      (config.geo_location_sources ?? []).includes(id) &&
       !Array.isArray(entity.attributes?.entity_ids) &&
       !Array.isArray(entity.attributes?.containing_entity_ids)
     ) {
@@ -84,7 +99,7 @@ export function describeSourceHealth(
   // IDs a legacy list source names but that cannot be drawn: missing from
   // hass.states, or with no coordinates. These are not an empty result.
   const listedIds = new Set<string>();
-  for (const id of configured) {
+  for (const id of config.geo_location_sources ?? []) {
     const sourceEntity = hass.states?.[id];
     if (!sourceEntity) continue;
     const attrs = sourceEntity.attributes ?? {};
@@ -94,6 +109,12 @@ export function describeSourceHealth(
         for (const listedId of value as string[]) listedIds.add(listedId);
       }
     }
+  }
+  // A directly configured incident with no coordinates is unresolved too, as
+  // the badge counts it (#121 F3). Polygon-only incidents are the example.
+  for (const id of directIds) {
+    // A missing direct ID is already "Source not found"; it is not also unresolved.
+    if (id.startsWith("geo_location.") && hass.states?.[id]) listedIds.add(id);
   }
   const listedCount = listedIds.size;
   let unresolvedCount = 0;
@@ -112,6 +133,12 @@ export function describeSourceHealth(
       problems.push(`No incidents reported by ${name}; source may be unavailable`);
     } else if (matches.every(([, entity]) => entity.state === "unavailable")) {
       problems.push(`Source unavailable: ${name}`);
+    } else {
+      for (const [matchId, entity] of matches) {
+        if (entity.state !== "unavailable" && !extractEntityMarkerData(matchId, entity)) {
+          unresolvedCount += 1;
+        }
+      }
     }
   }
 

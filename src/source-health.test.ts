@@ -75,7 +75,7 @@ describe("describeSourceHealth (#121)", () => {
 
   it("reports a healthy populated result with a count", () => {
     const hass = hassWith({
-      "geo_location.fire": { state: "12", attributes: {} },
+      "geo_location.fire": { state: "12", attributes: { latitude: -33.7, longitude: 150.3 } },
     });
     const health = describeSourceHealth(hass, { ...base, entities: ["geo_location.fire"] }, 1);
     expect(health.state).toBe("populated");
@@ -134,14 +134,14 @@ describe("describeSourceHealth geo_location and native sources (#121 repair)", (
     expect(health.problems).toEqual(["Source unavailable: ABC Feed"]);
   });
 
-  it("reports empty, not unavailable, when a native match is unknown with no coordinates and nothing is shown", () => {
+  it("reports unresolved, not No incidents, when a native match has no coordinates and nothing is shown (#121 F3)", () => {
     const hass = hassWith({
       "geo_location.a": { state: "unknown", attributes: { source: "ABC Feed" } },
     });
     const health = describeSourceHealth(hass, { ...base, native_geo_location_sources: ["ABC Feed"] }, 0);
-    expect(health.state).toBe("empty");
-    expect(health.message).toBe("No incidents");
-    expect(health.problems).toEqual([]);
+    expect(health.state).toBe("unavailable");
+    expect(health.message).toBe("1 incident unresolved");
+    expect(health.message).not.toBe("No incidents");
   });
 
   it("reports a populated native source with no problems", () => {
@@ -319,5 +319,40 @@ describe("describeSourceHealth round three (#121)", () => {
     ]);
     expect(health.message).toContain("sensor.a");
     expect(health.message).toContain("sensor.b");
+  });
+});
+
+describe("describeSourceHealth round four (#121)", () => {
+  it("F1: a person in unknown state is not a failed source", () => {
+    const hass = hassWith({
+      "person.a": { state: "unknown", attributes: {} },
+      "sensor.quiet": { state: "0", attributes: { entity_ids: [] } },
+    });
+    const health = describeSourceHealth(
+      hass,
+      { ...base, entities: ["person.a"], geo_location_sources: ["sensor.quiet"] },
+      0
+    );
+    expect(health.message).toBe("No incidents");
+    expect(health.problems).toEqual([]);
+  });
+
+  it("F2: a list sensor under entity is flagged, not read as incidents", () => {
+    const hass = hassWith({
+      "sensor.abc": { state: "1", attributes: { entity_ids: ["geo_location.a"] } },
+      "geo_location.a": { state: "4", attributes: { latitude: -33.7, longitude: 150.3 } },
+    });
+    const health = describeSourceHealth(hass, { ...base, entities: ["sensor.abc"] }, 0);
+    expect(health.state).not.toBe("empty");
+    expect(health.problems).toContain("Not an incident entity: sensor.abc");
+  });
+
+  it("F3: an incident with no coordinates is unresolved, not No incidents", () => {
+    const hass = hassWith({
+      "geo_location.polygon_only": { state: "5", attributes: {} },
+    });
+    const health = describeSourceHealth(hass, { ...base, entities: ["geo_location.polygon_only"] }, 0);
+    expect(health.state).toBe("unavailable");
+    expect(health.message).toBe("1 incident unresolved");
   });
 });

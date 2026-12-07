@@ -116,4 +116,39 @@ describe("ABCEmergencyMapCard source status while loading (#121 F3)", () => {
     expect(status?.textContent?.trim()).not.toBe("1 incident");
     expect(status?.textContent?.trim()).toBe("No incidents");
   });
+  it("counts a new native incident from current hass.states, not a stale index (#121 F4)", async () => {
+    const hass = {
+      states: {
+        "geo_location.new": {
+          state: "3",
+          attributes: { source: "ABC Emergency (New South Wales)", latitude: -33.7, longitude: 150.3 },
+        },
+      },
+      connection: {
+        subscribeEvents: vi.fn(async () => () => {}),
+        sendMessagePromise: vi.fn(async () => ({})),
+      },
+    };
+    card.setConfig({
+      type: "custom:abc-emergency-map-card",
+      native_geo_location_sources: ["ABC Emergency (New South Wales)"],
+    } as never);
+    // A stale index that has never seen geo_location.new.
+    (card as unknown as { _nativeSourceIndex: unknown })._nativeSourceIndex = {
+      apply() {},
+      getSourceNames() {
+        return [];
+      },
+      getEntityIds() {
+        return [];
+      },
+    };
+    card.hass = hass as never;
+    document.body.appendChild(card);
+    await card.updateComplete;
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+    const status = card.shadowRoot?.querySelector('[data-testid="source-status"]');
+    expect(status?.textContent?.trim()).toBe("1 incident");
+  });
 });
