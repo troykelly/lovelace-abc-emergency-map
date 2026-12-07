@@ -52,3 +52,35 @@ jobs:
           if [ $GZIP_KB -gt 500 ]; then
             echo "::warning::Bundle size is large (${GZIP_KB}KB gzipped). Target is <50KB gzipped."
           fi
+
+  browser-contract:
+    name: Browser contract (hermetic)
+    runs-on: ubuntu-latest
+    needs: build
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 9
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "20"
+          cache: "pnpm"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm run build
+
+      - name: Browser contract tests
+        env:
+          # Preinstalled on ubuntu-latest runners. The suite fails if it is missing.
+          CHROME_PATH: /usr/bin/google-chrome
+        run: pnpm run test:browser
