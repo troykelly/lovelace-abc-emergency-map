@@ -21,6 +21,7 @@
  */
 
 import { isCastEnvironment } from "./cast-compat";
+import * as BundledLeaflet from "leaflet";
 
 // Note: The global L declaration is in leaflet-types.d.ts
 
@@ -64,6 +65,8 @@ let leafletLoaded = false;
 
 /** Cached Leaflet CSS content for shadow DOM injection */
 let leafletCSSContent: string | null = null;
+/** In-flight CSS fetch shared by every caller in this document */
+let leafletCSSPromise: Promise<string> | null = null;
 
 /** Track which source was used successfully */
 let usedFallbackCDN = false;
@@ -157,8 +160,20 @@ async function fetchLeafletCSS(): Promise<string> {
     return leafletCSSContent;
   }
 
-  leafletCSSContent = await fetchCSSWithFallbacks();
-  return leafletCSSContent;
+  // Share one in-flight fetch so concurrent shadow roots fetch CSS once.
+  if (!leafletCSSPromise) {
+    leafletCSSPromise = fetchCSSWithFallbacks()
+      .then((css) => {
+        leafletCSSContent = css;
+        return css;
+      })
+      .catch((error: unknown) => {
+        // Allow a later caller to retry after a failed fetch.
+        leafletCSSPromise = null;
+        throw error;
+      });
+  }
+  return leafletCSSPromise;
 }
 
 /** Stylesheet links whose load event fired successfully */
@@ -441,6 +456,24 @@ async function triggerHALeafletLoad(): Promise<boolean> {
 
 /** Track if we loaded from HA's bundled Leaflet */
 let usedHALeaflet = false;
+/** Track if we loaded the Leaflet package bundled with this card */
+let usedBundledLeaflet = false;
+
+/**
+ * Exposes the Leaflet package bundled with this card as window.L.
+ *
+ * The package is imported statically, so it ships inside the card bundle
+ * and needs no network access.
+ *
+ * @throws Error if the bundled module does not expose a Leaflet version
+ */
+function loadBundledLeaflet(): void {
+  const bundled = (BundledLeaflet as unknown as { default?: unknown }).default ?? BundledLeaflet;
+  if (typeof (bundled as { version?: unknown }).version !== "string") {
+    throw new Error("Bundled Leaflet did not expose a version");
+  }
+  (window as unknown as { L: unknown }).L = bundled;
+}
 
 /**
  * Loads Leaflet script with multi-level fallback support.
@@ -468,6 +501,17 @@ async function loadScriptWithFallback(): Promise<void> {
   if (haLeafletLoaded) {
     usedHALeaflet = true;
     return;
+  }
+
+  // Strategy 3: Use the Leaflet package bundled with this card (no network)
+  try {
+    loadBundledLeaflet();
+    usedBundledLeaflet = true;
+    return;
+  } catch (bundledError) {
+    console.warn(
+      `ABC Emergency Map: Bundled Leaflet unavailable, trying CDN... (${bundledError})`
+    );
   }
 
   const errors: string[] = [];
@@ -574,6 +618,7 @@ export async function loadLeaflet(): Promise<typeof L> {
       // Build status message showing what sources were used
       const sources: string[] = [];
       if (usedHALeaflet) sources.push("HA bundled JS");
+      if (usedBundledLeaflet) sources.push("card bundled JS");
       if (usedHALocalCSS) sources.push("HA local CSS");
       if (usedFallbackCDN) sources.push("fallback CDN");
 
