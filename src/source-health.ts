@@ -132,8 +132,16 @@ export function describeSourceHealth(
     } else {
       // Non-unavailable matches join the same listed set as the legacy and
       // direct IDs, so each incident is counted once (#121 round five).
+      // An unavailable match among healthy ones is a failed incident, so the
+      // source is partial, not populated (#121 F1). A direct report of the same
+      // entity is not repeated.
       for (const [matchId, entity] of matches) {
-        if (entity.state !== "unavailable") listedIds.add(matchId);
+        if (entity.state !== "unavailable") {
+          listedIds.add(matchId);
+          continue;
+        }
+        const line = `Source unavailable: ${matchId}`;
+        if (!problems.includes(line)) problems.push(line);
       }
     }
   }

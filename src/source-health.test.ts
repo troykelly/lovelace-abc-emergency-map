@@ -144,6 +144,17 @@ describe("describeSourceHealth geo_location and native sources (#121 repair)", (
     expect(health.message).not.toBe("No incidents");
   });
 
+  it("reports partial, not populated, when a native source has one healthy and one unavailable incident (#121 F1)", () => {
+    const hass = hassWith({
+      "geo_location.ok": { state: "1", attributes: { source: "ABC Feed", latitude: -33, longitude: 151 } },
+      "geo_location.down": { state: "unavailable", attributes: { source: "ABC Feed", latitude: -34, longitude: 150 } },
+    });
+    const health = describeSourceHealth(hass, { ...base, native_geo_location_sources: ["ABC Feed"] }, 1);
+    expect(health.state).toBe("partial");
+    expect(health.message).not.toBe("No source problems detected");
+    expect(health.problems).toContain("Source unavailable: geo_location.down");
+  });
+
   it("reports a populated native source with no problems", () => {
     const hass = hassWith({
       "geo_location.a": { state: "unknown", attributes: { source: "ABC Feed", latitude: -33, longitude: 151 } },
