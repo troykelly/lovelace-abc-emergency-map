@@ -356,3 +356,31 @@ describe("describeSourceHealth round four (#121)", () => {
     expect(health.message).toBe("1 incident unresolved");
   });
 });
+
+describe("describeSourceHealth native listed count (#121 round five)", () => {
+  it("A: counts native matches in the listed total, so the ratio is consistent", () => {
+    const src = "ABC Feed";
+    const hass = hassWith({
+      "geo_location.a": { state: "1", attributes: { source: src, latitude: -33.7, longitude: 150.3 } },
+      "geo_location.b": { state: "2", attributes: { source: src, latitude: -33.8, longitude: 150.4 } },
+      "geo_location.poly": { state: "3", attributes: { source: src } },
+    });
+    const health = describeSourceHealth(hass, { ...base, native_geo_location_sources: [src] }, 2);
+    expect(health.state).toBe("partial");
+    expect(health.message).toBe("2 incidents. 1 of 3 listed incidents unresolved");
+  });
+
+  it("B: an entity listed directly and matched by a native source is counted once", () => {
+    const src = "ABC Feed";
+    const hass = hassWith({
+      "geo_location.x": { state: "4", attributes: { source: src } },
+    });
+    const health = describeSourceHealth(
+      hass,
+      { ...base, entities: ["geo_location.x"], native_geo_location_sources: [src] },
+      0
+    );
+    expect(health.message).toBe("1 incident unresolved");
+    expect(health.message).not.toBe("2 incidents unresolved");
+  });
+});

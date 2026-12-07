@@ -116,13 +116,6 @@ export function describeSourceHealth(
     // A missing direct ID is already "Source not found"; it is not also unresolved.
     if (id.startsWith("geo_location.") && hass.states?.[id]) listedIds.add(id);
   }
-  const listedCount = listedIds.size;
-  let unresolvedCount = 0;
-  for (const listedId of listedIds) {
-    const entity = hass.states?.[listedId];
-    if (!entity || !extractEntityMarkerData(listedId, entity)) unresolvedCount += 1;
-  }
-
   // A native source is a name matched against geo_location source attributes.
   // A name with no match is a misconfiguration. A name whose matches are all
   // unavailable is a failed source.
@@ -134,12 +127,19 @@ export function describeSourceHealth(
     } else if (matches.every(([, entity]) => entity.state === "unavailable")) {
       problems.push(`Source unavailable: ${name}`);
     } else {
+      // Non-unavailable matches join the same listed set as the legacy and
+      // direct IDs, so each incident is counted once (#121 round five).
       for (const [matchId, entity] of matches) {
-        if (entity.state !== "unavailable" && !extractEntityMarkerData(matchId, entity)) {
-          unresolvedCount += 1;
-        }
+        if (entity.state !== "unavailable") listedIds.add(matchId);
       }
     }
+  }
+
+  const listedCount = listedIds.size;
+  let unresolvedCount = 0;
+  for (const listedId of listedIds) {
+    const entity = hass.states?.[listedId];
+    if (!entity || !extractEntityMarkerData(listedId, entity)) unresolvedCount += 1;
   }
 
   const countText = shownCount === 1 ? "1 incident" : `${shownCount} incidents`;
