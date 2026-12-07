@@ -91,4 +91,29 @@ describe("ABCEmergencyMapCard source status while loading (#121 F3)", () => {
     const status = card.shadowRoot?.querySelector('[data-testid="source-status"]');
     expect(status?.textContent?.trim()).toBe("1 incident");
   });
+  it("does not count a person entity as an incident in the status (#121)", async () => {
+    const hass = {
+      states: {
+        "person.alex": { state: "home", attributes: { latitude: -33.7, longitude: 150.3 } },
+        "sensor.quiet": { state: "0", attributes: { entity_ids: [] } },
+      },
+      connection: {
+        subscribeEvents: vi.fn(async () => () => {}),
+        sendMessagePromise: vi.fn(async () => ({})),
+      },
+    };
+    card.setConfig({
+      type: "custom:abc-emergency-map-card",
+      entities: ["person.alex"],
+      geo_location_sources: ["sensor.quiet"],
+    } as never);
+    card.hass = hass as never;
+    document.body.appendChild(card);
+    await card.updateComplete;
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+    const status = card.shadowRoot?.querySelector('[data-testid="source-status"]');
+    expect(status?.textContent?.trim()).not.toBe("1 incident");
+    expect(status?.textContent?.trim()).toBe("No incidents");
+  });
 });

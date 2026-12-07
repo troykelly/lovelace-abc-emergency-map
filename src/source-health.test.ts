@@ -119,8 +119,8 @@ describe("describeSourceHealth geo_location and native sources (#121 repair)", (
     const health = describeSourceHealth(hass, { ...base, native_geo_location_sources: ["Missing Feed"] }, 0);
     expect(health.state).toBe("unavailable");
     expect(health.state).not.toBe("empty");
-    expect(health.problems).toEqual(["Source not found: Missing Feed"]);
-    expect(health.message).toBe("Source not found: Missing Feed");
+    expect(health.problems).toEqual(["No incidents reported by Missing Feed; source may be unavailable"]);
+    expect(health.message).toBe("No incidents reported by Missing Feed; source may be unavailable");
   });
 
   it("reports unavailable, not No incidents, when every native match is unavailable and none is shown", () => {
@@ -226,5 +226,51 @@ describe("describeSourceHealth unresolved IDs (#121 review)", () => {
     const health = describeSourceHealth(hass, { ...base, geo_location_sources: ["sensor.abc_fire"] }, 0);
     expect(health.state).toBe("unavailable");
     expect(health.message).toBe("1 incident unresolved");
+  });
+});
+
+describe("describeSourceHealth review fixes (#121)", () => {
+  it("A: counts one missing ID once when two sensors list it", () => {
+    const hass = hassWith({
+      "sensor.one": { state: "1", attributes: { entity_ids: ["geo_location.gone"] } },
+      "sensor.two": { state: "1", attributes: { entity_ids: ["geo_location.gone"] } },
+    });
+    const health = describeSourceHealth(
+      hass,
+      { ...base, geo_location_sources: ["sensor.one", "sensor.two"] },
+      0
+    );
+    expect(health.message).toBe("1 incident unresolved");
+  });
+
+  it("B: reports a failed source alongside unresolved IDs, in the message and problems", () => {
+    const hass = hassWith({
+      "sensor.a": {
+        state: "2",
+        attributes: { entity_ids: ["geo_location.x", "geo_location.gone"] },
+      },
+      "geo_location.x": { state: "4", attributes: { latitude: -33.7, longitude: 150.3 } },
+      "sensor.b": { state: "unavailable", attributes: {} },
+    });
+    const health = describeSourceHealth(
+      hass,
+      { ...base, geo_location_sources: ["sensor.a", "sensor.b"] },
+      1
+    );
+    expect(health.state).toBe("partial");
+    expect(health.message).toContain("1 of 2 listed incidents unresolved");
+    expect(health.message).toContain("Source unavailable: sensor.b");
+    expect(health.problems).toContain("Source unavailable: sensor.b");
+  });
+
+  it("D: a native name with no current entities is not reported as misconfigured", () => {
+    const health = describeSourceHealth(
+      hassWith({}),
+      { ...base, native_geo_location_sources: ["ABC Emergency (New South Wales)"] },
+      0
+    );
+    expect(health.message).not.toMatch(/not found/i);
+    expect(health.message).toMatch(/no incidents reported/i);
+    expect(health.message).toMatch(/may be unavailable/i);
   });
 });

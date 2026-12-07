@@ -488,7 +488,11 @@ export class ABCEmergencyMapCard extends LitElement {
       return;
     }
     const index = this._nativeSourceIndex ?? new NativeGeoLocationSourceIndex(this.hass.states);
-    const shown = getAllEntities(this.hass, this._config, index).length;
+    // Count only drawn geo_location incidents, as the badge does. A person or
+    // device_tracker entity in the same config is not an incident (#121).
+    const shown = getAllEntities(this.hass, this._config, index).filter((entity) =>
+      entity.entityId.startsWith("geo_location.")
+    ).length;
     const health = describeSourceHealth(this.hass, this._config, shown);
     if (this._sourceStatusMessage !== health.message) {
       this._sourceStatusMessage = health.message;

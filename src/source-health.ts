@@ -70,22 +70,23 @@ export function describeSourceHealth(
 
   // IDs a legacy list source names but that cannot be drawn: missing from
   // hass.states, or with no coordinates. These are not an empty result.
-  let listedCount = 0;
-  let unresolvedCount = 0;
+  const listedIds = new Set<string>();
   for (const id of configured) {
     const sourceEntity = hass.states?.[id];
     if (!sourceEntity) continue;
-    const listed = [
-      ...(Array.isArray(sourceEntity.attributes?.entity_ids) ? sourceEntity.attributes.entity_ids : []),
-      ...(Array.isArray(sourceEntity.attributes?.containing_entity_ids)
-        ? sourceEntity.attributes.containing_entity_ids
-        : []),
-    ] as string[];
-    for (const listedId of new Set(listed)) {
-      listedCount += 1;
-      const entity = hass.states?.[listedId];
-      if (!entity || !extractEntityMarkerData(listedId, entity)) unresolvedCount += 1;
+    const attrs = sourceEntity.attributes ?? {};
+    for (const key of ["entity_ids", "containing_entity_ids"]) {
+      const value = attrs[key];
+      if (Array.isArray(value)) {
+        for (const listedId of value as string[]) listedIds.add(listedId);
+      }
     }
+  }
+  const listedCount = listedIds.size;
+  let unresolvedCount = 0;
+  for (const listedId of listedIds) {
+    const entity = hass.states?.[listedId];
+    if (!entity || !extractEntityMarkerData(listedId, entity)) unresolvedCount += 1;
   }
 
   // A native source is a name matched against geo_location source attributes.
@@ -95,7 +96,7 @@ export function describeSourceHealth(
   for (const name of nativeSources) {
     const matches = geoStates.filter(([, entity]) => entity.attributes?.source === name);
     if (matches.length === 0) {
-      problems.push(`Source not found: ${name}`);
+      problems.push(`No incidents reported by ${name}; source may be unavailable`);
     } else if (matches.every(([, entity]) => entity.state === "unavailable")) {
       problems.push(`Source unavailable: ${name}`);
     }
@@ -105,15 +106,19 @@ export function describeSourceHealth(
   const unresolvedText =
     unresolvedCount === 1 ? "1 incident unresolved" : `${unresolvedCount} incidents unresolved`;
 
-  if (unresolvedCount > 0 && shownCount === 0) {
-    return { state: "unavailable", message: unresolvedText, problems: [unresolvedText] };
-  }
-
-  if (unresolvedCount > 0 && shownCount > 0) {
+  if (unresolvedCount > 0) {
+    const unresolvedLine =
+      shownCount === 0 && problems.length === 0
+        ? unresolvedText
+        : `${unresolvedCount} of ${listedCount} listed incidents unresolved`;
+    const allProblems = [unresolvedLine, ...problems];
+    if (shownCount === 0) {
+      return { state: "unavailable", message: allProblems.join(". "), problems: allProblems };
+    }
     return {
       state: "partial",
-      message: `${countText}. ${unresolvedCount} of ${listedCount} listed incidents unresolved`,
-      problems: [`${unresolvedCount} of ${listedCount} listed incidents unresolved`],
+      message: [countText, ...allProblems].join(". "),
+      problems: allProblems,
     };
   }
 
