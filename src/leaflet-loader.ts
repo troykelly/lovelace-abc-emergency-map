@@ -22,6 +22,7 @@
 
 import { isCastEnvironment } from "./cast-compat";
 import * as BundledLeaflet from "leaflet";
+import BUNDLED_LEAFLET_CSS from "virtual:leaflet-css";
 
 // Note: The global L declaration is in leaflet-types.d.ts
 
@@ -77,8 +78,9 @@ let usedHALocalCSS = false;
  *
  * Strategy:
  * 1. Try HA's local CSS first (no external dependencies)
- * 2. Fall back to primary CDN (unpkg.com)
- * 3. Fall back to secondary CDN (jsdelivr.net)
+ * 2. Bundled stylesheet from this card's leaflet package (no network)
+ * 3. Fall back to primary CDN (unpkg.com)
+ * 4. Fall back to secondary CDN (jsdelivr.net)
  *
  * @returns Promise that resolves with the CSS content
  */
@@ -105,7 +107,13 @@ async function fetchCSSWithFallbacks(): Promise<string> {
     );
   }
 
-  // Strategy 2: Try primary CDN
+  // Strategy 2: Bundled stylesheet from this card's own leaflet package (no network)
+  if (BUNDLED_LEAFLET_CSS) {
+    console.log("ABC Emergency Map: Using bundled Leaflet CSS");
+    return BUNDLED_LEAFLET_CSS;
+  }
+
+  // Strategy 3: Try primary CDN
   try {
     console.log(`ABC Emergency Map: Trying primary CDN ${LEAFLET_CSS_URL}`);
     const response = await fetch(LEAFLET_CSS_URL);
@@ -121,7 +129,7 @@ async function fetchCSSWithFallbacks(): Promise<string> {
     );
   }
 
-  // Strategy 3: Try fallback CDN
+  // Strategy 4: Try fallback CDN
   try {
     console.log(`ABC Emergency Map: Trying fallback CDN ${LEAFLET_CSS_URL_FALLBACK}`);
     const response = await fetch(LEAFLET_CSS_URL_FALLBACK);
@@ -150,8 +158,9 @@ async function fetchCSSWithFallbacks(): Promise<string> {
  *
  * Loading order:
  * 1. HA's local CSS (best for Cast)
- * 2. Primary CDN (unpkg.com)
- * 3. Fallback CDN (jsdelivr.net)
+ * 2. Bundled stylesheet from this card's leaflet package (no network)
+ * 3. Primary CDN (unpkg.com)
+ * 4. Fallback CDN (jsdelivr.net)
  *
  * @returns Promise that resolves with the CSS content
  */
@@ -280,8 +289,9 @@ export function loadCSS(url: string, integrity: string, isLocal: boolean = false
  *
  * Strategy:
  * 1. Try HA's local CSS (no external dependencies, best for Cast)
- * 2. Fall back to primary CDN (unpkg.com)
- * 3. Fall back to secondary CDN (jsdelivr.net)
+ * 2. Bundled stylesheet from this card's leaflet package (no network)
+ * 3. Fall back to primary CDN (unpkg.com)
+ * 4. Fall back to secondary CDN (jsdelivr.net)
  *
  * @returns Promise that resolves when CSS is loaded
  */
@@ -299,7 +309,16 @@ export async function loadCSSWithFallback(): Promise<void> {
     console.log("ABC Emergency Map: HA local CSS link failed, trying CDN...");
   }
 
-  // Strategy 2: Try primary CDN
+  // Strategy 2: Bundled stylesheet, inlined into the document (no network)
+  try {
+    injectBundledLeafletCSSIntoDocument();
+    console.log("ABC Emergency Map: Using bundled Leaflet CSS");
+    return;
+  } catch (bundledError) {
+    errors.push(`Bundled: ${bundledError}`);
+  }
+
+  // Strategy 3: Try primary CDN
   try {
     await loadCSS(LEAFLET_CSS_URL, LEAFLET_CSS_INTEGRITY);
     console.log("ABC Emergency Map: Loaded primary CDN CSS");
@@ -309,7 +328,7 @@ export async function loadCSSWithFallback(): Promise<void> {
     console.warn("ABC Emergency Map: Primary CDN CSS failed, trying fallback...");
   }
 
-  // Strategy 3: Try fallback CDN
+  // Strategy 4: Try fallback CDN
   try {
     await loadCSS(LEAFLET_CSS_URL_FALLBACK, LEAFLET_CSS_INTEGRITY);
     usedFallbackCDN = true;
@@ -322,6 +341,18 @@ export async function loadCSSWithFallback(): Promise<void> {
   throw new Error(
     `Failed to load Leaflet CSS from all sources: ${errors.join("; ")}`
   );
+}
+
+/**
+ * Inlines the bundled Leaflet stylesheet into the document head, once.
+ * Used when HA's local CSS and both CDNs are unreachable.
+ */
+function injectBundledLeafletCSSIntoDocument(): void {
+  if (document.head.querySelector("style[data-leaflet-css-bundled]")) return;
+  const style = document.createElement("style");
+  style.setAttribute("data-leaflet-css-bundled", "true");
+  style.textContent = BUNDLED_LEAFLET_CSS;
+  document.head.appendChild(style);
 }
 
 /**
