@@ -59,7 +59,7 @@ describe("ABCEmergencyMapCard source status while loading (#121 F3)", () => {
 
     const status = card.shadowRoot?.querySelector('[data-testid="source-status"]');
     expect(status).not.toBeNull();
-    expect(status?.textContent?.trim()).toBe("1 incident");
+    expect(status?.textContent?.trim()).toBe("No source problems detected");
     expect(status?.getAttribute("role")).toBe("status");
     expect(status?.textContent).not.toMatch(/-?\d+\.\d+/);
   });
@@ -89,7 +89,7 @@ describe("ABCEmergencyMapCard source status while loading (#121 F3)", () => {
     await new Promise<void>((resolve) => setTimeout(resolve, 0));
 
     const status = card.shadowRoot?.querySelector('[data-testid="source-status"]');
-    expect(status?.textContent?.trim()).toBe("1 incident");
+    expect(status?.textContent?.trim()).toBe("No source problems detected");
   });
   it("does not count a person entity as an incident in the status (#121)", async () => {
     const hass = {
@@ -113,7 +113,7 @@ describe("ABCEmergencyMapCard source status while loading (#121 F3)", () => {
     await new Promise<void>((resolve) => setTimeout(resolve, 0));
 
     const status = card.shadowRoot?.querySelector('[data-testid="source-status"]');
-    expect(status?.textContent?.trim()).not.toBe("1 incident");
+    expect(status?.textContent?.trim()).not.toMatch(/\d+ incident/);
     expect(status?.textContent?.trim()).toBe("No incidents");
   });
   it("counts a new native incident from current hass.states, not a stale index (#121 F4)", async () => {
@@ -149,6 +149,6 @@ describe("ABCEmergencyMapCard source status while loading (#121 F3)", () => {
     await new Promise<void>((resolve) => setTimeout(resolve, 0));
 
     const status = card.shadowRoot?.querySelector('[data-testid="source-status"]');
-    expect(status?.textContent?.trim()).toBe("1 incident");
+    expect(status?.textContent?.trim()).toBe("No source problems detected");
   });
 });

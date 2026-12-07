@@ -70,7 +70,7 @@ describe("describeSourceHealth (#121)", () => {
       2
     );
     expect(health.state).toBe("partial");
-    expect(health.message).toBe("2 incidents. Source unavailable: sensor.b");
+    expect(health.message).toBe("Source unavailable: sensor.b");
   });
 
   it("reports a healthy populated result with a count", () => {
@@ -79,7 +79,7 @@ describe("describeSourceHealth (#121)", () => {
     });
     const health = describeSourceHealth(hass, { ...base, entities: ["geo_location.fire"] }, 1);
     expect(health.state).toBe("populated");
-    expect(health.message).toBe("1 incident");
+    expect(health.message).toBe("No source problems detected");
   });
 
   it("keeps location data out of the status text", () => {
@@ -101,7 +101,7 @@ describe("describeSourceHealth geo_location and native sources (#121 repair)", (
     });
     const health = describeSourceHealth(hass, { ...base, entities: ["geo_location.fire"] }, 1);
     expect(health.state).toBe("populated");
-    expect(health.message).toBe("1 incident");
+    expect(health.message).toBe("No source problems detected");
     expect(health.problems).toEqual([]);
   });
 
@@ -150,7 +150,7 @@ describe("describeSourceHealth geo_location and native sources (#121 repair)", (
     });
     const health = describeSourceHealth(hass, { ...base, native_geo_location_sources: ["ABC Feed"] }, 1);
     expect(health.state).toBe("populated");
-    expect(health.message).toBe("1 incident");
+    expect(health.message).toBe("No source problems detected");
     expect(health.problems).toEqual([]);
   });
 
@@ -185,7 +185,7 @@ describe("describeSourceHealth geo_location and native sources (#121 repair)", (
     };
     const health = describeSourceHealth(hass, config, 1);
     expect(health.state).toBe("populated");
-    expect(health.message).toBe("1 incident");
+    expect(health.message).toBe("No source problems detected");
     expect(health.problems).toEqual([]);
   });
 });
@@ -215,7 +215,7 @@ describe("describeSourceHealth unresolved IDs (#121 review)", () => {
     });
     const health = describeSourceHealth(hass, { ...base, geo_location_sources: ["sensor.abc_fire"] }, 2);
     expect(health.state).toBe("partial");
-    expect(health.message).toBe("2 incidents. 1 of 3 listed incidents unresolved");
+    expect(health.message).toBe("1 of 3 listed incidents unresolved");
   });
 
   it("counts a listed ID with no coordinates as unresolved", () => {
@@ -367,7 +367,7 @@ describe("describeSourceHealth native listed count (#121 round five)", () => {
     });
     const health = describeSourceHealth(hass, { ...base, native_geo_location_sources: [src] }, 2);
     expect(health.state).toBe("partial");
-    expect(health.message).toBe("2 incidents. 1 of 3 listed incidents unresolved");
+    expect(health.message).toBe("1 of 3 listed incidents unresolved");
   });
 
   it("B: an entity listed directly and matched by a native source is counted once", () => {

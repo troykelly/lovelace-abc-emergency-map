@@ -145,7 +145,6 @@ export function describeSourceHealth(
     if (!entity || !extractEntityMarkerData(listedId, entity)) unresolvedCount += 1;
   }
 
-  const countText = shownCount === 1 ? "1 incident" : `${shownCount} incidents`;
   const unresolvedText =
     unresolvedCount === 1 ? "1 incident unresolved" : `${unresolvedCount} incidents unresolved`;
 
@@ -160,7 +159,7 @@ export function describeSourceHealth(
     }
     return {
       state: "partial",
-      message: [countText, ...allProblems].join(". "),
+      message: allProblems.join(". "),
       problems: allProblems,
     };
   }
@@ -176,7 +175,7 @@ export function describeSourceHealth(
   if (problems.length > 0) {
     return {
       state: "partial",
-      message: [countText, ...problems].join(". "),
+      message: problems.join(". "),
       problems,
     };
   }
@@ -185,7 +184,9 @@ export function describeSourceHealth(
     return { state: "empty", message: "No incidents", problems: [] };
   }
 
-  return { state: "populated", message: countText, problems: [] };
+  // The on-map badge carries the incident count (#128); this row states only
+  // source health, so the count is never shown twice (#121 design panel).
+  return { state: "populated", message: "No source problems detected", problems: [] };
 }
 
 /**
