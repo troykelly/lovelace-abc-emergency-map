@@ -13,25 +13,6 @@ vi.mock("./leaflet-loader", () => ({
   loadLeaflet: vi.fn(() => new Promise(() => {})),
   injectLeafletCSS: vi.fn(async () => {}),
 }));
-vi.mock("./entity-markers", () => ({
-  EntityMarkerManager: class {
-    setZoomVisibility() {}
-    destroy() {}
-    getMarkerPositions() {
-      return [];
-    }
-  },
-  NativeGeoLocationSourceIndex: class {
-    apply() {}
-    getSourceNames() {
-      return [];
-    }
-    getEntityIds() {
-      return [];
-    }
-  },
-  getAllEntities: () => [{ entityId: "geo_location.fire" }],
-}));
 vi.mock("./zone-renderer", () => ({
   ZoneManager: class {
     updateConfig() {}
@@ -81,5 +62,33 @@ describe("ABCEmergencyMapCard source status while loading (#121 F3)", () => {
     expect(status?.textContent?.trim()).toBe("1 incident");
     expect(status?.getAttribute("role")).toBe("status");
     expect(status?.textContent).not.toMatch(/-?\d+\.\d+/);
+  });
+  it("shows one incident, not two, when the same entity is listed by several sources (#121)", async () => {
+    const hass = {
+      states: {
+        "geo_location.shared": {
+          state: "12",
+          attributes: { source: "ABC Emergency (New South Wales)", latitude: -33.7, longitude: 150.3 },
+        },
+        "sensor.legacy": { state: "1", attributes: { entity_ids: ["geo_location.shared"] } },
+      },
+      connection: {
+        subscribeEvents: vi.fn(async () => () => {}),
+        sendMessagePromise: vi.fn(async () => ({})),
+      },
+    };
+    card.setConfig({
+      type: "custom:abc-emergency-map-card",
+      entities: ["geo_location.shared"],
+      geo_location_sources: ["sensor.legacy"],
+      native_geo_location_sources: ["ABC Emergency (New South Wales)"],
+    } as never);
+    card.hass = hass as never;
+    document.body.appendChild(card);
+    await card.updateComplete;
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+    const status = card.shadowRoot?.querySelector('[data-testid="source-status"]');
+    expect(status?.textContent?.trim()).toBe("1 incident");
   });
 });

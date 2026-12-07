@@ -7,6 +7,7 @@
 
 import type { HomeAssistant } from "custom-card-helpers";
 import type { ABCEmergencyMapCardConfig } from "./types";
+import { extractEntityMarkerData } from "./entity-markers";
 
 export type SourceHealthState =
   | "not-configured"
@@ -67,6 +68,26 @@ export function describeSourceHealth(
     }
   }
 
+  // IDs a legacy list source names but that cannot be drawn: missing from
+  // hass.states, or with no coordinates. These are not an empty result.
+  let listedCount = 0;
+  let unresolvedCount = 0;
+  for (const id of configured) {
+    const sourceEntity = hass.states?.[id];
+    if (!sourceEntity) continue;
+    const listed = [
+      ...(Array.isArray(sourceEntity.attributes?.entity_ids) ? sourceEntity.attributes.entity_ids : []),
+      ...(Array.isArray(sourceEntity.attributes?.containing_entity_ids)
+        ? sourceEntity.attributes.containing_entity_ids
+        : []),
+    ] as string[];
+    for (const listedId of new Set(listed)) {
+      listedCount += 1;
+      const entity = hass.states?.[listedId];
+      if (!entity || !extractEntityMarkerData(listedId, entity)) unresolvedCount += 1;
+    }
+  }
+
   // A native source is a name matched against geo_location source attributes.
   // A name with no match is a misconfiguration. A name whose matches are all
   // unavailable is a failed source.
@@ -81,6 +102,20 @@ export function describeSourceHealth(
   }
 
   const countText = shownCount === 1 ? "1 incident" : `${shownCount} incidents`;
+  const unresolvedText =
+    unresolvedCount === 1 ? "1 incident unresolved" : `${unresolvedCount} incidents unresolved`;
+
+  if (unresolvedCount > 0 && shownCount === 0) {
+    return { state: "unavailable", message: unresolvedText, problems: [unresolvedText] };
+  }
+
+  if (unresolvedCount > 0 && shownCount > 0) {
+    return {
+      state: "partial",
+      message: `${countText}. ${unresolvedCount} of ${listedCount} listed incidents unresolved`,
+      problems: [`${unresolvedCount} of ${listedCount} listed incidents unresolved`],
+    };
+  }
 
   if (problems.length > 0 && shownCount === 0) {
     return {
@@ -103,4 +138,20 @@ export function describeSourceHealth(
   }
 
   return { state: "populated", message: countText, problems: [] };
+}
+
+/**
+ * Decorative icon for each state (#121). Colour is never the only signal,
+ * so the status text always carries the meaning too.
+ */
+export function sourceStatusIcon(state: string | undefined): string {
+  switch (state) {
+    case "unavailable":
+    case "partial":
+      return "mdi:alert-circle-outline";
+    case "empty":
+      return "mdi:information-outline";
+    default:
+      return "mdi:information-outline";
+  }
 }

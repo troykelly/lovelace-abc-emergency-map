@@ -9,7 +9,7 @@ import { LitElement, html, PropertyValues, TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import type { HomeAssistant } from "custom-card-helpers";
 import { styles } from "./styles";
-import { describeSourceHealth } from "./source-health";
+import { describeSourceHealth, sourceStatusIcon } from "./source-health";
 import type { ABCEmergencyMapCardConfig, TileProviderConfig } from "./types";
 import {
   DEFAULT_DARK_MODE,
@@ -61,6 +61,8 @@ export class ABCEmergencyMapCard extends LitElement {
   @state() private _errorMessage?: string;
   /** Visible plain-text source status (#121). Stored as a string so equal text does not re-render. */
   @state() private _sourceStatusMessage?: string;
+  /** Source health state behind the status line, for its icon (#121). */
+  @state() private _sourceStatusState?: string;
   @state() private _currentDarkMode: boolean = false;
 
   /** Leaflet map instance */
@@ -246,7 +248,10 @@ export class ABCEmergencyMapCard extends LitElement {
           `
           : ""}
         ${this._sourceStatusMessage
-          ? html`<div class="source-status" role="status" data-testid="source-status">${this._sourceStatusMessage}</div>`
+          ? html`<div class="source-status" role="status" data-testid="source-status" data-state="${this._sourceStatusState ?? ""}">
+              <ha-icon aria-hidden="true" icon="${sourceStatusIcon(this._sourceStatusState)}"></ha-icon>
+              <span>${this._sourceStatusMessage}</span>
+            </div>`
           : ""}
         <div
           class="map-wrapper"
@@ -487,6 +492,9 @@ export class ABCEmergencyMapCard extends LitElement {
     const health = describeSourceHealth(this.hass, this._config, shown);
     if (this._sourceStatusMessage !== health.message) {
       this._sourceStatusMessage = health.message;
+    }
+    if (this._sourceStatusState !== health.state) {
+      this._sourceStatusState = health.state;
     }
   }
 

@@ -61,6 +61,7 @@ describe("describeSourceHealth (#121)", () => {
   it("reports incidents and a failing source together when some sources are healthy", () => {
     const hass = hassWith({
       "sensor.a": { state: "2", attributes: { entity_ids: ["geo_location.x"] } },
+      "geo_location.x": { state: "4", attributes: { latitude: -33.7, longitude: 150.3 } },
       "sensor.b": { state: "unavailable", attributes: {} },
     });
     const health = describeSourceHealth(
@@ -157,7 +158,10 @@ describe("describeSourceHealth geo_location and native sources (#121 repair)", (
     const config = { ...base, geo_location_sources: ["sensor.abc_fire"] };
     const down = hassWith({ "sensor.abc_fire": { state: "unavailable", attributes: {} } });
     const empty = hassWith({ "sensor.abc_fire": { state: "0", attributes: { entity_ids: [] } } });
-    const up = hassWith({ "sensor.abc_fire": { state: "1", attributes: { entity_ids: ["geo_location.a"] } } });
+    const up = hassWith({
+      "sensor.abc_fire": { state: "1", attributes: { entity_ids: ["geo_location.a"] } },
+      "geo_location.a": { state: "4", attributes: { latitude: -33.7, longitude: 150.3 } },
+    });
 
     expect(describeSourceHealth(down, config, 0).state).toBe("unavailable");
     expect(describeSourceHealth(empty, config, 0).state).toBe("empty");
@@ -167,7 +171,10 @@ describe("describeSourceHealth geo_location and native sources (#121 repair)", (
 
   it("keeps the same result when one incident is listed by several configured sources", () => {
     const hass = hassWith({
-      "geo_location.shared": { state: "12", attributes: { source: "ABC Emergency (New South Wales)" } },
+      "geo_location.shared": {
+        state: "12",
+        attributes: { source: "ABC Emergency (New South Wales)", latitude: -33.7, longitude: 150.3 },
+      },
       "sensor.legacy": { state: "1", attributes: { entity_ids: ["geo_location.shared"] } },
     });
     const config = {
@@ -180,5 +187,44 @@ describe("describeSourceHealth geo_location and native sources (#121 repair)", (
     expect(health.state).toBe("populated");
     expect(health.message).toBe("1 incident");
     expect(health.problems).toEqual([]);
+  });
+});
+
+describe("describeSourceHealth unresolved IDs (#121 review)", () => {
+  it("does not say No incidents when a legacy sensor lists IDs that cannot be resolved", () => {
+    const hass = hassWith({
+      "sensor.abc_fire": {
+        state: "3",
+        attributes: { entity_ids: ["geo_location.a", "geo_location.b", "geo_location.c"] },
+      },
+    });
+    const health = describeSourceHealth(hass, { ...base, geo_location_sources: ["sensor.abc_fire"] }, 0);
+    expect(health.state).toBe("unavailable");
+    expect(health.message).toBe("3 incidents unresolved");
+    expect(health.message).not.toBe("No incidents");
+  });
+
+  it("reports partially unresolved IDs as partial with the resolved count", () => {
+    const hass = hassWith({
+      "sensor.abc_fire": {
+        state: "2",
+        attributes: { entity_ids: ["geo_location.a", "geo_location.b", "geo_location.gone"] },
+      },
+      "geo_location.a": { state: "5", attributes: { latitude: -33.7, longitude: 150.3 } },
+      "geo_location.b": { state: "7", attributes: { latitude: -33.8, longitude: 150.4 } },
+    });
+    const health = describeSourceHealth(hass, { ...base, geo_location_sources: ["sensor.abc_fire"] }, 2);
+    expect(health.state).toBe("partial");
+    expect(health.message).toBe("2 incidents. 1 of 3 listed incidents unresolved");
+  });
+
+  it("counts a listed ID with no coordinates as unresolved", () => {
+    const hass = hassWith({
+      "sensor.abc_fire": { state: "1", attributes: { entity_ids: ["geo_location.nocoords"] } },
+      "geo_location.nocoords": { state: "5", attributes: {} },
+    });
+    const health = describeSourceHealth(hass, { ...base, geo_location_sources: ["sensor.abc_fire"] }, 0);
+    expect(health.state).toBe("unavailable");
+    expect(health.message).toBe("1 incident unresolved");
   });
 });
