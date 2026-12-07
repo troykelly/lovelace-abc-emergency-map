@@ -152,4 +152,33 @@ describe("describeSourceHealth geo_location and native sources (#121 repair)", (
     expect(health.message).toBe("1 incident");
     expect(health.problems).toEqual([]);
   });
+
+  it("recovers unavailable, then empty, then populated on the same source", () => {
+    const config = { ...base, geo_location_sources: ["sensor.abc_fire"] };
+    const down = hassWith({ "sensor.abc_fire": { state: "unavailable", attributes: {} } });
+    const empty = hassWith({ "sensor.abc_fire": { state: "0", attributes: { entity_ids: [] } } });
+    const up = hassWith({ "sensor.abc_fire": { state: "1", attributes: { entity_ids: ["geo_location.a"] } } });
+
+    expect(describeSourceHealth(down, config, 0).state).toBe("unavailable");
+    expect(describeSourceHealth(empty, config, 0).state).toBe("empty");
+    expect(describeSourceHealth(up, config, 1).state).toBe("populated");
+    expect(describeSourceHealth(down, config, 0).state).toBe("unavailable");
+  });
+
+  it("keeps the same result when one incident is listed by several configured sources", () => {
+    const hass = hassWith({
+      "geo_location.shared": { state: "12", attributes: { source: "ABC Emergency (New South Wales)" } },
+      "sensor.legacy": { state: "1", attributes: { entity_ids: ["geo_location.shared"] } },
+    });
+    const config = {
+      ...base,
+      entities: ["geo_location.shared"],
+      geo_location_sources: ["sensor.legacy"],
+      native_geo_location_sources: ["ABC Emergency (New South Wales)"],
+    };
+    const health = describeSourceHealth(hass, config, 1);
+    expect(health.state).toBe("populated");
+    expect(health.message).toBe("1 incident");
+    expect(health.problems).toEqual([]);
+  });
 });
