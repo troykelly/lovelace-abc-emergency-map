@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.30] - 2026-12-07
+
+### Added
+
+- **Marketplace ZIP release asset** - Each release also publishes `abc-emergency-map-card.zip` (card JS, map, README, LICENSE); the legacy single-file assets are unchanged (#137, #251)
+  - Partial: lazy assets, two-layout browser test, transfer size comparison and migration notes are still open in #137
+- **Dependency-upgrade compatibility gate** - A CI job runs typecheck, lint, unit tests, build and the browser suite on Dependabot pull requests (#246, #250)
+  - Partial: the job runs only on Dependabot branches and is not a required check until an owner adds it
+
+### Fixed
+
+- **Leaflet CSS loads from the bundle before public CDNs** - Offline cold start renders markers and tiles with public CDNs blocked; the bundled stylesheet is tried after Home Assistant's local CSS (#126, #252)
+  - Partial: Cast verification and a live Home Assistant check are still open in #126
+  - Bundle size: about +16 KB raw and +3.6 KB gzip over 1.2.29 for the stylesheet
+- **Changed marker zoom threshold applies on setConfig** - A changed `marker_min_zoom` takes effect without a new hass update (#124, #253)
+  - Partial: source, warning-layer and camera-preservation items are still open in #124
+
 ## [1.2.29] - 2026-12-07
 
 ### Added
