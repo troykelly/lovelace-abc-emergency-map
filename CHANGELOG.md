@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.29] - 2026-12-07
+
+### Added
+
+- **Hermetic browser contract suite** - A headless-browser job runs the popup, entity picture, custom tile and incident-list paths against local fixtures and aborts other origins (#246, #247)
+  - Partial: the dependency-upgrade compatibility gate is still open in #246
+
+### Fixed
+
+- **Source health distinguishes empty from failed sources** - A native source with a healthy and an unavailable incident reports partial, not populated (#121, #245)
+  - Partial: the release asset check for #121 is still open
+- **Leaflet loads from the bundle before any public CDN** - When `window.L` is absent the bundled Leaflet is used, and CSS is fetched once per document (#126, #248)
+  - Partial: local tile fixture, two-instance check and Cast verification are still open in #126
+  - Bundle size: about +42.7 KB gzip, because Leaflet is now inside the card bundle
+
 ## [1.2.28] - 2026-12-06
 
 ### Fixed
