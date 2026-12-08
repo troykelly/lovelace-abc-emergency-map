@@ -119,6 +119,9 @@ export function clearFitControlVertically(map: ClearanceMap, popupEl: HTMLElemen
  */
 export const GEOMETRY_CONTEXT_PX = 140;
 
+/** Gap kept between a top-right count badge and a popup below it (px). */
+const BADGE_CLEARANCE_PX = 8;
+
 /**
  * Pans so the popup top sits below the fit control. Width-independent (#202).
  *
@@ -140,7 +143,18 @@ function panPopupBelowFitControl(map: ClearanceMap, popupEl: HTMLElement): void 
   if (clearOfColumn && delta > 0) {
     const mapRect = container.getBoundingClientRect();
     const contextCap = mapRect.bottom - GEOMETRY_CONTEXT_PX - popupRect.bottom;
-    const insideMapTop = mapRect.top + CONTROL_CLEARANCE_PX - popupTop;
+    // The popup top stays inside the map and below a top-right count badge it
+    // would run under (the badge sits above popups, z-index 800).
+    let topFloor = mapRect.top + CONTROL_CLEARANCE_PX;
+    const badge = (container as { parentElement?: Element | null }).parentElement
+      ?.querySelector?.(".badge-top-right") as HTMLElement | null | undefined;
+    if (badge) {
+      const b = badge.getBoundingClientRect();
+      if (b.left < popupRect.right && b.right > popupRect.left) {
+        topFloor = Math.max(topFloor, b.bottom + BADGE_CLEARANCE_PX);
+      }
+    }
+    const insideMapTop = topFloor - popupTop;
     delta = Math.min(delta, Math.max(contextCap, insideMapTop));
   }
   if (delta > 0) {

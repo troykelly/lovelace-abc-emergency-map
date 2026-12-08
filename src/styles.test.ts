@@ -424,3 +424,12 @@ describe("incident popup surface meets its tip (#116 Gate 2)", () => {
     expect(block).toMatch(/display:\s*flow-root/);
   });
 });
+
+describe("coarse-pointer close control keeps the theme glyph colour (#116 Gate 2)", () => {
+  it("sets size only: no font shorthand or colour that would reset the dark glyph", () => {
+    const block = declarationsInMedia(styles.cssText, "@media (pointer: coarse)", ".leaflet-popup-close-button");
+    expect(block).toBeDefined();
+    expect(block).not.toMatch(/(^|[;\s])font\s*:/);
+    expect(block).not.toMatch(/(^|[;\s])color\s*:/);
+  });
+});
