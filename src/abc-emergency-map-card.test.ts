@@ -70,6 +70,7 @@ import type { ABCEmergencyMapCard } from "./abc-emergency-map-card";
 type Internals = {
   performUpdate: () => void;
   _loadingState: string;
+  _renderMapContent: () => { strings?: string[]; values?: unknown[] };
   _map: unknown;
   _errorMessage?: string;
 };
@@ -80,6 +81,28 @@ async function flushMacrotasks(times = 5): Promise<void> {
     await new Promise<void>((resolve) => setTimeout(resolve, 0));
   }
 }
+
+describe("ABCEmergencyMapCard French map loading announcement (#135)", () => {
+  it("localizes the loading status and its accessible label", async () => {
+    await import("./abc-emergency-map-card");
+    const card = document.createElement("abc-emergency-map-card") as ABCEmergencyMapCard;
+    const internals = card as unknown as Internals;
+    (card as unknown as { hass: unknown }).hass = { locale: { language: "fr-FR" } };
+    internals._loadingState = "loading";
+    const template = internals._renderMapContent();
+    expect(template.strings?.join(" ")).toContain("loading-container");
+    expect(template.values).toContain("Chargement de la carte");
+    expect(template.values).toContain("Chargement de la carte…");
+    internals._loadingState = "error";
+    const error = internals._renderMapContent();
+    expect(error.values).toContain("Échec du chargement de la carte");
+    expect(error.values).toContain("Réessayer");
+    internals._loadingState = "ready";
+    expect(internals._renderMapContent().values).toContain("Carte d’urgence interactive. Utilisez les flèches pour déplacer la carte, plus et moins pour zoomer.");
+
+    card.remove();
+  });
+});
 
 describe("ABCEmergencyMapCard map initialization (#155)", () => {
   let card: ABCEmergencyMapCard;

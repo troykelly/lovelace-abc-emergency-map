@@ -92,6 +92,7 @@ export function createIncidentPopup(
   badge.style.color = luminance > 0.5 ? "#000000" : "#ffffff";
   badge.setAttribute("role", "status");
   badge.setAttribute("aria-label", `${isFrench ? "Niveau d’alerte :" : "Alert level:"} ${label}`);
+  if (isFrench) badge.setAttribute("lang", "fr");
   body.appendChild(badge);
   const list = createElement("dl", "incident-popup-details");
   const row = (label: string, value?: string | HTMLElement) => {
@@ -113,9 +114,9 @@ export function createIncidentPopup(
     time.title = timestamp;
   }
   row(isFrench ? "Source mise à jour :" : "Source updated:", time ?? (isFrench ? "Inconnu" : "Unknown"));
-  const distance = details.distance && isFrench
+  const distance = details.distance
     ? details.distance.replace(/^([0-9]+(?:\.[0-9]+)?)\s+(.+)$/, (_match, number: string, unit: string) =>
-      `${cardNumber(Number(number), locale)}\u00a0${unit}`)
+      `${cardNumber(Number(number), locale)}${isFrench ? "\u00a0" : " "}${unit}`)
     : details.distance;
   row(isFrench ? "Distance :" : "Distance:", distance);
   body.appendChild(list);

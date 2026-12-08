@@ -24,6 +24,7 @@ import {
   type ClearanceMap,
 } from "./control-clearance";
 import { createIncidentPopup, extractIncidentDetails } from "./incident-popup";
+import { localizeLeafletPopupClose } from "./ha-locale";
 import { keepPolygonContext, type PolygonBounds } from "./polygon-context";
 import {
   getSeverityColor,
@@ -282,7 +283,7 @@ export class IncidentPolygonManager {
    * Creates a hash of incident data for change detection.
    */
   private _hashIncident(incident: EmergencyIncident): string {
-    return `${incident.alert_level}|${incident.headline}|${incident.alert_text}|${incident.last_updated}`;
+    return `${incident.alert_level}|${incident.headline}|${incident.alert_text}|${incident.last_updated}|${this._hass?.locale?.language ?? ""}|${this._hass?.locale?.number_format ?? ""}|${this._hass?.locale?.date_format ?? ""}|${this._hass?.locale?.time_format ?? ""}|${this._hass?.locale?.time_zone ?? ""}|${this._hass?.config?.time_zone ?? ""}`;
   }
 
   /**
@@ -829,6 +830,7 @@ export class IncidentPolygonManager {
     (layer as Layer & { on?: (ev: string, fn: (e: { popup: { getElement?: () => HTMLElement | undefined } }) => void) => unknown }).on?.(
       "popupopen",
       (e) => {
+        localizeLeafletPopupClose(e.popup.getElement?.(), this._hass?.locale);
         // Narrow maps: a user open keeps the perimeter in view under the popup
         // (#116). A data-refresh reopen must not move the view there.
         const map = this._map as unknown as ClearanceMap;

@@ -17,7 +17,7 @@ import { DOMAIN_COLORS, DOMAIN_ICONS, getSeverityColor } from "./types";
 import { createElement as createSafeElement, finiteNumber, safeUrl } from "./safe-content";
 import { clearControlColumn, popupAutoPanOptions } from "./control-clearance";
 import { createIncidentPopup, extractIncidentDetails } from "./incident-popup";
-import { cardNumber, french, type CardLocale } from "./ha-locale";
+import { cardNumber, french, localizeLeafletPopupClose, type CardLocale } from "./ha-locale";
 
 /** Domains that support location tracking */
 const LOCATION_DOMAINS: MarkerEntityDomain[] = [
@@ -587,6 +587,10 @@ export class EntityMarkerManager {
       const iconElement = existingMarker.getElement();
       if (iconElement) syncMarkerFocus(iconElement);
 
+      // Refresh tooltip content as HA registry names can change without changing
+      // the entity ID (for example, after a user rename).
+      existingMarker.setTooltipContent?.(data.name);
+
       // Update popup content
       existingMarker.setPopupContent(createPopupContent(data, this._colorConfig, this._locale, this._serverTimeZone));
     } else {
@@ -606,9 +610,10 @@ export class EntityMarkerManager {
         .addTo(this._map);
 
       // Same post-open control clear as polygon popups (#202).
-      marker.on("popupopen", (e: { popup: { getElement?: () => HTMLElement | undefined } }) =>
-        clearControlColumn(this._map, e.popup)
-      );
+      marker.on("popupopen", (e: { popup: { getElement?: () => HTMLElement | undefined } }) => {
+        localizeLeafletPopupClose(e.popup.getElement?.(), this._locale);
+        clearControlColumn(this._map, e.popup);
+      });
 
       // Add tooltip with entity name on hover
       marker.bindTooltip(data.name, {

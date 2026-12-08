@@ -240,6 +240,8 @@ describe("zoom-hidden marker survives an entity icon update (#123)", () => {
     }
     setLatLng(): void {}
     setPopupContent(): void {}
+    setTooltipContent(content: string): void { this.tooltip = content; }
+    tooltip?: string;
     on(): this {
       return this;
     }
@@ -254,6 +256,23 @@ describe("zoom-hidden marker survives an entity icon update (#123)", () => {
     el.setAttribute("tabindex", "0");
     return el;
   }
+
+  it("updates an existing tracker tooltip after its entity is renamed", () => {
+    const fake = new FakeMarker(markerEl());
+    const originalL = (globalThis as { L?: unknown }).L;
+    const chain = Object.assign(fake, { bindPopup: () => chain, bindTooltip: () => chain, addTo: () => chain });
+    (globalThis as { L?: unknown }).L = { divIcon: () => ({}), marker: () => chain };
+    try {
+      const manager = new EntityMarkerManager({} as never);
+      const initial = { entityId: "device_tracker.phone", name: "Old phone", latitude: 0, longitude: 0, domain: "device_tracker", state: "home" } as { entityId: string; name: string; latitude: number; longitude: number; domain: string; state: string };
+      manager.updateMarkers([initial as never]);
+      const renamed = { ...initial, name: "Family phone" };
+      manager.updateMarkers([renamed as never]);
+      expect(fake.tooltip).toBe("Family phone");
+    } finally {
+      (globalThis as { L?: unknown }).L = originalL;
+    }
+  });
 
   it("keeps a zoom-hidden marker out of the tab order after an entity update", () => {
     const el = markerEl();

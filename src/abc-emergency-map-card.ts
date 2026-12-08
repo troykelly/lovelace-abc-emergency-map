@@ -234,7 +234,7 @@ export class ABCEmergencyMapCard extends LitElement {
     }
 
     const themeClass = this._currentDarkMode ? "theme-dark" : "theme-light";
-    const cardTitle = this._config.title || "Map";
+    const cardTitle = this._config.title || (french(this.hass?.locale) ? "Carte" : "Map");
 
     return html`
       <ha-card class="${themeClass}">
@@ -244,7 +244,7 @@ export class ABCEmergencyMapCard extends LitElement {
           class="skip-link"
           @click=${this._handleSkipLink}
         >
-          Skip map content
+          ${french(this.hass?.locale) ? "Ignorer le contenu de la carte" : "Skip map content"}
         </a>
 
         ${this._config.title
@@ -263,7 +263,7 @@ export class ABCEmergencyMapCard extends LitElement {
         <div
           class="map-wrapper"
           role="region"
-          aria-label="${cardTitle}"
+          aria-label=${cardTitle}
         >
           ${this._renderMapContent()}
           ${this._renderBadge()}
@@ -357,10 +357,10 @@ export class ABCEmergencyMapCard extends LitElement {
     switch (this._loadingState) {
       case "loading":
         return html`
-          <div class="loading-container" role="status" aria-label="Loading map">
+          <div class="loading-container" role="status" aria-label=${french(this.hass?.locale) ? "Chargement de la carte" : "Loading map"}>
             <ha-circular-progress indeterminate></ha-circular-progress>
             <div class="loading-text">
-              Loading map${inCast ? " (Cast mode)" : ""}...
+              ${french(this.hass?.locale) ? `Chargement de la carte${inCast ? " (mode Cast)" : ""}…` : `Loading map${inCast ? " (Cast mode)" : ""}...`}
             </div>
           </div>
         `;
@@ -369,16 +369,16 @@ export class ABCEmergencyMapCard extends LitElement {
           <div class="error-container" role="alert">
             <ha-icon icon="mdi:alert-circle" aria-hidden="true"></ha-icon>
             <div class="error-text">
-              ${this._errorMessage || "Failed to load map"}
+              ${this._errorMessage || (french(this.hass?.locale) ? "Échec du chargement de la carte" : "Failed to load map")}
             </div>
             ${inCast
               ? html`
                   <div class="error-hint">
-                    For Cast devices, consider using the built-in map card.
+                    ${french(this.hass?.locale) ? "Sur les appareils Cast, utilisez la carte intégrée." : "For Cast devices, consider using the built-in map card."}
                   </div>
                 `
               : ""}
-            <mwc-button @click=${this._retryLoad}>Retry</mwc-button>
+            <mwc-button @click=${this._retryLoad}>${french(this.hass?.locale) ? "Réessayer" : "Retry"}</mwc-button>
           </div>
         `;
       case "ready":
@@ -388,7 +388,7 @@ export class ABCEmergencyMapCard extends LitElement {
             class="map-container"
             id="map"
             role="application"
-            aria-label="Interactive emergency map. Use arrow keys to pan, plus and minus to zoom."
+            aria-label=${french(this.hass?.locale) ? "Carte d’urgence interactive. Utilisez les flèches pour déplacer la carte, plus et moins pour zoomer." : "Interactive emergency map. Use arrow keys to pan, plus and minus to zoom."}
             tabindex="0"
             @keydown=${this._handleMapKeydown}
           ></div>
@@ -528,13 +528,23 @@ export class ABCEmergencyMapCard extends LitElement {
       }
       this._ensureNativeSourceSubscription();
       const stateChanged = this._stateTracker?.consume() ?? !previousHass;
+      const localeChanged = previousHass && (
+        previousHass.formatEntityName !== this.hass.formatEntityName ||
+        previousHass.locale?.language !== this.hass.locale?.language ||
+        previousHass.locale?.number_format !== this.hass.locale?.number_format ||
+        previousHass.locale?.date_format !== this.hass.locale?.date_format ||
+        previousHass.locale?.time_format !== this.hass.locale?.time_format ||
+        previousHass.locale?.time_zone !== this.hass.locale?.time_zone ||
+        previousHass.config?.time_zone !== this.hass.config?.time_zone
+      );
       const themeChanged = this._isDarkMode() !== this._currentDarkMode;
 
       if (themeChanged) {
         this._checkThemeChange();
         this._updateTileLayer();
       }
-      if (stateChanged) {
+      if (localeChanged) this._zoneManager?.updateLocale(this.hass.locale);
+      if (stateChanged || localeChanged) {
         // Skip the redraw while hidden; a deferred refresh runs on show (#93).
         if (this._visibilityGate.request()) {
           this._updateMapData();
@@ -753,7 +763,7 @@ export class ABCEmergencyMapCard extends LitElement {
       this._markerManager = new EntityMarkerManager(this._map);
 
       // Initialize zone renderer (zones render below markers)
-      this._zoneManager = new ZoneManager(this._map, this._config!);
+      this._zoneManager = new ZoneManager(this._map, this._config!, this.hass?.locale);
 
       // Initialize bounds manager for auto-fit functionality
       this._boundsManager = new BoundsManager(this._map, this._config!);
