@@ -88,15 +88,10 @@ export function createIncidentPopup(
   badge.setAttribute("aria-label", `Alert level: ${label}`);
   body.appendChild(badge);
   const list = createElement("dl", "incident-popup-details");
-  list.style.display = "grid";
-  list.style.gridTemplateColumns = "auto minmax(0, 1fr)";
-  list.style.columnGap = "8px";
-  list.style.margin = "4px 0";
   const row = (label: string, value?: string | HTMLElement) => {
     if (!value) return;
     const dt = createElement("dt", "incident-popup-label", label);
     const dd = createElement("dd");
-    dd.style.margin = "0 0 4px";
     if (typeof value === "string") dd.textContent = value;
     else dd.appendChild(value);
     list.append(dt, dd);

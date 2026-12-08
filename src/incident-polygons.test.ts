@@ -1681,3 +1681,40 @@ describe("IncidentPolygonManager popup pan clears the fit control vertically (#2
     expect(panBy).not.toHaveBeenCalled();
   });
 });
+
+
+describe("polygon context runs on a user open, not on a refresh reopen (#116 Gate 2)", () => {
+  it("skips the pan while the manager re-opens an already open popup", async () => {
+    const context = await import("./polygon-context");
+    const spy = vi.spyOn(context, "keepPolygonContext").mockReturnValue(true);
+    const handlers: Array<(e: unknown) => void> = [];
+    const sub = {
+      on: (_: string, fn: (e: unknown) => void) => handlers.push(fn),
+      bindPopup: vi.fn(),
+      getBounds: () => "bounds",
+      openPopup: vi.fn(() => handlers.forEach((fn) => fn({ popup: { getElement: () => undefined } }))),
+    };
+    const manager = new IncidentPolygonManager({} as never, { type: "custom:abc-emergency-map-card" } as never);
+    const internal = manager as unknown as {
+      _bindPopup: (l: unknown, i: unknown) => void;
+      _reopenPopup: (l: unknown, ll: unknown) => void;
+    };
+    internal._bindPopup(sub, { id: "geo_location.a", headline: "A", alert_level: "severe" });
+    sub.openPopup();
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(spy).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), "bounds");
+    const clearance = await import("./control-clearance");
+    const clear = vi.spyOn(clearance, "clearControlColumn").mockImplementation(() => {});
+    (manager as unknown as { _map: unknown })._map = { getSize: () => ({ x: 364, y: 400 }) };
+    internal._reopenPopup({ eachLayer: (cb: (s: unknown) => void) => cb(sub) }, { lat: 0, lng: 0 });
+    expect(spy).toHaveBeenCalledTimes(1);
+    // A narrow-map refresh must not pan the view at all.
+    expect(clear).not.toHaveBeenCalled();
+    // A wide map keeps the existing control clearance on reopen.
+    (manager as unknown as { _map: unknown })._map = { getSize: () => ({ x: 1240, y: 400 }) };
+    internal._reopenPopup({ eachLayer: (cb: (s: unknown) => void) => cb(sub) }, { lat: 0, lng: 0 });
+    expect(clear).toHaveBeenCalledTimes(1);
+    clear.mockRestore();
+    spy.mockRestore();
+  });
+});

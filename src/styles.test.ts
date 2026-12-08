@@ -433,3 +433,15 @@ describe("coarse-pointer close control keeps the theme glyph colour (#116 Gate 2
     expect(block).not.toMatch(/(^|[;\s])color\s*:/);
   });
 });
+
+describe("narrow popup is compact without hiding fields (#116 Gate 2 round 4)", () => {
+  it("tightens spacing at 480px and below", () => {
+    const css = styles.cssText;
+    const media = "@media (max-width: 480px)";
+    const block = css.slice(css.indexOf("/* Compact narrow incident popup"));
+    expect(css).toContain(media);
+    expect(declarationsFor(block, ".incident-popup")).toMatch(/line-height:\s*1\.3/);
+    expect(declarationsFor(block, ".incident-popup-details dd")).toMatch(/margin:\s*0 0 1px/);
+    expect(block.slice(0, 900)).not.toMatch(/display:\s*none/);
+  });
+});

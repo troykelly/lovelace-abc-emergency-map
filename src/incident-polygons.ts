@@ -19,10 +19,12 @@ import type { ABCEmergencyMapCardConfig, EmergencyIncident } from "./types";
 import { isRenderablePolygon } from "./geometry-utils";
 import {
   clearControlColumn,
+  isNarrowMap,
   popupAutoPanOptions,
   type ClearanceMap,
 } from "./control-clearance";
 import { createIncidentPopup, extractIncidentDetails } from "./incident-popup";
+import { keepPolygonContext, type PolygonBounds } from "./polygon-context";
 import {
   getSeverityColor,
   DEFAULT_ANIMATIONS_ENABLED,
@@ -256,6 +258,8 @@ export class IncidentPolygonManager {
   private _map: LeafletMap;
   private _config: ABCEmergencyMapCardConfig;
   private _layers: Map<string, LeafletGeoJSON> = new Map();
+  /** True while a refresh re-opens an already open popup (#116). */
+  private _reopening = false;
   private _incidents: Map<string, EmergencyIncident> = new Map();
   /** Track last known hash of each incident for change detection */
   private _incidentHashes: Map<string, string> = new Map();
@@ -678,9 +682,14 @@ export class IncidentPolygonManager {
 
   /** Re-opens the popup on a GeoJSON group's feature layers at an anchor point. */
   private _reopenPopup(layer: LeafletGeoJSON, latlng: LatLng): void {
-    (layer as unknown as SubLayerHost).eachLayer?.((sub) => {
-      sub.openPopup?.(latlng);
-    });
+    this._reopening = true;
+    try {
+      (layer as unknown as SubLayerHost).eachLayer?.((sub) => {
+        sub.openPopup?.(latlng);
+      });
+    } finally {
+      this._reopening = false;
+    }
   }
 
   /**
@@ -816,7 +825,15 @@ export class IncidentPolygonManager {
     // edge clears it (#98 repair r3). The pan goes through the map, not the offset.
     (layer as Layer & { on?: (ev: string, fn: (e: { popup: { getElement?: () => HTMLElement | undefined } }) => void) => unknown }).on?.(
       "popupopen",
-      (e) => this._clearControlColumn(e.popup)
+      (e) => {
+        // Narrow maps: a user open keeps the perimeter in view under the popup
+        // (#116). A data-refresh reopen must not move the view there.
+        const map = this._map as unknown as ClearanceMap;
+        if (this._reopening && isNarrowMap(map)) return;
+        const bounds = (layer as Layer & { getBounds?: () => PolygonBounds }).getBounds?.();
+        if (!this._reopening && keepPolygonContext(map, e.popup, bounds)) return;
+        this._clearControlColumn(e.popup);
+      }
     );
 
     (layer as Layer & { bindPopup: (content: HTMLElement, options?: object) => void }).bindPopup(

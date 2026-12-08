@@ -414,6 +414,17 @@ export const styles = css`
     margin-bottom: 8px;
   }
 
+  .incident-popup-details {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 8px;
+    margin: 4px 0;
+  }
+
+  .incident-popup-details dd {
+    margin: 0 0 4px;
+  }
+
   .incident-popup-row {
     margin: 4px 0;
     font-size: 12px;
@@ -533,6 +544,37 @@ export const styles = css`
 
   ha-card.theme-dark .leaflet-container .leaflet-popup a.leaflet-popup-close-button:focus {
     color: var(--primary-text-color, #e0e0e0);
+  }
+
+  /* Compact narrow incident popup (#116): less spacing, no field hidden, so a
+     polygon boundary stays visible below it on a phone. */
+  @media (max-width: 480px) {
+    .incident-popup {
+      font-size: 12px;
+      line-height: 1.3;
+    }
+
+    .incident-popup-header {
+      margin-bottom: 4px;
+      padding-bottom: 3px;
+    }
+
+    .incident-popup .incident-alert-badge {
+      margin-bottom: 2px;
+    }
+
+    .incident-popup-details {
+      column-gap: 6px;
+      margin: 2px 0 0;
+    }
+
+    .incident-popup-details dd {
+      margin: 0 0 1px;
+    }
+
+    .incident-popup-container .leaflet-popup-content {
+      margin: 8px;
+    }
   }
 
   /* Incident animation keyframes */

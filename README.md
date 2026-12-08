@@ -59,6 +59,8 @@ appears only with a finite value and supplied units. Person and device popups st
 Unknown severity is drawn in neutral grey (#616161) on the popup, marker and polygon,
 never in the Information blue. Incident point markers use the same severity colour as
 polygons, including your `alert_colors` and `alert_color_preset` settings.
+On a narrow map (480px or less), opening a polygon popup pans the map (it never zooms) so the
+lower and side edges of the boundary stay visible. Large polygons that do not fit are left in place.
 
 ### Emergency Incident Display
 - **Polygon Rendering** - Incident boundaries displayed as actual polygons, not just points
