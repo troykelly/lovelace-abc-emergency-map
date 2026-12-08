@@ -211,7 +211,9 @@ export interface EmergencyIncident {
   event_type: string;
   has_polygon: boolean;
   geometry_type?: string;
-  /** Last updated timestamp from entity */
+  /** Shared source details for the incident popup (#116). */
+  details?: import("./incident-popup").IncidentDetails;
+  /** Last updated timestamp from entity (not source freshness) */
   last_updated?: string;
   /** External URL for more information */
   external_link?: string;
@@ -244,6 +246,8 @@ export interface EntityMarkerData {
   gpsAccuracy?: number;
   /** Battery level percentage (if available) */
   battery?: number;
+  /** Incident source details, only for geo_location markers. */
+  incidentDetails?: import("./incident-popup").IncidentDetails;
   /** Last updated timestamp */
   lastUpdated?: string;
 }
@@ -368,6 +372,28 @@ export function getAlertColor(
 
   // Fall back to default (Australian) colors
   return ALERT_COLORS[normalizedLevel];
+}
+
+/**
+ * Neutral colour for unknown or unrecognised severity (#116 Gate 2). It is not
+ * one of the Australian Warning System colours, so an unknown incident never
+ * reads as Information (blue) or any other official level. White text on it is
+ * 6.2:1.
+ */
+export const UNKNOWN_ALERT_COLOR = "#616161";
+
+/**
+ * Severity colour for drawn incidents and popups: a known level resolves through
+ * getAlertColor (custom colours and presets apply); anything else is the neutral
+ * UNKNOWN_ALERT_COLOR, never the minor colour (#179, #116).
+ */
+export function getSeverityColor(
+  level: string,
+  config?: { alert_colors?: AlertColorsConfig; alert_color_preset?: AlertColorPreset }
+): string {
+  return ["extreme", "severe", "moderate", "minor"].includes(level)
+    ? getAlertColor(level, config)
+    : UNKNOWN_ALERT_COLOR;
 }
 
 /**

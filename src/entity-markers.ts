@@ -13,9 +13,10 @@ import type {
   MarkerEntityDomain,
   ABCEmergencyMapCardConfig,
 } from "./types";
-import { DOMAIN_COLORS, DOMAIN_ICONS } from "./types";
+import { DOMAIN_COLORS, DOMAIN_ICONS, getSeverityColor } from "./types";
 import { createElement as createSafeElement, finiteNumber, safeUrl } from "./safe-content";
 import { clearControlColumn, popupAutoPanOptions } from "./control-clearance";
+import { createIncidentPopup, extractIncidentDetails } from "./incident-popup";
 
 /** Domains that support location tracking */
 const LOCATION_DOMAINS: MarkerEntityDomain[] = [
@@ -95,6 +96,7 @@ export function extractEntityMarkerData(
     gpsAccuracy: attrs.gps_accuracy as number | undefined,
     battery: attrs.battery as number | undefined,
     lastUpdated: entity.last_updated,
+    ...(domain === "geo_location" ? { incidentDetails: extractIncidentDetails(entity) } : {}),
   };
 }
 
@@ -408,8 +410,17 @@ export function getBadgeEntityIds(
  * a DOM style property; it is never interpolated into CSS text (#127). An
  * invalid picture falls back to the domain-coloured icon.
  */
-export function createMarkerIconElement(data: EntityMarkerData, size: number): HTMLElement {
-  const color = DOMAIN_COLORS[data.domain];
+export function createMarkerIconElement(
+  data: EntityMarkerData,
+  size: number,
+  config?: Parameters<typeof getSeverityColor>[1]
+): HTMLElement {
+  // An incident point uses its severity colour, neutral when unknown, so it matches
+  // its popup and a polygon of the same level (#116 Gate 2). Trackers keep the
+  // domain colour.
+  const color = data.incidentDetails
+    ? getSeverityColor(data.incidentDetails.alert_level, config)
+    : DOMAIN_COLORS[data.domain];
   const picture = safeUrl(data.picture);
 
   const root = document.createElement("div");
@@ -448,7 +459,13 @@ export function createMarkerIconElement(data: EntityMarkerData, size: number): H
  * (name, state, entity ID) is set with textContent. Numeric telemetry is shown
  * only when it is a finite number.
  */
-export function createPopupContent(data: EntityMarkerData): HTMLElement {
+export function createPopupContent(
+  data: EntityMarkerData,
+  config?: Parameters<typeof createIncidentPopup>[3]
+): HTMLElement {
+  if (data.domain === "geo_location" && data.incidentDetails) {
+    return createIncidentPopup(data.entityId, data.name, data.incidentDetails, config);
+  }
   const uniqueId = `popup-${data.entityId.replace(/\./g, "-")}`;
 
   const article = document.createElement("article");
@@ -499,6 +516,8 @@ export class EntityMarkerManager {
   private _map: LeafletMap;
   private _markers: Map<string, Marker> = new Map();
   private _markerSize = 40;
+  /** Card config for incident severity colours (#116 Gate 2). */
+  private _colorConfig?: Parameters<typeof createIncidentPopup>[3];
 
   constructor(map: LeafletMap) {
     this._map = map;
@@ -507,7 +526,11 @@ export class EntityMarkerManager {
   /**
    * Updates all markers based on current entity data.
    */
-  public updateMarkers(entities: EntityMarkerData[]): void {
+  public updateMarkers(
+    entities: EntityMarkerData[],
+    config?: Parameters<typeof createIncidentPopup>[3]
+  ): void {
+    this._colorConfig = config;
     const currentIds = new Set(entities.map((e) => e.entityId));
 
     // Remove markers for entities that are no longer present
@@ -544,12 +567,12 @@ export class EntityMarkerManager {
       if (iconElement) syncMarkerFocus(iconElement);
 
       // Update popup content
-      existingMarker.setPopupContent(createPopupContent(data));
+      existingMarker.setPopupContent(createPopupContent(data, this._colorConfig));
     } else {
       // Create new marker
       const icon = this._createIcon(data);
       const marker = L.marker(position, { icon })
-        .bindPopup(createPopupContent(data), {
+        .bindPopup(createPopupContent(data, this._colorConfig), {
           // Same width cap and minimum as the polygon popup (incident-polygons.ts
           // POPUP_MAX_WIDTH / minWidth), so the marker popup stays inside a 390px map (#202).
           maxWidth: MARKER_POPUP_MAX_WIDTH,
@@ -583,7 +606,7 @@ export class EntityMarkerManager {
   private _createIcon(data: EntityMarkerData): DivIcon {
     return L.divIcon({
       className: "entity-marker",
-      html: createMarkerIconElement(data, this._markerSize),
+      html: createMarkerIconElement(data, this._markerSize, this._colorConfig),
       iconSize: [this._markerSize, this._markerSize],
       iconAnchor: [this._markerSize / 2, this._markerSize / 2],
       popupAnchor: [0, -this._markerSize / 2],
