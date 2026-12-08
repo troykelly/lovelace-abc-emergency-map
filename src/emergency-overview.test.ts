@@ -224,6 +224,35 @@ describe("Emergency overview identity and health", () => {
     expect(model.message).toContain("Map incomplete: 1 listed incident is");
     expect(model.omitted).toBe(1);
   });
+  it("does not claim omitted incidents when only the containing list is missing", () => {
+    const rows = [
+      ...registry,
+      {
+        entity_id: "binary_sensor.inside",
+        config_entry_id: "entry-a",
+        platform: "abcemergency",
+        unique_id: "entry-a_inside_polygon",
+      },
+    ];
+    const inside = (ids: string[]) =>
+      resolveOverview("entry-a", [entry], rows, {
+        ...states,
+        "sensor.total": {
+          state: "1",
+          attributes: {
+            entity_ids: ids,
+            inside_polygon: true,
+            containing_count: 1,
+          },
+        },
+        "binary_sensor.inside": { state: "on", attributes: {} },
+      }).message;
+    expect(inside(["geo_location.a"])).toBe(
+      "Map may be incomplete: the list of incidents that contain the tracked location is unavailable.",
+    );
+    expect(inside(["geo_location.missing"])).toContain("at least 1 listed");
+    expect(inside(["geo_location.missing"])).toContain("more can be missing");
+  });
   it("restores a saved editor selection after asynchronous options load", async () => {
     const editor = document.createElement(
       "abc-emergency-overview-editor",

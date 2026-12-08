@@ -92,6 +92,19 @@ export function shortId(id: string, among: string[] = [id]): string {
   return unique && id.length > 6 ? `…${tail(id)}` : id;
 }
 
+/** Reports only what is known about incidents missing from the map. */
+function incompleteMessage(omitted: number, listMissing: boolean): string {
+  const unknown =
+    "The list of incidents that contain the tracked location is unavailable";
+  if (!omitted)
+    return listMissing
+      ? `Map may be incomplete: ${unknown.toLowerCase()}.`
+      : "";
+  const one = omitted === 1;
+  const known = `${listMissing ? "at least " : ""}${omitted} listed incident${one ? " is" : "s are"} hidden, not permitted, or not linked to this instance, so the map does not show ${one ? "it" : "them"}.`;
+  return `Map incomplete: ${known}${listMissing ? ` ${unknown}, so more can be missing.` : ""}`;
+}
+
 export function resolveOverview(
   id: string | undefined,
   entries: Entry[],
@@ -202,17 +215,14 @@ export function resolveOverview(
   const omitted = new Set(
     listed.filter((value) => typeof value !== "string" || !allowed.has(value)),
   ).size;
-  const incomplete =
-    omitted > 0 || (containment === "Yes" && !Array.isArray(containing));
+  const listMissing = containment === "Yes" && !Array.isArray(containing);
   return {
     ready: true,
     title: entry.title,
     countEntity: totals[0].entity_id,
     containment,
     omitted,
-    message: incomplete
-      ? `Map incomplete: ${omitted || "some"} listed incident${omitted === 1 ? " is" : "s are"} hidden, not permitted, or not linked to this instance, so the map does not show ${omitted === 1 ? "it" : "them"}.`
-      : "",
+    message: incompleteMessage(omitted, listMissing),
     entityIds,
   };
 }
