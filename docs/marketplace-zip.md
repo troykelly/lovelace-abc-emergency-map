@@ -34,4 +34,6 @@ First paint of the ZIP layout loads the entry and the main chunk: 292,114 raw by
 
 - To use the ZIP layout, install from the Marketplace or HACS ZIP asset. Keep the public resource name.
 - Old dashboards that reference the legacy file need no change.
-- Open items: a live two-layout browser test at a non-root URL, a chunk-name update test, lazy local map assets (#126), and the Marketplace minimum version. These remain open in #137.
+- Tested: `test/browser/install-layouts.browser.test.ts` loads both layouts at non-root URLs, opens the editor in each, and loads a copy of the ZIP with new chunk names.
+- Not changed: the legacy file stays, so the Marketplace minimum version needs no change.
+- Open item outside #137: lazy local map assets (#126).
