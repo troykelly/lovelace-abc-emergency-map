@@ -51,6 +51,7 @@ describe("incident popup source details (#116)", () => {
     for (const domain of ["person", "device_tracker"]) {
       const popup = createPopupContent(extractEntityMarkerData(`${domain}.synthetic`, entity({}, "home"))!);
       expect(popup.textContent).toContain("Statehome");
+      expect(popup.querySelector(".entity-popup-id")?.textContent).toBe(`${domain}.synthetic`);
       expect(popup.textContent).not.toContain("Source updated");
     }
   });
