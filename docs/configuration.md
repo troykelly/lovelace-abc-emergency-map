@@ -55,7 +55,7 @@ Configure the map appearance and behavior.
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
-| `tile_provider` | string | `osm` | Tile provider: `osm`, `cartodb`, `mapbox`, `custom` |
+| `tile_provider` | string | `osm` | Tile provider: `osm`, `cartodb`, `mapbox`, `custom`, `homeassistant` (requires Home Assistant 2026.9+) |
 | `tile_url` | string | - | Custom tile URL template (when `tile_provider: custom`) |
 | `tile_attribution` | string | - | Custom tile attribution text |
 | `api_key` | string | - | API key for providers requiring authentication (Mapbox) |
@@ -71,7 +71,16 @@ Configure the map appearance and behavior.
 | `osm` | OpenStreetMap (default) | No | No |
 | `cartodb` | CartoDB Voyager tiles | No | Yes |
 | `mapbox` | Mapbox Streets | Yes | Yes |
+| `homeassistant` | Home Assistant cached raster | No | No (light raster) |
 | `custom` | Your own tile server | Depends | Depends |
+
+### Home Assistant cached raster tiles
+
+Set `tile_provider: homeassistant` to request raster tiles through the Home Assistant map tile cache. This opt-in provider uses an internal API and requires Home Assistant 2026.9 or later. The card checks for the runtime token command; a server without that capability shows an error and does not switch to another tile host. It uses light raster tiles in both themes. The map keeps warning overlays, popup behavior, and OpenStreetMap attribution. Scoped tile tokens remain in card memory and appear only in same-origin tile requests; do not share unredacted network captures. Home Assistant's cache is bounded and in memory. This does not provide offline maps or guarantee upstream availability.
+
+```yaml
+tile_provider: homeassistant
+```
 
 ### Example: Mapbox Tiles
 

@@ -127,6 +127,24 @@ export const styles = css`
     isolation: isolate;
   }
 
+  .ha-tile-loading,
+  .ha-tile-error {
+    position: absolute;
+    z-index: 1001;
+    left: 12px;
+    top: 12px;
+    max-width: min(320px, calc(100% - 24px));
+    padding: 8px 12px;
+    border-radius: 6px;
+    background: var(--ha-card-background, #fff);
+    color: var(--primary-text-color, #222);
+    box-shadow: 0 1px 5px rgb(0 0 0 / 30%);
+    font-size: 14px;
+  }
+
+  .ha-tile-error { top: 48px; border-inline-start: 4px solid var(--error-color, #b3261e); }
+  .ha-tile-error button { min-height: 44px; }
+
   .map-container {
     position: absolute;
     top: 0;

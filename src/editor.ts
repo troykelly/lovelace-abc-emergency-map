@@ -24,6 +24,7 @@ const TILE_PROVIDERS: { value: TileProviderId; label: string }[] = [
   { value: "osm", label: "OpenStreetMap" },
   { value: "cartodb", label: "CartoDB" },
   { value: "mapbox", label: "Mapbox (requires API key)" },
+  { value: "homeassistant", label: "Home Assistant (cached raster)" },
   { value: "custom", label: "Custom URL" },
 ];
 

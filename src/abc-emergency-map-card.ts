@@ -20,6 +20,7 @@ import { isMarkerHiddenByPolygon, polygonExtentCache } from "./geometry-utils";
 import { loadLeaflet, injectLeafletCSS } from "./leaflet-loader";
 import { waitForElementById } from "./wait-for-element";
 import { resolveTileProvider } from "./tile-providers";
+import { HaTileSession } from "./ha-tile-session";
 import { EntityMarkerManager, getAllEntities, getBadgeEntityIds, NativeGeoLocationSourceIndex } from "./entity-markers";
 import { NativeSourceSubscription } from "./native-source-subscription";
 import { ZoneManager, getAllZones } from "./zone-renderer";
@@ -65,6 +66,10 @@ export class ABCEmergencyMapCard extends LitElement {
   /** Source health state behind the status line, for its icon (#121). */
   @state() private _sourceStatusState?: string;
   @state() private _currentDarkMode: boolean = false;
+  @state() private _haTileError?: string;
+  @state() private _haTileLoading = false;
+  private _haTileSession?: HaTileSession;
+  private _haTileRetry?: () => void;
 
   /** Leaflet map instance */
   private _map?: LeafletMap;
@@ -264,6 +269,8 @@ export class ABCEmergencyMapCard extends LitElement {
           aria-label="${cardTitle}"
         >
           ${this._renderMapContent()}
+          ${this._haTileLoading ? html`<div class="ha-tile-loading" role="status" aria-live="polite">Loading cached map tiles…</div>` : ""}
+          ${this._haTileError ? html`<div class="ha-tile-error" role="alert"><div class="error-text">${this._haTileError}</div><button type="button" @click=${this._haTileRetry}>Retry tiles</button></div>` : ""}
           ${this._renderBadge()}
         </div>
         ${renderIncidentList(this._config, this._incidentRows, (id) => this._selectIncident(id), this._incidentOverflow)}
@@ -892,6 +899,19 @@ export class ABCEmergencyMapCard extends LitElement {
 
     const darkMode = this._isDarkMode();
     const tileConfig = resolveTileProvider(this._config, darkMode);
+    if (this._config.tile_provider === "homeassistant") {
+      if (this._currentTileConfig && this._currentTileConfig.url !== tileConfig.url) {
+        this._tileLayer?.remove();
+        this._tileLayer = undefined;
+        this._currentTileConfig = undefined;
+      }
+      this._haTileLoading = !this._tileLayer;
+      this._startHaTiles(tileConfig);
+      return;
+    }
+    this._disposeHaTiles();
+    this._haTileLoading = false;
+    this._haTileError = undefined;
 
     // Skip update if tile config hasn't changed
     if (
@@ -919,6 +939,61 @@ export class ABCEmergencyMapCard extends LitElement {
 
     // Store current config for change detection
     this._currentTileConfig = tileConfig;
+  }
+
+  private _startHaTiles(tileConfig: TileProviderConfig): void {
+    if (!this.hass?.connection) {
+      this._haTileLoading = false;
+      this._haTileError = "Home Assistant map tiles require a Home Assistant connection.";
+      return;
+    }
+    if (!this._haTileSession) {
+      const baseUrl = this.hass.hassUrl();
+      this._haTileSession = new HaTileSession(this.hass.connection, baseUrl.replace(/\/$/, ""));
+      this._haTileRetry = () => {
+        void this._haTileSession?.refresh().catch(() => {
+          if (this._config?.tile_provider === "homeassistant" && !this._haTileSession?.isDisposed()) this._haTileError = "Home Assistant map tiles are not available. Select another tile provider.";
+        });
+      };
+      this._haTileSession.onUrlChange((url) => {
+        if (!this._map || this._config?.tile_provider !== "homeassistant") return;
+        let layer = this._tileLayer as (TileLayer & { setUrl?: (url: string) => void }) | undefined;
+        if (layer && this._currentTileConfig?.url === tileConfig.url && layer.setUrl) {
+          layer.setUrl(url);
+        } else {
+          const next = L.tileLayer(url, { attribution: tileConfig.attribution, maxZoom: tileConfig.maxZoom });
+          let failures = 0;
+          next.on("tileerror", () => {
+            failures++;
+            this._haTileError = "Some map tiles could not load.";
+            if (failures === 1) void this._haTileSession?.refresh().catch(() => undefined);
+          });
+          next.on("tileload", () => {
+            if (failures > 0) failures--;
+            if (failures === 0) this._haTileError = undefined;
+            this._haTileLoading = false;
+          });
+          this._tileLayer?.remove();
+          this._tileLayer = next.addTo(this._map);
+          layer = this._tileLayer as TileLayer & { setUrl?: (url: string) => void };
+        }
+        this._currentTileConfig = { ...tileConfig, url: tileConfig.url };
+        this._haTileLoading = false;
+      });
+      const activeSession = this._haTileSession;
+      void activeSession.start().catch(() => {
+        if (this._config?.tile_provider === "homeassistant" && !activeSession.isDisposed()) {
+          this._haTileLoading = false;
+          this._haTileError = "Home Assistant map tiles are not available. Select another tile provider.";
+        }
+      });
+    }
+  }
+
+  private _disposeHaTiles(): void {
+    this._haTileSession?.dispose();
+    this._haTileSession = undefined;
+    this._haTileRetry = undefined;
   }
 
   /**
@@ -984,6 +1059,8 @@ export class ABCEmergencyMapCard extends LitElement {
       this._resizeObserver.disconnect();
       this._resizeObserver = undefined;
     }
+
+    this._disposeHaTiles();
 
     // Remove tile layer
     if (this._tileLayer) {

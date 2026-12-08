@@ -74,7 +74,9 @@ function hassFor() {
     states: {
       "geo_location.fire_a": entity("geo_location.fire_a", -33.5, 150.5, POLYGON),
     },
+    hassUrl: () => "",
     connection: {
+      sendMessagePromise: vi.fn().mockRejectedValue(new Error("unsupported")),
       subscribeEvents: () => Promise.resolve(() => {}),
       subscribeMessage: () => Promise.resolve(() => {}),
     },
