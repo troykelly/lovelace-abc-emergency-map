@@ -53,7 +53,7 @@ Effect of the v1.2.32 release on first paint: the ZIP main chunk grew by 16,368 
 
 - Renders the card and opens the editor from the legacy layout.
 - Renders the card and opens the editor from the ZIP layout, and checks that the editor chunk is fetched only after the editor opens.
-- Upgrade: an old tab with the v1 ZIP opens its editor. The server then serves a copy with new chunk names (`-v2chunk.js`) and references rewritten. A new tab opens the editor and fetches only the new editor chunk name. The old tab still has its editor and card in the DOM.
+- Chunk-name update simulation: Tab A loads the current ZIP entry and opens its editor before the server switches to a copied ZIP whose chunk names and references have changed (`-v2chunk.js`). Tab B loads that copy, opens its editor, and the test observes a request for the new editor chunk and no request for the old editor chunk. The test then checks that Tab A's card custom element remains registered and its editor element remains in the DOM. It does not test later editor opening in Tab A, nor does it establish that the old card or editor remains interactive.
 
 Run: `CHROME_PATH=<chrome> pnpm run test:browser`.
 
@@ -62,9 +62,19 @@ Run: `CHROME_PATH=<chrome> pnpm run test:browser`.
 - The legacy single-file resource keeps its public name and stays in each release.
 - Dashboards that reference the legacy file need no change.
 - The ZIP layout uses the same public resource name.
-- `hacs.json` is unchanged in this issue. The Marketplace minimum version (`homeassistant: 2024.1.0`) was not re-assessed here.
+- HACS: `hacs.json` sets `"filename": "abc-emergency-map-card.js"`. HACS installs the legacy single file from that setting. This file is unchanged in this issue.
+- The ZIP asset is published for direct or manual install. This issue did not verify a Marketplace install path that uses the ZIP.
+- The Marketplace minimum version (`"homeassistant": "2024.1.0"` in `hacs.json`) was not re-assessed here.
+
+## Known limitation: old tab after a chunk-name update
+
+- In the ZIP layout, the entry imports the editor chunk by its hashed name. After a release changes that name, a tab that loaded the old entry but has not opened the editor yet may request the old chunk name. The new release does not serve that name. Opening the editor in that tab may then fail.
+- Reported in review of commit `55c71b0`. Not reproduced in this run.
+- The browser test does not cover this case. It checks that an old tab that already opened its editor keeps its card and editor in the DOM, and that a new tab loads the new editor chunk.
+- No user-visible behavior is changed for this limitation in this issue. The reload fix was not tested here.
 
 ## Open items (not done in this issue)
 
+- Live Home Assistant check of both layouts: not done in this issue.
 - Lazy local map assets: tracked in #126, not in #137.
 - Marketplace minimum version: not assessed in this issue.
