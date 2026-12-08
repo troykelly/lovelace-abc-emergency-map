@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.32] - 2026-12-08
+
+### Added
+
+- **Show incident source details in map popups** - Display the issuing agency, warning level and source time for point and polygon incidents. Unknown severity uses neutral grey; incident point markers use severity colours. On narrow maps, pan without zooming so polygon lower and side edges stay visible beneath the popup, when the polygon fits (#116, #260).
+  - Partial: the popup can cover part of the polygon's top edge, and unknown distance/severity wording needs follow-up (#116).
+- **Add an Emergency overview dashboard section** - Show tracked-location containment and map health with diagnostics, safe unknown states and manual-section conversion. Automatic sections require Home Assistant 2026.11+ (#138, #259).
+  - Partial: HA 2026.11.x, HA OS/container, screen-reader output, unavailable-list runtime behavior and real source-problem states on incomplete maps remain unverified; one incident-ID mismatch is unexplained. #138 remains open until production.
+
 ## [1.2.31] - 2026-12-08
 
 ### Added
