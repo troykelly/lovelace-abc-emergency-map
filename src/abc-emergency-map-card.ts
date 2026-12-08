@@ -660,7 +660,8 @@ export class ABCEmergencyMapCard extends LitElement {
       if (this._map && this.hass && this._config) {
         if (this._stateEventConnection !== this.hass.connection) this._configureStateTracker(this.hass);
         this._ensureNativeSourceSubscription();
-        this._stateTracker?.consume();
+        // Do not consume pending events here: HA can publish the new hass
+        // snapshot after reconnect, and updated() must still see that event.
         this._updateMapData();
       }
     }
