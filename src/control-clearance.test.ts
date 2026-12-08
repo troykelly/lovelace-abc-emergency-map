@@ -3,6 +3,7 @@ import {
   clearControlColumn,
   popupAutoPanOptions,
   NARROW_MAP_WIDTH_PX,
+  GEOMETRY_CONTEXT_PX,
 } from "./control-clearance";
 
 function mapAt(width: number, panBy = vi.fn(), controlBottom = 222) {
@@ -21,10 +22,10 @@ function mapAt(width: number, panBy = vi.fn(), controlBottom = 222) {
   };
 }
 
-function popupAt(left: number, top: number) {
+function popupAt(left: number, top: number, height = 180) {
   return {
     getElement: () =>
-      ({ getBoundingClientRect: () => ({ left, right: left + 220, top, bottom: top + 180 }) }) as unknown as HTMLElement,
+      ({ getBoundingClientRect: () => ({ left, right: left + 220, top, bottom: top + height }) }) as unknown as HTMLElement,
   };
 }
 
@@ -178,5 +179,67 @@ describe("settled re-clear after autoPan (#202)", () => {
     expect(moveendCount()).toBe(0);
     fire("moveend");
     expect(panBy).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("geometry context below the popup (#116 Gate 2)", () => {
+  // Map 117..517 (400px), as in the live 390px capture. The popup is 231px tall.
+  function liveMap(panBy = vi.fn()) {
+    const control = { getBoundingClientRect: () => ({ left: 19, right: 67, top: 190, bottom: 222 }) };
+    const container = {
+      getBoundingClientRect: () => ({ left: 0, top: 117, right: 372, bottom: 517 }),
+      querySelector: (sel: string) => (sel === ".fit-control" ? control : null),
+    };
+    return { panBy, map: { getSize: () => ({ x: 372, y: 400 }), getContainer: () => container, panBy } };
+  }
+
+  it("caps the vertical clear so the incident anchor below a horizontally clear popup stays in the map", () => {
+    const { map, panBy } = liveMap();
+    clearControlColumn(map as never, popupAt(92, 53, 231));
+    expect(panBy).toHaveBeenCalledTimes(1);
+    const [[, y]] = panBy.mock.calls[0] as [[number, number]];
+    // Popup bottom 284 moves by -y; it must leave GEOMETRY_CONTEXT_PX of map below it.
+    expect(284 - y).toBeLessThanOrEqual(517 - GEOMETRY_CONTEXT_PX);
+    // Room for the lower half of a polygon and its boundary, not only a marker.
+    expect(GEOMETRY_CONTEXT_PX).toBeGreaterThanOrEqual(140);
+  });
+
+  it("does not cap the clear when the popup overlaps the control column horizontally", () => {
+    const { map, panBy } = liveMap();
+    const popup = { getElement: () => ({ getBoundingClientRect: () => ({ left: 60, right: 280, top: 53, bottom: 284 }) }) as unknown as HTMLElement };
+    clearControlColumn(map as never, popup);
+    // Horizontal clear first (79 - 60 = 19), then the full vertical clear 222 + 12 - 53.
+    expect(panBy).toHaveBeenLastCalledWith([0, -(222 + 12 - 53)], { animate: false });
+  });
+});
+
+describe("popup stays below the top-right incident badge (#116 Gate 2)", () => {
+  // Live 390px touch capture: the capped clear left the popup top at map top + 12,
+  // so its 44px close target sat under the count badge (z-index 800).
+  function mapWithBadge(badge: { left: number; right: number; top: number; bottom: number } | null) {
+    const panBy = vi.fn();
+    const control = { getBoundingClientRect: () => ({ left: 19, right: 67, top: 190, bottom: 222 }) };
+    const wrapper = { querySelector: (sel: string) => (sel === ".badge-top-right" && badge ? { getBoundingClientRect: () => badge } : null) };
+    const container = {
+      parentElement: wrapper,
+      getBoundingClientRect: () => ({ left: 13, top: 117, right: 377, bottom: 517 }),
+      querySelector: (sel: string) => (sel === ".fit-control" ? control : null),
+    };
+    return { panBy, map: { getSize: () => ({ x: 364, y: 400 }), getContainer: () => container, panBy } };
+  }
+  const tallPopup = { getElement: () => ({ getBoundingClientRect: () => ({ left: 92, right: 367, top: 60, bottom: 312 }) }) as unknown as HTMLElement };
+
+  it("keeps the popup top below an overlapping top-right badge", () => {
+    const { map, panBy } = mapWithBadge({ left: 345, right: 369, top: 125, bottom: 149 });
+    clearControlColumn(map as never, tallPopup);
+    const [[, y]] = panBy.mock.calls[0] as [[number, number]];
+    expect(60 - y).toBeGreaterThanOrEqual(149 + 8);
+  });
+
+  it("uses the map top edge when there is no top-right badge", () => {
+    const { map, panBy } = mapWithBadge(null);
+    clearControlColumn(map as never, tallPopup);
+    const [[, y]] = panBy.mock.calls[0] as [[number, number]];
+    expect(60 - y).toBe(117 + 12);
   });
 });

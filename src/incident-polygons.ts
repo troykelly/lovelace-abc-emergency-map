@@ -19,12 +19,14 @@ import type { ABCEmergencyMapCardConfig, EmergencyIncident } from "./types";
 import { isRenderablePolygon } from "./geometry-utils";
 import {
   clearControlColumn,
+  isNarrowMap,
   popupAutoPanOptions,
   type ClearanceMap,
 } from "./control-clearance";
-import { safeUrl } from "./safe-content";
+import { createIncidentPopup, extractIncidentDetails } from "./incident-popup";
+import { keepPolygonContext, type PolygonBounds } from "./polygon-context";
 import {
-  getAlertColor,
+  getSeverityColor,
   DEFAULT_ANIMATIONS_ENABLED,
   DEFAULT_ANIMATION_DURATION,
   DEFAULT_GEOMETRY_TRANSITIONS,
@@ -111,6 +113,7 @@ function extractIncidentData(
 
   return {
     id: entityId,
+    details: extractIncidentDetails(entity),
     headline: (attrs.friendly_name as string) || entityId,
     latitude: lat,
     longitude: lon,
@@ -125,30 +128,6 @@ function extractIncidentData(
       (attrs.url as string) ||
       undefined,
   };
-}
-
-/**
- * Formats a timestamp as a relative time string (e.g., "2 mins ago").
- */
-function formatRelativeTime(timestamp: string | undefined): string {
-  if (!timestamp) return "";
-
-  const date = new Date(timestamp);
-  if (isNaN(date.getTime())) return "";
-
-  const now = new Date();
-  const diffMs = now.getTime() - date.getTime();
-  const diffMins = Math.floor(diffMs / (1000 * 60));
-  const diffHours = Math.floor(diffMs / (1000 * 60 * 60));
-  const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
-
-  if (diffMins < 1) return "Just now";
-  if (diffMins === 1) return "1 min ago";
-  if (diffMins < 60) return `${diffMins} mins ago`;
-  if (diffHours === 1) return "1 hour ago";
-  if (diffHours < 24) return `${diffHours} hours ago`;
-  if (diffDays === 1) return "1 day ago";
-  return `${diffDays} days ago`;
 }
 
 /**
@@ -200,7 +179,7 @@ function isValidGeometry(obj: unknown): obj is GeoJSONGeometry {
  * @param config - Optional card configuration for custom colors
  */
 function getPolygonStyle(alertLevel: string, config?: ABCEmergencyMapCardConfig): PathOptions {
-  const color = getAlertColor(alertLevel, config);
+  const color = getSeverityColor(alertLevel, config);
 
   return {
     color: color,
@@ -279,6 +258,8 @@ export class IncidentPolygonManager {
   private _map: LeafletMap;
   private _config: ABCEmergencyMapCardConfig;
   private _layers: Map<string, LeafletGeoJSON> = new Map();
+  /** True while a refresh re-opens an already open popup (#116). */
+  private _reopening = false;
   private _incidents: Map<string, EmergencyIncident> = new Map();
   /** Track last known hash of each incident for change detection */
   private _incidentHashes: Map<string, string> = new Map();
@@ -701,9 +682,14 @@ export class IncidentPolygonManager {
 
   /** Re-opens the popup on a GeoJSON group's feature layers at an anchor point. */
   private _reopenPopup(layer: LeafletGeoJSON, latlng: LatLng): void {
-    (layer as unknown as SubLayerHost).eachLayer?.((sub) => {
-      sub.openPopup?.(latlng);
-    });
+    this._reopening = true;
+    try {
+      (layer as unknown as SubLayerHost).eachLayer?.((sub) => {
+        sub.openPopup?.(latlng);
+      });
+    } finally {
+      this._reopening = false;
+    }
   }
 
   /**
@@ -829,80 +815,9 @@ export class IncidentPolygonManager {
    * text uses textContent, and the link is set only when its URL is allowed (#127).
    */
   private _bindPopup(layer: Layer, incident: EmergencyIncident): void {
-    const alertColor = getAlertColor(incident.alert_level, this._config);
-    const alertLabel = this._getAlertLabel(incident.alert_level);
-    const relativeTime = formatRelativeTime(incident.last_updated);
-
-    // Create unique ID for ARIA labelling
-    const popupId = `incident-popup-${incident.id.replace(/[^a-zA-Z0-9]/g, "-")}`;
-
-    const article = document.createElement("article");
-    article.className = "incident-popup";
-    // Wrap long text (for example an entity id used as the title) inside the
-    // popup so it cannot clip at the right edge (#98 repair wrap).
-    article.style.overflowWrap = "anywhere";
-    article.style.wordBreak = "break-word";
-    article.setAttribute("role", "dialog");
-    article.setAttribute("aria-labelledby", `${popupId}-title`);
-
-    const header = document.createElement("header");
-    header.className = "incident-popup-header";
-    header.style.borderLeft = `4px solid ${alertColor}`;
-    header.style.paddingLeft = "8px";
-
-    const title = document.createElement("h3");
-    title.id = `${popupId}-title`;
-    title.className = "incident-popup-title";
-    title.textContent = incident.headline;
-    header.appendChild(title);
-    article.appendChild(header);
-
-    const body = document.createElement("div");
-    body.className = "incident-popup-body";
-
-    const badge = document.createElement("div");
-    badge.className = "incident-alert-badge";
-    badge.style.background = alertColor;
-    badge.style.color = this._getContrastColor(alertColor);
-    badge.setAttribute("role", "status");
-    badge.setAttribute("aria-label", `Alert level: ${alertLabel}`);
-    const badgeText = document.createElement("span");
-    badgeText.setAttribute("aria-hidden", "true");
-    badgeText.textContent = alertLabel;
-    badge.appendChild(badgeText);
-    body.appendChild(badge);
-
-    if (incident.event_type && incident.event_type !== "unknown") {
-      body.appendChild(this._createRow("Type:", incident.event_type));
-    }
-
-    if (relativeTime) {
-      body.appendChild(this._createRow("Updated:", relativeTime));
-    }
-
-    if (incident.alert_text) {
-      const advice = document.createElement("div");
-      advice.className = "incident-popup-advice";
-      advice.textContent = incident.alert_text;
-      body.appendChild(advice);
-    }
-
-    // Link only when the URL uses an allowed protocol (http, https, or a relative
-    // Home Assistant path). Invalid links are omitted; the text above remains.
-    const href = safeUrl(incident.external_link);
-    if (href) {
-      const linkWrap = document.createElement("div");
-      linkWrap.className = "incident-popup-link";
-      const link = document.createElement("a");
-      link.href = href;
-      link.target = "_blank";
-      link.rel = "noopener noreferrer";
-      link.textContent = "More Info →";
-      linkWrap.appendChild(link);
-      body.appendChild(linkWrap);
-    }
-
-    article.appendChild(body);
+    const article = createIncidentPopup(incident.id, incident.headline,
+      incident.details ?? { alert_level: incident.alert_level, event_type: incident.event_type,
+        alert_text: incident.alert_text, external_link: incident.external_link }, this._config);
 
     // Leaflet applies the open-time offset and autopan before popupopen fires,
     // and either can leave the popup under the control column. After opening,
@@ -910,7 +825,15 @@ export class IncidentPolygonManager {
     // edge clears it (#98 repair r3). The pan goes through the map, not the offset.
     (layer as Layer & { on?: (ev: string, fn: (e: { popup: { getElement?: () => HTMLElement | undefined } }) => void) => unknown }).on?.(
       "popupopen",
-      (e) => this._clearControlColumn(e.popup)
+      (e) => {
+        // Narrow maps: a user open keeps the perimeter in view under the popup
+        // (#116). A data-refresh reopen must not move the view there.
+        const map = this._map as unknown as ClearanceMap;
+        if (this._reopening && isNarrowMap(map)) return;
+        const bounds = (layer as Layer & { getBounds?: () => PolygonBounds }).getBounds?.();
+        if (!this._reopening && keepPolygonContext(map, e.popup, bounds)) return;
+        this._clearControlColumn(e.popup);
+      }
     );
 
     (layer as Layer & { bindPopup: (content: HTMLElement, options?: object) => void }).bindPopup(
@@ -946,52 +869,6 @@ export class IncidentPolygonManager {
   }
 
   /**
-   * Creates a labelled detail row; the value is set with textContent only.
-   */
-  private _createRow(label: string, value: string): HTMLElement {
-    const row = document.createElement("div");
-    row.className = "incident-popup-row";
-    const labelEl = document.createElement("span");
-    labelEl.className = "incident-popup-label";
-    labelEl.textContent = label;
-    row.appendChild(labelEl);
-    row.appendChild(document.createTextNode(" "));
-    row.appendChild(document.createTextNode(value));
-    return row;
-  }
-
-  /**
-   * Returns black or white text color based on background luminance.
-   */
-  private _getContrastColor(hexColor: string): string {
-    // Remove # if present
-    const hex = hexColor.replace("#", "");
-    const r = parseInt(hex.substring(0, 2), 16);
-    const g = parseInt(hex.substring(2, 4), 16);
-    const b = parseInt(hex.substring(4, 6), 16);
-
-    // Calculate relative luminance
-    const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-
-    return luminance > 0.5 ? "#000000" : "#ffffff";
-  }
-
-  /**
-   * Gets a human-readable label for an alert level.
-   */
-  private _getAlertLabel(alertLevel: string): string {
-    const labels: Record<string, string> = {
-      extreme: "Emergency Warning",
-      severe: "Watch and Act",
-      moderate: "Advice",
-      minor: "Information",
-      unknown: "Severity unknown",
-    };
-    // Any unrecognised or missing level is unknown severity, not Information (#179).
-    return labels[alertLevel] || "Severity unknown";
-  }
-
-  /**
    * Applies animation to a GeoJSON layer.
    */
   private _applyAnimation(
@@ -1021,7 +898,7 @@ export class IncidentPolygonManager {
     animationType: "new" | "updated" | "extreme"
   ): void {
     // Set CSS custom properties for animation
-    const alertColor = getAlertColor(incident.alert_level, this._config);
+    const alertColor = getSeverityColor(incident.alert_level, this._config);
     element.style.setProperty("--incident-glow-color", `${alertColor}80`);
     element.style.setProperty("--incident-animation-duration", this._getAnimationDuration());
 

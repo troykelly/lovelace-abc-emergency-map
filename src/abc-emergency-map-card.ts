@@ -42,6 +42,7 @@ import type { Map as LeafletMap, TileLayer } from "leaflet";
 
 // The editor loads on demand through the loader (#137).
 import "./editor-loader";
+import "./emergency-overview";
 import { EDITOR_LOADER_TAG } from "./editor-loader";
 
 // Note: The global L declaration is in leaflet-types.d.ts
@@ -69,6 +70,8 @@ export class ABCEmergencyMapCard extends LitElement {
 
   /** Leaflet map instance */
   private _map?: LeafletMap;
+  /** HA can move a card between columns without destroying the card (#203). */
+  private _disconnectTimer?: number;
 
   /** Tile layer instance */
   private _tileLayer?: TileLayer;
@@ -259,7 +262,7 @@ export class ABCEmergencyMapCard extends LitElement {
           `
           : ""}
         ${this._sourceStatusMessage
-          ? html`<div class="source-status" role="status" data-testid="source-status" data-state="${this._sourceStatusState ?? ""}">
+          ? html`<div class="source-status" part="source-status source-status-${this._sourceStatusState ?? "none"}" role="status" data-testid="source-status" data-state="${this._sourceStatusState ?? ""}">
               <ha-icon aria-hidden="true" icon="${sourceStatusIcon(this._sourceStatusState)}"></ha-icon>
               <span>${this._sourceStatusMessage}</span>
             </div>`
@@ -642,11 +645,20 @@ export class ABCEmergencyMapCard extends LitElement {
   public disconnectedCallback(): void {
     super.disconnectedCallback();
     this._removeThemeListener();
-    this._stateEventSubscription.stop();
-    this._stateEventConnection = undefined;
-    this._stateTracker = undefined;
     this._unobserveVisibility();
-    this._cleanup();
+    if (this._disconnectTimer !== undefined) window.clearTimeout(this._disconnectTimer);
+    // HA rebuilds dashboard columns on state changes. A card moved between
+    // columns disconnects and reconnects in the same turn: keep its Leaflet
+    // layers and open popup instead of tearing down an unchanged incident.
+    this._disconnectTimer = window.setTimeout(() => {
+      this._disconnectTimer = undefined;
+      if (!this.isConnected) {
+        this._stateEventSubscription.stop();
+        this._stateEventConnection = undefined;
+        this._stateTracker = undefined;
+        this._cleanup();
+      }
+    }, 0);
   }
 
   /**
@@ -655,6 +667,19 @@ export class ABCEmergencyMapCard extends LitElement {
    */
   public connectedCallback(): void {
     super.connectedCallback();
+    if (this._disconnectTimer !== undefined) {
+      window.clearTimeout(this._disconnectTimer);
+      this._disconnectTimer = undefined;
+      // A buffered state event can arrive while HA moves the card. Its current
+      // hass snapshot is the source of truth after the card reconnects (#203).
+      if (this._map && this.hass && this._config) {
+        if (this._stateEventConnection !== this.hass.connection) this._configureStateTracker(this.hass);
+        this._ensureNativeSourceSubscription();
+        // Do not consume pending events here: HA can publish the new hass
+        // snapshot after reconnect, and updated() must still see that event.
+        this._updateMapData();
+      }
+    }
 
     // Add theme change listener
     this._addThemeListener();
@@ -1209,7 +1234,7 @@ export class ABCEmergencyMapCard extends LitElement {
     }
 
     if (this._markerManager) {
-      this._markerManager.updateMarkers(entitiesForMarkers);
+      this._markerManager.updateMarkers(entitiesForMarkers, this._config);
       // Apply zoom-based visibility to newly created markers
       this._updateMarkerZoomVisibility();
 
