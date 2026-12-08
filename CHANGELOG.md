@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.33] - 2026-12-08
+
+### Added
+
+- **Document and test the Marketplace ZIP and legacy layouts** - Add migration and size notes (`docs/marketplace-zip.md`) and a browser test that simulates a chunk-name update; existing tests already serve both layouts at non-root URLs (#137, #268). The ZIP and lazy editor shipped in v1.2.30 and v1.2.31.
+  - Sizes measured on the v1.2.31 and v1.2.32 releases, not v1.2.33: the ZIP editor chunk is 21.7 KB raw / 5.3 KB gzip; ZIP first-paint transfer grew by 16.4 KB raw / 5.2 KB gzip from v1.2.31 to v1.2.32.
+  - Partial: after a chunk-name change, an old tab that has not yet opened its editor may request a chunk the new release may not serve (not reproduced or fixed). An actual Marketplace install, live Home Assistant checks of both layouts and the Marketplace minimum version are unverified; lazy local map assets remain open in #126.
+
+### Changed
+
+- **Upgrade production dependencies** - Update `home-assistant-js-websocket` to 9.9.0 and Lit to 3.3.3 (#266).
+
 ## [1.2.32] - 2026-12-08
 
 ### Added
