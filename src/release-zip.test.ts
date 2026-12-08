@@ -81,9 +81,11 @@ describe("release workflow", () => {
 
   it("builds the ZIP with the packaging script before creating the release", () => {
     expect(text).toContain("node scripts/package-release-zip.mjs");
-    expect(text.indexOf("node scripts/package-release-zip.mjs")).toBeLessThan(
-      text.indexOf("softprops/action-gh-release@v2"),
-    );
+    const packagingStep = text.indexOf("node scripts/package-release-zip.mjs");
+    const releaseAction = text.indexOf("uses: softprops/action-gh-release@");
+    expect(packagingStep).toBeGreaterThanOrEqual(0);
+    expect(releaseAction).toBeGreaterThanOrEqual(0);
+    expect(packagingStep).toBeLessThan(releaseAction);
   });
 
   it("packages the ZIP from the lazy build output (dist/zip) (#137)", () => {
