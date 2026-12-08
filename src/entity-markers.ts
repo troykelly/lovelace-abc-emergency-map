@@ -373,10 +373,10 @@ function restoreMarkerFocus(element: HTMLElement): void {
 /**
  * Gets the unique geo_location entity IDs that the badge counts (#128).
  *
- * Unlike getAllEntities, this applies no coordinate or "unavailable" filter:
- * a polygon-only incident has no point but is still an incident. Only IDs
- * that exist in hass.states and start with "geo_location." are returned, so
- * zones and device trackers stay out.
+ * Unlike getAllEntities, this applies no coordinate filter: a polygon-only
+ * incident has no point but is still an incident. Unavailable states retain
+ * stale coordinates in HA and are excluded until recovery. Only existing
+ * geo_location IDs qualify; zones and device trackers stay out.
  */
 export function getBadgeEntityIds(
   hass: HomeAssistant,
@@ -397,7 +397,10 @@ export function getBadgeEntityIds(
   const ids = new Set<string>();
   for (const entityId of candidates) {
     if (!entityId.startsWith("geo_location.")) continue;
-    if (!hass.states[entityId]) continue;
+    const entity = hass.states[entityId];
+    // An unavailable entity is retained by HA with old coordinates. Do not
+    // present it as a current incident until its source resolves (#94).
+    if (!entity || entity.state === "unavailable") continue;
     ids.add(entityId);
   }
   return [...ids];

@@ -161,7 +161,8 @@ describe("card selection of overlapping polygon incidents (#122)", () => {
     const internals = card as unknown as Internals;
     card.setConfig(config as never);
     internals.hass = { states } as unknown as HomeAssistant;
-    internals._map = { on: () => {}, off: () => {}, remove: () => {}, invalidateSize: () => {}, setView: () => {} };
+    internals._map = { on: () => {}, off: () => {}, remove: () => {}, invalidateSize: () => {}, setView: () => {},
+      getBounds: () => ({ contains: () => true }) };
     const { EntityMarkerManager } = await import("./entity-markers");
     internals._markerManager = new EntityMarkerManager(internals._map as never);
     internals._incidentManager = new IncidentPolygonManager(internals._map as never, config);

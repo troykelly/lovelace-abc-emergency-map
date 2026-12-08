@@ -73,7 +73,8 @@ function createFitControl(onClick: (all: boolean) => void, config: ABCEmergencyM
         const button = L.DomUtil.create("button", "fit-control-button", container) as HTMLButtonElement;
         button.type = "button";
         button.textContent = `${verb} ${all ? "all" : "local"}`;
-        button.title = all ? `${verb} all entities` : `${verb} eligible entities (configured event types excluded)`;
+        button.title = all ? `${verb} all entities` :
+          `${verb} local entities; excludes ${config.fit_excluded_event_types?.join(", ")}`;
         button.setAttribute("aria-label", button.title);
         button.dataset.fit = all ? "all" : "local";
         L.DomEvent.on(button, "click", (e: Event) => {
@@ -178,7 +179,8 @@ export class BoundsManager {
     if (button) {
       button.disabled = positions.length === 0 && !polygonBounds?.isValid();
       button.title = button.disabled ? "No eligible geometry; current view preserved. Use the all control." :
-        `${button.textContent}: eligible entities (configured event types excluded)`;
+        `${button.textContent}: excludes ${this._config.fit_excluded_event_types?.join(", ")}`;
+      button.setAttribute("aria-label", button.title);
       const status = this._map.getContainer().querySelector<HTMLElement>(".fit-control-status");
       if (status) status.hidden = !button.disabled;
     }

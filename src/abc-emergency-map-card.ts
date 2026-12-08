@@ -272,7 +272,9 @@ export class ABCEmergencyMapCard extends LitElement {
           ${this._renderMapContent()}
           ${this._renderBadge()}
         </div>
-        ${renderIncidentList(this._config, this._incidentRows, (id) => this._selectIncident(id), this._incidentOverflow)}
+        ${this._loadingState === "ready"
+          ? renderIncidentList(this._config, this._incidentRows, (id) => this._selectIncident(id), this._incidentOverflow)
+          : ""}
 
         <!-- Live region for screen reader announcements -->
         <div
@@ -302,9 +304,20 @@ export class ABCEmergencyMapCard extends LitElement {
 
   /**
    * Opens the details of an incident chosen from the list (#122). Focus moves to
-   * the matching marker or polygon, then its popup opens. No pan is requested.
+   * the matching marker or polygon, then its popup opens. Move the incident
+   * into view first: Leaflet cannot auto-pan a popup whose anchor is offscreen.
    */
   private _selectIncident(id: string): void {
+    const entity = this.hass?.states[id];
+    const latitude = entity?.attributes.latitude;
+    const longitude = entity?.attributes.longitude;
+    if (this._map && typeof latitude === "number" && typeof longitude === "number" &&
+      Number.isFinite(latitude) && Number.isFinite(longitude) &&
+      !this._map.getBounds().contains([latitude, longitude])) {
+      // A synchronous move makes the popup anchor visible before Leaflet measures
+      // its dimensions; the popup's own autoPan then clears the map edges.
+      this._map.panTo([latitude, longitude], { animate: false });
+    }
     this._listOpenerId = id;
     if (this._markerManager?.openMarkerPopup(id)) return;
     this._incidentManager?.openPolygonPopup(id);

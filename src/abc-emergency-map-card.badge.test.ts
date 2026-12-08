@@ -6,8 +6,8 @@
  * bounds and history modules are stubbed; the entity-marker module is real.
  *
  * Covers:
- * - a polygon-only incident (no coordinates) and an unavailable incident are
- *   counted, because the badge does not apply the marker coordinate filter;
+ * - a polygon-only incident (no coordinates) is counted, while an unavailable
+ *   incident is withheld because HA retains stale coordinates;
  * - device trackers and zones are not counted;
  * - incidents present at first render are not new;
  * - show_badge false renders nothing, every badge_position renders its class,
@@ -139,14 +139,14 @@ describe("ABCEmergencyMapCard incident badge (#128)", () => {
     "zone.home": point,
   });
 
-  it("counts a polygon-only and an unavailable incident, but not trackers or zones", async () => {
+  it("counts a polygon-only incident, but not unavailable incidents, trackers or zones", async () => {
     setup({ entities: ["geo_location.point", "geo_location.poly_fire", "geo_location.gone", "device_tracker.phone", "zone.home"] }, mixedStates());
     internals._updateMapData();
-    expect(internals._badgeState.count).toBe(3);
+    expect(internals._badgeState.count).toBe(2);
     expect(internals._badgeState.newCount).toBe(0);
     const badge = await badgeEl();
     expect(badge).not.toBeNull();
-    expect(badge?.querySelector(".badge-count")?.textContent?.trim()).toBe("3");
+    expect(badge?.querySelector(".badge-count")?.textContent?.trim()).toBe("2");
   });
 
   it("does not mark incidents present at first render as new", async () => {

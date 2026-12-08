@@ -69,7 +69,10 @@ not a permanent alias: add it explicitly only if your entities use it. Unknown o
 missing types remain eligible. Maintain the list if upstream labels change.
 
 Excluded incidents keep their map layers, counts, list entries (when enabled) and
-details. **Fit local** (also the map's Home key) uses eligible incidents plus zones
+details while their source is available. Unavailable incidents remain in the source
+status, but are omitted from the current count and list until the source recovers.
+Selecting an incident from the list centres an offscreen location before it opens
+the details popup. **Fit local** (also the map's Home key) uses eligible incidents plus zones
 and trackers. **Fit all** includes every displayed incident regardless of `auto_fit`.
 Neither action changes the policy or enables automatic camera updates. After a user
 pan/zoom, automatic fit stays suppressed. If all geometry is excluded, the camera
