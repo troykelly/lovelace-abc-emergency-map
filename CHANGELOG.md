@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.34] - 2026-12-08
+
+### Fixed
+
+- Preserve pending incident updates when the card moves (#273).
+
+### Changed
+
+- Correct the Marketplace ZIP size baseline (#272).
+- Update GitHub Actions checkout from v6 to v7 and setup-node from v6 to v7 (#263, #264).
+- Update development dependencies (#265).
+
 ## [1.2.33] - 2026-12-08
 
 ### Added
