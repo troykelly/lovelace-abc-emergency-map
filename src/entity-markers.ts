@@ -593,9 +593,10 @@ export class EntityMarkerManager {
   /**
    * Gets all current marker positions for bounds calculation.
    */
-  public getMarkerPositions(): [number, number][] {
+  public getMarkerPositions(include: (entityId: string) => boolean = () => true): [number, number][] {
     const positions: [number, number][] = [];
-    for (const marker of this._markers.values()) {
+    for (const [entityId, marker] of this._markers) {
+      if (!include(entityId)) continue;
       const latLng = marker.getLatLng();
       positions.push([latLng.lat, latLng.lng]);
     }

@@ -1049,18 +1049,19 @@ export class IncidentPolygonManager {
   /**
    * Gets all polygon bounds for map fitting.
    */
-  public getPolygonBounds(): LatLngBounds | null {
+  public getPolygonBounds(include: (entityId: string) => boolean = () => true): LatLngBounds | null {
     if (this._layers.size === 0) {
       return null;
     }
 
     let combinedBounds: LatLngBounds | null = null;
 
-    for (const layer of this._layers.values()) {
+    for (const [entityId, layer] of this._layers) {
+      if (!include(entityId)) continue;
       const bounds = layer.getBounds();
       if (bounds.isValid()) {
         if (combinedBounds) {
-          combinedBounds.extend(bounds);
+          combinedBounds = L.latLngBounds(combinedBounds.getSouthWest(), combinedBounds.getNorthEast()).extend(bounds);
         } else {
           combinedBounds = bounds;
         }

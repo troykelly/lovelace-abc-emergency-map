@@ -356,12 +356,33 @@ export const styles = css`
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 30px;
-    height: 30px;
+    min-width: 84px;
+    min-height: 44px;
+    padding: 0 8px;
+    border: 0;
+    border-bottom: 1px solid var(--divider-color, #ccc);
+    font: inherit;
+    font-size: 13px;
+    white-space: nowrap;
     background: var(--card-background-color, white) !important;
     color: var(--primary-text-color, #333) !important;
     text-decoration: none;
     cursor: pointer;
+  }
+
+  .fit-control-status:not([hidden]) {
+    display: block;
+    max-width: 84px;
+    padding: 4px;
+    font-size: 11px;
+    line-height: 1.3;
+    background: var(--card-background-color, white);
+    color: var(--primary-text-color, #333);
+  }
+
+  .fit-control-button:disabled {
+    cursor: default;
+    opacity: 0.6;
   }
 
   .fit-control-button:hover {

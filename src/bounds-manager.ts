@@ -55,7 +55,7 @@ function fitOptionsKey(config: ABCEmergencyMapCardConfig): string {
 /**
  * Creates a custom Leaflet control for the "Fit to Entities" button.
  */
-function createFitControl(onClick: () => void): Control {
+function createFitControl(onClick: (all: boolean) => void, config: ABCEmergencyMapCardConfig): Control {
   const FitControl = L.Control.extend({
     options: {
       position: "topleft" as const,
@@ -67,18 +67,26 @@ function createFitControl(onClick: () => void): Control {
         "leaflet-bar leaflet-control fit-control"
       );
 
-      const button = L.DomUtil.create("a", "fit-control-button", container);
-      button.href = "#";
-      button.title = "Fit to all entities";
-      button.setAttribute("role", "button");
-      button.setAttribute("aria-label", "Fit map to show all entities");
-      button.innerHTML = `<ha-icon icon="mdi:fit-to-screen" style="--mdc-icon-size: 18px;"></ha-icon>`;
-
+      const hasPolicy = Boolean(config.fit_excluded_event_types?.length);
+      const verb = config.auto_fit === false && config.default_zoom !== undefined ? "Centre" : "Fit";
+      for (const all of hasPolicy ? [false, true] : [true]) {
+        const button = L.DomUtil.create("button", "fit-control-button", container) as HTMLButtonElement;
+        button.type = "button";
+        button.textContent = `${verb} ${all ? "all" : "local"}`;
+        button.title = all ? `${verb} all entities` : `${verb} eligible entities (configured event types excluded)`;
+        button.setAttribute("aria-label", button.title);
+        button.dataset.fit = all ? "all" : "local";
+        L.DomEvent.on(button, "click", (e: Event) => {
+          L.DomEvent.preventDefault(e);
+          onClick(all);
+        });
+      }
+      if (hasPolicy) {
+        const status = L.DomUtil.create("span", "fit-control-status", container);
+        status.hidden = true;
+        status.textContent = "No local geometry";
+      }
       L.DomEvent.disableClickPropagation(container);
-      L.DomEvent.on(button, "click", (e: Event) => {
-        L.DomEvent.preventDefault(e);
-        onClick();
-      });
 
       return container;
     },
@@ -116,7 +124,14 @@ export class BoundsManager {
   public updateConfig(config: ABCEmergencyMapCardConfig): void {
     const fitOptionsChanged =
       fitOptionsKey(this._config) !== fitOptionsKey(config);
+    const controlsChanged = Boolean(this._config.fit_excluded_event_types?.length) !== Boolean(config.fit_excluded_event_types?.length) ||
+      (this._config.auto_fit === false && this._config.default_zoom !== undefined) !==
+      (config.auto_fit === false && config.default_zoom !== undefined);
     this._config = config;
+    if (controlsChanged && this._fitControl) {
+      this.removeFitControl();
+      this.addFitControl();
+    }
     // Config changes that affect the fit (padding, max zoom, default zoom,
     // auto-fit) must refit even though the extent is unchanged. Unrelated
     // config refreshes on every HA update must not, so only reset on change.
@@ -133,9 +148,7 @@ export class BoundsManager {
       return;
     }
 
-    this._fitControl = createFitControl(() => {
-      this.fitToPositionsAndBounds(this._lastKnownPositions, this._lastKnownPolygonBounds, true);
-    });
+    this._fitControl = createFitControl((all) => this.fitCurrent(all), this._config);
 
     this._fitControl.addTo(this._map);
   }
@@ -148,6 +161,39 @@ export class BoundsManager {
       this._fitControl.remove();
       this._fitControl = undefined;
     }
+  }
+
+  private _allPositions: [number, number][] = [];
+  private _allPolygonBounds?: LatLngBounds | null;
+
+  /** Update camera inputs without changing displayed layers or incident data. */
+  public updateFitInputs(
+    positions: [number, number][], polygonBounds: LatLngBounds | null | undefined,
+    allPositions: [number, number][], allPolygonBounds: LatLngBounds | null | undefined
+  ): void {
+    this._allPositions = allPositions;
+    this._allPolygonBounds = allPolygonBounds;
+    this.fitToPositionsAndBounds(positions, polygonBounds);
+    const button = this._map.getContainer?.().querySelector<HTMLButtonElement>('[data-fit="local"]');
+    if (button) {
+      button.disabled = positions.length === 0 && !polygonBounds?.isValid();
+      button.title = button.disabled ? "No eligible geometry; current view preserved. Use the all control." :
+        `${button.textContent}: eligible entities (configured event types excluded)`;
+      const status = this._map.getContainer().querySelector<HTMLElement>(".fit-control-status");
+      if (status) status.hidden = !button.disabled;
+    }
+  }
+
+  /** Explicit camera action; does not enable automatic fit or clear pan suppression. */
+  public fitCurrent(all = false): void {
+    const positions = this._lastKnownPositions;
+    const bounds = this._lastKnownPolygonBounds;
+    const localExtentKey = this._lastRequestedBounds;
+    this.fitToPositionsAndBounds(all ? this._allPositions : positions,
+      all ? this._allPolygonBounds : bounds, true);
+    this._lastKnownPositions = positions;
+    this._lastKnownPolygonBounds = bounds;
+    if (all) this._lastRequestedBounds = localExtentKey;
   }
 
   /** Stores the last known positions for the fit control button */
@@ -202,6 +248,9 @@ export class BoundsManager {
     const hasPositions = positions.length >= MIN_POSITIONS_FOR_BOUNDS;
     const hasPolygonBounds = polygonBounds?.isValid();
     if (!hasPositions && !hasPolygonBounds) {
+      if (this._debounceTimer) window.clearTimeout(this._debounceTimer);
+      this._debounceTimer = undefined;
+      this._lastRequestedBounds = undefined;
       return;
     }
 

@@ -116,6 +116,68 @@ describe("BoundsManager fixed default_zoom with auto_fit off (#99)", () => {
   });
 });
 
+describe("BoundsManager heat camera inputs (#94)", () => {
+  it("keeps all geometry available to explicit fit even with auto_fit off", () => {
+    const map = fakeMap();
+    const manager = new BoundsManager(map as never, { type: config.type, auto_fit: false });
+    const local: [number, number][] = [[-33.9, 151.2], [-34, 151.1]];
+    const all: [number, number][] = [...local, [-20, 130]];
+    manager.updateFitInputs(local, null, all, null);
+    vi.advanceTimersByTime(300);
+    manager.fitCurrent(true);
+    vi.advanceTimersByTime(0);
+    expect(map.fitBounds.mock.calls[1][0].getSouthWest().lng).toBe(130);
+    manager.fitCurrent(false);
+    vi.advanceTimersByTime(0);
+    expect(map.fitBounds.mock.calls[2][0].getSouthWest().lng).toBe(151.1);
+    manager.destroy();
+  });
+  it("centres all at fixed zoom without restoring automatic fit or pan state", () => {
+    const map = fakeMap();
+    const manager = new BoundsManager(map as never, { ...config, auto_fit: false, default_zoom: 12 });
+    manager.updateFitInputs([[-33, 151]], null, [[-33, 151], [-20, 130]], null);
+    vi.advanceTimersByTime(300);
+    map.fire("moveend");
+    map.fire("dragstart");
+    manager.fitCurrent(true);
+    vi.advanceTimersByTime(0);
+    expect(map.setView.mock.calls[1][1]).toBe(12);
+    expect(map.setView.mock.calls[1][0]).toEqual([-26.5, 140.5]);
+    manager.updateFitInputs([[-32, 150]], null, [[-32, 150], [-20, 130]], null);
+    vi.advanceTimersByTime(300);
+    expect(map.setView).toHaveBeenCalledTimes(2);
+    expect(map.fitBounds).not.toHaveBeenCalled();
+    manager.destroy();
+  });
+  it("does not undo explicit Fit all on an unrelated update", () => {
+    const map = fakeMap();
+    const manager = new BoundsManager(map as never, config);
+    const local: [number, number][] = [[-33, 151], [-34, 150]];
+    const all: [number, number][] = [...local, [-20, 130]];
+    manager.updateFitInputs(local, null, all, null);
+    vi.advanceTimersByTime(300);
+    manager.fitCurrent(true);
+    vi.advanceTimersByTime(0);
+    manager.updateFitInputs(local, null, all, null);
+    vi.advanceTimersByTime(300);
+    expect(map.fitBounds).toHaveBeenCalledTimes(2);
+    manager.destroy();
+  });
+  it("cancels pending geometry when every incident becomes excluded", () => {
+    const map = fakeMap();
+    const manager = new BoundsManager(map as never, config);
+    manager.updateFitInputs([[-33, 151]], null, [[-33, 151]], null);
+    manager.updateFitInputs([], null, [[-33, 151]], null);
+    vi.advanceTimersByTime(300);
+    expect(map.setView).not.toHaveBeenCalled();
+    expect(map.fitBounds).not.toHaveBeenCalled();
+    manager.fitCurrent(true);
+    vi.advanceTimersByTime(0);
+    expect(map.setView).toHaveBeenCalledOnce();
+    manager.destroy();
+  });
+});
+
 describe("BoundsManager auto-fit", () => {
   it("fits initially but ignores unchanged extents and unrelated state updates", () => {
     const map = fakeMap();

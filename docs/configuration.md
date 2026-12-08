@@ -53,6 +53,33 @@ hours_to_show: 48
 
 Configure the map appearance and behavior.
 
+### Local camera fit without hiding advisories
+
+The default includes every displayed incident in camera fit. To opt in to a local
+view that excludes the current API heat label, use:
+
+```yaml
+fit_excluded_event_types:
+  - Heat
+```
+
+This list matches only the entity's exact `event_type` attribute. It does not infer
+severity, headline, icon or aliases. `Extreme Heat` is a historical upstream label,
+not a permanent alias: add it explicitly only if your entities use it. Unknown or
+missing types remain eligible. Maintain the list if upstream labels change.
+
+Excluded incidents keep their map layers, counts, list entries (when enabled) and
+details. **Fit local** (also the map's Home key) uses eligible incidents plus zones
+and trackers. **Fit all** includes every displayed incident regardless of `auto_fit`.
+Neither action changes the policy or enables automatic camera updates. After a user
+pan/zoom, automatic fit stays suppressed. If all geometry is excluded, the camera
+stays unchanged and the local control is disabled; use the all control to see it.
+
+With `auto_fit: false`, initial placement still occurs, but later updates do not
+move the camera. If `default_zoom` is explicitly set in that mode, the controls say
+**Centre local / Centre all**: they centre the selected extent at that exact zoom,
+without promising that all geometry fits. With no explicit zoom, they fit bounds.
+
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
 | `tile_provider` | string | `osm` | Tile provider: `osm`, `cartodb`, `mapbox`, `custom` |
@@ -60,7 +87,8 @@ Configure the map appearance and behavior.
 | `tile_attribution` | string | - | Custom tile attribution text |
 | `api_key` | string | - | API key for providers requiring authentication (Mapbox) |
 | `dark_mode` | string | `auto` | Theme mode: `auto`, `light`, `dark` |
-| `auto_fit` | boolean | `true` | Auto-zoom to show all entities/incidents |
+| `auto_fit` | boolean | `true` | Auto-zoom to eligible entities/incidents |
+| `fit_excluded_event_types` | string[] | `[]` | Exact, case-sensitive incident `event_type` values excluded from automatic/local camera fit only |
 | `fit_padding` | number \| [number, number] | `50` | Padding for auto-fit in pixels |
 | `fit_max_zoom` | number | `17` | Maximum zoom level when auto-fitting |
 

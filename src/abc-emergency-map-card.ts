@@ -24,6 +24,7 @@ import { EntityMarkerManager, getAllEntities, getBadgeEntityIds, NativeGeoLocati
 import { NativeSourceSubscription } from "./native-source-subscription";
 import { ZoneManager, getAllZones } from "./zone-renderer";
 import { BoundsManager } from "./bounds-manager";
+import { participatesInLocalFit } from "./fit-policy";
 import { HistoryTrailManager } from "./history-trails";
 import { IncidentPolygonManager } from "./incident-polygons";
 import { IncidentBadgeTracker, badgeLabel, resolveBadgePosition, type IncidentBadgeState } from "./incident-badge";
@@ -48,8 +49,8 @@ import { EDITOR_LOADER_TAG } from "./editor-loader";
 /** Default center point for Australia */
 const DEFAULT_CENTER: [number, number] = [-25.2744, 133.7751];
 
-/** Default zoom level showing most of Australia */
-const DEFAULT_ZOOM = 4;
+/** Default initial zoom; kept separate from an explicitly configured zoom. */
+const DEFAULT_ZOOM = 10;
 
 /** Card loading states */
 type LoadingState = "loading" | "ready" | "error";
@@ -173,9 +174,14 @@ export class ABCEmergencyMapCard extends LitElement {
       }
     });
 
+    if (config.fit_excluded_event_types !== undefined &&
+      (!Array.isArray(config.fit_excluded_event_types) ||
+        !config.fit_excluded_event_types.every(type => typeof type === "string"))) {
+      throw new Error("fit_excluded_event_types must be a list of exact event_type strings");
+    }
+
     this._config = {
       title: "ABC Emergency Map",
-      default_zoom: 10,
       hours_to_show: 24,
       dark_mode: DEFAULT_DARK_MODE,
       show_warning_levels: true,
@@ -432,11 +438,7 @@ export class ABCEmergencyMapCard extends LitElement {
         e.preventDefault();
         // Trigger fit to bounds
         if (this._boundsManager) {
-          const positions: [number, number][] = [];
-          if (this._markerManager) positions.push(...this._markerManager.getMarkerPositions());
-          if (this._zoneManager) positions.push(...this._zoneManager.getZonePositions());
-          if (this._incidentManager) positions.push(...this._incidentManager.getIncidentPositions());
-          this._boundsManager.fitToPositions(positions, true);
+          this._boundsManager.fitCurrent(false);
         }
         break;
     }
@@ -1239,8 +1241,13 @@ export class ABCEmergencyMapCard extends LitElement {
       // Note: History trail positions are not included in bounds calculation
       // to avoid sudden map jumps when history loads
 
-      // Fit bounds to show all positions, including polygon bounds
-      this._boundsManager.fitToPositionsAndBounds(positions, polygonBounds);
+      const include = (entityId: string) => !entityId.startsWith("geo_location.") || participatesInLocalFit(
+        this.hass!.states[entityId]?.attributes ?? {}, this._config!
+      );
+      const localPositions = this._markerManager?.getMarkerPositions(include) ?? [];
+      localPositions.push(...(this._zoneManager?.getZonePositions() ?? []));
+      const localBounds = this._incidentManager?.getPolygonBounds(include);
+      this._boundsManager.updateFitInputs(localPositions, localBounds, positions, polygonBounds);
     }
   }
 
