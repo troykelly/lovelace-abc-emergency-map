@@ -2,6 +2,7 @@ import type { HassEntity } from "home-assistant-js-websocket";
 import type { ABCEmergencyMapCardConfig, EmergencyIncident } from "./types";
 import { getSeverityColor } from "./types";
 import { createElement, safeUrl } from "./safe-content";
+import { cardDate, cardNumber, french, type CardLocale } from "./ha-locale";
 
 /** Incident source fields shared by point and polygon popups. */
 export interface IncidentDetails {
@@ -60,7 +61,9 @@ export function createIncidentPopup(
   id: string,
   headline: string,
   details: IncidentDetails,
-  config?: ABCEmergencyMapCardConfig
+  config?: ABCEmergencyMapCardConfig,
+  locale?: CardLocale,
+  serverTimeZone?: string
 ): HTMLElement {
   const article = createElement("article", "incident-popup");
   article.style.overflowWrap = "anywhere";
@@ -74,18 +77,21 @@ export function createIncidentPopup(
   header.style.paddingLeft = "8px";
   const title = createElement("h3", "incident-popup-title", headline);
   title.id = titleId;
+  if (french(locale)) title.lang = "en";
   header.appendChild(title);
   article.appendChild(header);
   const body = createElement("div", "incident-popup-body");
   const labels = { extreme: "Emergency Warning", severe: "Watch and Act", moderate: "Advice", minor: "Information", unknown: "Unknown" };
-  const label = labels[details.alert_level] ?? "Unknown";
+  const frenchLabels = { extreme: "Alerte d’urgence", severe: "Surveillez la situation et agissez", moderate: "Conseils", minor: "Information", unknown: "Inconnu" };
+  const isFrench = french(locale);
+  const label = isFrench ? frenchLabels[details.alert_level] ?? "Inconnu" : labels[details.alert_level] ?? "Unknown";
   const badge = createElement("div", "incident-alert-badge", label);
   badge.style.background = color;
   const rgb = color.replace("#", "");
   const luminance = (0.299 * parseInt(rgb.slice(0, 2), 16) + 0.587 * parseInt(rgb.slice(2, 4), 16) + 0.114 * parseInt(rgb.slice(4, 6), 16)) / 255;
   badge.style.color = luminance > 0.5 ? "#000000" : "#ffffff";
   badge.setAttribute("role", "status");
-  badge.setAttribute("aria-label", `Alert level: ${label}`);
+  badge.setAttribute("aria-label", `${isFrench ? "Niveau d’alerte :" : "Alert level:"} ${label}`);
   body.appendChild(badge);
   const list = createElement("dl", "incident-popup-details");
   const row = (label: string, value?: string | HTMLElement) => {
@@ -96,23 +102,32 @@ export function createIncidentPopup(
     else dd.appendChild(value);
     list.append(dt, dd);
   };
-  row("Agency:", details.agency);
-  row("Type:", details.event_type === "unknown" ? undefined : details.event_type);
-  row("Status:", details.status);
+  row(isFrench ? "Agence :" : "Agency:", details.agency);
+  row(isFrench ? "Type :" : "Type:", details.event_type === "unknown" ? undefined : details.event_type);
+  row(isFrench ? "Statut :" : "Status:", details.status);
   const timestamp = sourceTime(details.updated);
-  const time = timestamp ? createElement("time", undefined, displaySourceTime(timestamp)) : undefined;
+  const time = timestamp ? createElement("time", undefined,
+    locale ? cardDate(new Date(timestamp), locale, serverTimeZone, new Date(timestamp).getUTCSeconds() !== 0) : displaySourceTime(timestamp)) : undefined;
   if (time && timestamp) {
     time.dateTime = timestamp;
     time.title = timestamp;
   }
-  row("Source updated:", time ?? "Unknown");
-  row("Distance:", details.distance);
+  row(isFrench ? "Source mise à jour :" : "Source updated:", time ?? (isFrench ? "Inconnu" : "Unknown"));
+  const distance = details.distance && isFrench
+    ? details.distance.replace(/^([0-9]+(?:\.[0-9]+)?)\s+(.+)$/, (_match, number: string, unit: string) =>
+      `${cardNumber(Number(number), locale)}\u00a0${unit}`)
+    : details.distance;
+  row(isFrench ? "Distance :" : "Distance:", distance);
   body.appendChild(list);
-  if (details.alert_text) body.appendChild(createElement("div", "incident-popup-advice", details.alert_text));
+  if (details.alert_text) {
+    const advice = createElement("div", "incident-popup-advice", details.alert_text);
+    if (isFrench) advice.lang = "en";
+    body.appendChild(advice);
+  }
   const href = safeUrl(details.external_link);
   if (href) {
     const wrap = createElement("div", "incident-popup-link");
-    const link = createElement("a", undefined, "More Info →");
+    const link = createElement("a", undefined, isFrench ? "Plus d’informations →" : "More Info →");
     link.href = href;
     link.target = "_blank";
     link.rel = "noopener noreferrer";

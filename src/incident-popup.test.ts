@@ -57,6 +57,32 @@ describe("incident popup source details (#116)", () => {
   });
 });
 
+describe("French user locale (#135)", () => {
+  const locale = { language: "fr-FR", time_format: "24", time_zone: "server" } as unknown as import("./ha-locale").CardLocale;
+
+  it("localizes card-owned words and numeric detail without changing authority text", () => {
+    const source = entity({ friendly_name: "Feu de forêt", agency: "NSW RFS", status: "Watch and Act", alert_text: "Leave now", battery: 42 });
+    const popup = createPopupContent(extractEntityMarkerData(source.entity_id, source)!, undefined, locale, "Australia/Sydney");
+    expect(popup.querySelector(".incident-popup-title")?.textContent).toBe("Feu de forêt");
+    expect(popup.querySelector(".incident-popup-title")?.getAttribute("lang")).toBe("en");
+    expect(popup.querySelector(".incident-alert-badge")?.textContent).toBe("Surveillez la situation et agissez");
+    expect(popup.querySelector(".incident-alert-badge")?.getAttribute("aria-label")).toBe("Niveau d’alerte : Surveillez la situation et agissez");
+    expect(popup.textContent).toContain("Distance :12,4\u00a0km");
+    expect(popup.textContent).toContain("Statut :Watch and Act");
+    expect(popup.querySelector(".incident-popup-advice")?.textContent).toBe("Leave now");
+    expect(popup.querySelector(".incident-popup-advice")?.getAttribute("lang")).toBe("en");
+    expect(popup.querySelector("time")?.textContent).toMatch(/8 déc\. 2026|7 déc\. 2026/);
+  });
+
+  it("uses French labels, decimal comma, and narrow no-break unit spacing for trackers", () => {
+    const tracker = entity({ gps_accuracy: 12.5, battery: 42 }, "home");
+    const data = extractEntityMarkerData("device_tracker.synthetic", tracker)!;
+    const popup = createPopupContent(data, undefined, locale);
+    expect(popup.textContent).toContain("Batterie42\u00a0%");
+    expect(popup.textContent).toContain("Précision GPS12,5\u00a0m");
+  });
+});
+
 describe("Gate 2 round 2 repairs (#116)", () => {
   const AWS = ["#cc0000", "#ff6600", "#ffcc00", "#3366cc"];
 

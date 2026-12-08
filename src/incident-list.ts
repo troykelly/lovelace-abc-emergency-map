@@ -11,6 +11,7 @@ import { repeat } from "lit/directives/repeat.js";
 import type { HassEntity } from "home-assistant-js-websocket";
 import type { HomeAssistant } from "custom-card-helpers";
 import type { ABCEmergencyMapCardConfig, EmergencyIncident } from "./types";
+import { cardDate, french, type CardLocale } from "./ha-locale";
 
 /** One row in the incident list. */
 export interface IncidentListRow {
@@ -111,12 +112,15 @@ export function renderIncidentList(
   config: ABCEmergencyMapCardConfig,
   rows: IncidentListRow[],
   onSelect: (id: string) => void,
-  showMoreCue = false
+  showMoreCue = false,
+  locale?: CardLocale,
+  serverTimeZone?: string
 ): TemplateResult | typeof nothing {
   if (!isIncidentListEnabled(config)) return nothing;
+  const isFrench = french(locale);
 
   if (rows.length === 0) {
-    return html`<div class="incident-list-empty" data-incident-list>No incidents to list.</div>`;
+    return html`<div class="incident-list-empty" data-incident-list>${isFrench ? "Aucun incident à afficher." : "No incidents to list."}</div>`;
   }
 
   return html`
@@ -132,10 +136,10 @@ export function renderIncidentList(
               data-incident-id=${row.id}
               @click=${() => onSelect(row.id)}
             >
-              <span class="incident-row-severity">${row.severityText}</span>
-              <span class="incident-row-headline">${row.headline}</span>
+              <span class="incident-row-severity">${isFrench ? ({ unknown: "Inconnu", minor: "Mineur", moderate: "Modéré", severe: "Grave", extreme: "Extrême" }[row.severity]) : row.severityText}</span>
+              <span class="incident-row-headline" lang=${isFrench ? "en" : ""}>${row.headline}</span>
               ${row.updated
-                ? html`<time class="incident-row-time" datetime=${row.updated}>${formatIncidentTime(row.updated)}</time>`
+                ? html`<time class="incident-row-time" datetime=${row.updated}>${locale && !Number.isNaN(Date.parse(row.updated)) ? cardDate(new Date(row.updated), locale, serverTimeZone) : formatIncidentTime(row.updated)}</time>`
                 : nothing}
             </button>
           </li>
@@ -143,7 +147,7 @@ export function renderIncidentList(
       )}
     </ul>
     ${showMoreCue
-      ? html`<div class="incident-list-more">More incidents below</div>`
+      ? html`<div class="incident-list-more">${isFrench ? "Autres incidents ci-dessous" : "More incidents below"}</div>`
       : nothing}
   `;
 }

@@ -257,6 +257,7 @@ function getSeverityOrder(alertLevel: string): number {
 export class IncidentPolygonManager {
   private _map: LeafletMap;
   private _config: ABCEmergencyMapCardConfig;
+  private _hass?: HomeAssistant;
   private _layers: Map<string, LeafletGeoJSON> = new Map();
   /** True while a refresh re-opens an already open popup (#116). */
   private _reopening = false;
@@ -538,6 +539,7 @@ export class IncidentPolygonManager {
    * Polygons are layered by severity: least severe (minor) at bottom, most severe (extreme) on top.
    */
   public updatePolygonsForEntities(hass: HomeAssistant, entityIds: string[]): void {
+    this._hass = hass;
     const currentIds = new Set(entityIds);
     if (!this._polygonsEnabled) {
       // Polygons disabled: nothing is drawn; the card keeps the point markers.
@@ -817,7 +819,8 @@ export class IncidentPolygonManager {
   private _bindPopup(layer: Layer, incident: EmergencyIncident): void {
     const article = createIncidentPopup(incident.id, incident.headline,
       incident.details ?? { alert_level: incident.alert_level, event_type: incident.event_type,
-        alert_text: incident.alert_text, external_link: incident.external_link }, this._config);
+        alert_text: incident.alert_text, external_link: incident.external_link }, this._config,
+      this._hass?.locale, this._hass?.config?.time_zone);
 
     // Leaflet applies the open-time offset and autopan before popupopen fires,
     // and either can leave the popup under the control column. After opening,

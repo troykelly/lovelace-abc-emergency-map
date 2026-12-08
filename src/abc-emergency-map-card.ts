@@ -29,6 +29,7 @@ import { IncidentPolygonManager } from "./incident-polygons";
 import { IncidentBadgeTracker, badgeLabel, resolveBadgePosition, type IncidentBadgeState } from "./incident-badge";
 import { DEFAULT_SHOW_BADGE, DEFAULT_SHOW_NEW_INDICATOR } from "./types";
 import { buildIncidentRows, isIncidentListEnabled, renderIncidentList, type IncidentListRow } from "./incident-list";
+import { cardNumber, french } from "./ha-locale";
 import { StateUpdateTracker, type StateChangedEventLike } from "./state-update-tracker";
 import { StateEventSubscription } from "./state-event-subscription";
 import { VisibilityGate } from "./visibility-gate";
@@ -267,7 +268,7 @@ export class ABCEmergencyMapCard extends LitElement {
           ${this._renderMapContent()}
           ${this._renderBadge()}
         </div>
-        ${renderIncidentList(this._config, this._incidentRows, (id) => this._selectIncident(id), this._incidentOverflow)}
+        ${renderIncidentList(this._config, this._incidentRows, (id) => this._selectIncident(id), this._incidentOverflow, this.hass?.locale, this.hass?.config?.time_zone)}
 
         <!-- Live region for screen reader announcements -->
         <div
@@ -326,9 +327,12 @@ export class ABCEmergencyMapCard extends LitElement {
     const showNew = this._config?.show_new_indicator ?? DEFAULT_SHOW_NEW_INDICATOR;
     const position = resolveBadgePosition(this._config?.badge_position);
     const label = badgeLabel(this._badgeState, showNew);
-    const accessibleName = label.newText
-      ? `${label.count} incidents, ${label.newText}`
-      : `${label.count} incidents`;
+    const isFrench = french(this.hass?.locale);
+    const count = cardNumber(this._badgeState.count, this.hass?.locale);
+    const newText = label.newText && isFrench ? `+${cardNumber(this._badgeState.newCount, this.hass?.locale)} nouveau${this._badgeState.newCount === 1 ? "" : "x"}` : label.newText;
+    const accessibleName = isFrench
+      ? `${count} incident${this._badgeState.count === 1 ? "" : "s"}${newText ? `, ${newText}` : ""}`
+      : label.newText ? `${label.count} incidents, ${label.newText}` : `${label.count} incidents`;
 
     return html`
       <div
@@ -336,9 +340,9 @@ export class ABCEmergencyMapCard extends LitElement {
         role="status"
         aria-label="${accessibleName}"
       >
-        <span class="badge-count" aria-hidden="true">${label.count}</span>
-        ${label.newText
-          ? html`<span class="badge-new" aria-hidden="true">${label.newText}</span>`
+        <span class="badge-count" aria-hidden="true">${count}</span>
+        ${newText
+          ? html`<span class="badge-new" aria-hidden="true">${newText}</span>`
           : ""}
       </div>
     `;
@@ -1195,7 +1199,7 @@ export class ABCEmergencyMapCard extends LitElement {
     }
 
     if (this._markerManager) {
-      this._markerManager.updateMarkers(entitiesForMarkers, this._config);
+      this._markerManager.updateMarkers(entitiesForMarkers, this._config, this.hass.locale, this.hass.config?.time_zone);
       // Apply zoom-based visibility to newly created markers
       this._updateMarkerZoomVisibility();
 
@@ -1204,8 +1208,11 @@ export class ABCEmergencyMapCard extends LitElement {
       if (newCount !== this._previousMarkerCount) {
         this._previousMarkerCount = newCount;
         if (newCount > 0) {
+          const isFrench = french(this.hass.locale);
           const plural = newCount === 1 ? "marker" : "markers";
-          this._announceChange(`${newCount} entity ${plural} displayed`);
+          this._announceChange(isFrench
+            ? `${cardNumber(newCount, this.hass.locale)} repère${newCount === 1 ? "" : "s"} affiché${newCount === 1 ? "" : "s"}`
+            : `${newCount} entity ${plural} displayed`);
         }
       }
     }
