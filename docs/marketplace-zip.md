@@ -14,7 +14,7 @@ The editor chunk loads only when Home Assistant opens the editor (`getConfigElem
 
 ## Sizes
 
-Bytes. Raw is `wc -c`. Gzip is `gzip -9 -n` on stdin, which excludes the file name from the header.
+Bytes. Raw is `wc -c`. Gzip is `gzip -9 -n` on stdin, which excludes the file name from the header. The v1.2.29 legacy measurement below uses the same method.
 
 Reproduce (run in an empty directory):
 
@@ -43,9 +43,9 @@ ZIP first paint is the entry plus the main chunk, without the editor:
 | v1.2.31 | 275,746 | 78,509 |
 | v1.2.32 | 292,114 | 83,748 |
 
-Effect of the lazy editor in v1.2.32 (same release, same code): the editor chunk is 21,745 raw bytes and 5,340 gzip bytes. It is not loaded on first paint in the ZIP layout. The legacy file still carries it.
+Effect of the lazy editor in v1.2.32 (same release, same code): the editor chunk is 21,745 raw bytes and 5,340 gzip bytes. It is not loaded on first paint in the ZIP layout. The legacy file still carries it. Compared with the v1.2.32 legacy file, the ZIP first-paint entry plus main chunk is 21,429 raw bytes (6.8%) and 4,332 gzip bytes (4.9%) smaller. These are deterministic asset-size and gzip measurements, not browser-network measurements. The editor chunk adds a further 21,745 raw / 5,340 gzip bytes when opened.
 
-Effect of the v1.2.32 release on first paint: the ZIP main chunk grew by 16,368 raw bytes and 5,239 gzip bytes over v1.2.31. Both ZIPs hold the same file set (entry, main chunk, editor chunk, maps, README, LICENSE). This issue does not attribute the main chunk growth to a specific change.
+Feature and baseline: `ca18804` (#251) added ZIP release assets; `ba98bd7` (#257) made the editor lazy in the ZIP layout. v1.2.29 predates the ZIP feature and its downloaded legacy asset measures 280,173 raw bytes / 79,166 gzip9 bytes. v1.2.30 is not a pre-feature baseline: it already includes ZIP assets. The v1.2.29 legacy asset and v1.2.32 ZIP first-paint entry plus main chunk differ by 11,941 raw bytes (4.3%) and 4,582 gzip bytes (5.8%). This cross-release comparison includes intervening changes and does not isolate the feature's causal size effect. The same-release v1.2.32 layout comparison above is the direct measured comparison.
 
 ## Browser tests
 
@@ -62,9 +62,10 @@ Run: `CHROME_PATH=<chrome> pnpm run test:browser`.
 - The legacy single-file resource keeps its public name and stays in each release.
 - Dashboards that reference the legacy file need no change.
 - The ZIP layout uses the same public resource name.
+- This release workflow publishes both ZIP and legacy assets on each production `v*` release; it does not publish a ZIP on every push.
 - `hacs.json` sets `"filename": "abc-emergency-map-card.js"` and `"homeassistant": "2024.1.0"`. The official [Home Assistant ZIP release guidance](https://contributors.home-assistant.io/blog/2026/11/24/dashboard-cards-zip-files/) says Marketplace uses the matching `.zip` from 2026.12 onward and the single `.js` on earlier versions; both install the same resource name. This release publishes both assets. This work did not test an actual Marketplace install or confirm which asset it selects in practice.
 - The browser tests serve the ZIP and legacy layouts directly. They do not test HACS or Marketplace install behavior.
-- The Marketplace minimum version (`"homeassistant": "2024.1.0"` in `hacs.json`) was not re-assessed here.
+- The legacy floor was not independently assessed: `2024.1.0` is the repository's configured HACS minimum in `hacs.json`, not a validated minimum for the legacy resource. Commit `ca18804` (#251) added ZIP release assets; commit `ba98bd7` (#257) made the editor lazy in the ZIP layout. No compatibility matrix or test establishes the oldest Home Assistant version on which the legacy bundle works. Keep `2024.1.0` described as metadata, not as a verified support claim; no minimum version or migration note was changed.
 
 ## Known limitation: old tab after a chunk-name update
 
