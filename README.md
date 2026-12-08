@@ -26,6 +26,8 @@
 
 *Card showing various configurations: All Incidents, Watch & Act filtering, Bushfires only, Incidents Affecting Home, Emergency Warnings, and Zones overlay*
 
+*This screenshot was added in December 2025 and has not changed since v1.0.0. Since v1.2.32, popups look different: they show the agency and the source `updated` time in UTC (`Source updated:`), not a relative "Updated: … ago" time. See [Features](#features). A refreshed screenshot from a published release is tracked in [#154](https://github.com/troykelly/lovelace-abc-emergency-map/issues/154).*
+
 </div>
 
 ---
