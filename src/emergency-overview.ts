@@ -211,7 +211,7 @@ export function resolveOverview(
     containment,
     omitted,
     message: incomplete
-      ? `Map incomplete: ${omitted || "some"} listed incident${omitted === 1 ? " is" : "s are"} hidden, not permitted, or not linked to this instance, so the map does not show ${omitted === 1 ? "it" : "them"}. The map's own source status checks only the incidents it shows.`
+      ? `Map incomplete: ${omitted || "some"} listed incident${omitted === 1 ? " is" : "s are"} hidden, not permitted, or not linked to this instance, so the map does not show ${omitted === 1 ? "it" : "them"}.`
       : "",
     entityIds,
   };
