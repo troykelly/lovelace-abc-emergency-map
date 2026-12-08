@@ -170,7 +170,9 @@ describe("Emergency overview identity and health", () => {
     expect(shortId(a, [a, c])).toBe(a);
   });
   it("matches advice to the containment value and never says safe", () => {
-    expect(containmentAdvice("Yes")).toContain("inside at least one");
+    expect(containmentAdvice("Yes")).toContain("location this instance tracks");
+    expect(containmentAdvice("Yes")).not.toMatch(/\byou\b/i);
+    expect(containmentAdvice("No")).toContain("location this instance tracks");
     expect(containmentAdvice("No")).toContain("does not mean safe");
     expect(containmentAdvice("Not applicable (state instance)")).toContain(
       "does not apply",
@@ -219,7 +221,8 @@ describe("Emergency overview identity and health", () => {
       },
     });
     expect(model.entityIds).toEqual(["geo_location.a"]);
-    expect(model.message).toContain("map is incomplete");
+    expect(model.message).toContain("Map incomplete: 1 listed incident is");
+    expect(model.omitted).toBe(1);
   });
   it("restores a saved editor selection after asynchronous options load", async () => {
     const editor = document.createElement(

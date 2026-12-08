@@ -41,6 +41,8 @@ interface Model {
   entityIds: string[];
   countEntity?: string;
   title?: string;
+  /** Listed incidents that cannot be shown on the map. */
+  omitted?: number;
 }
 const visible = (r: RegistryEntity, states: OverviewHass["states"]) =>
   !r.hidden_by && !r.disabled_by && !!states[r.entity_id];
@@ -123,7 +125,7 @@ export function resolveOverview(
     return fail(
       "Selected instance removed",
       "The selected ABC Emergency instance is no longer in Home Assistant. No other instance replaces it. Map and count are hidden.",
-      "Edit this section and select an instance, or add the integration again in Settings → Devices & services.",
+      "Edit this section and select an available instance. If you add the integration again, it gets a new ID: you must then select it here.",
     );
   const totals = totalFor(id, registry);
   if (totals.length !== 1 || !visible(totals[0], states))
@@ -197,16 +199,19 @@ export function resolveOverview(
       ),
     ),
   ];
+  const omitted = new Set(
+    listed.filter((value) => typeof value !== "string" || !allowed.has(value)),
+  ).size;
   const incomplete =
-    listed.some((value) => typeof value !== "string" || !allowed.has(value)) ||
-    (containment === "Yes" && !Array.isArray(containing));
+    omitted > 0 || (containment === "Yes" && !Array.isArray(containing));
   return {
     ready: true,
     title: entry.title,
     countEntity: totals[0].entity_id,
     containment,
+    omitted,
     message: incomplete
-      ? "Some listed incidents cannot be shown; the map is incomplete. Check entity visibility and registry configuration."
+      ? `Map incomplete: ${omitted || "some"} listed incident${omitted === 1 ? " is" : "s are"} hidden, not permitted, or not linked to this instance, so the map does not show ${omitted === 1 ? "it" : "them"}. The map's own source status checks only the incidents it shows.`
       : "",
     entityIds,
   };
@@ -215,26 +220,36 @@ export function resolveOverview(
 /** Advice that matches the containment value; never implies safety. */
 export function containmentAdvice(containment: string): string {
   if (containment === "Yes")
-    return "You are inside at least one incident area. Follow official emergency advice now.";
+    return "The location this instance tracks is inside at least one incident area. Follow official emergency advice now.";
   if (containment === "No")
-    return "No means not inside a mapped incident area. It does not mean safe. Follow official emergency advice.";
+    return "No means the location this instance tracks is not inside a mapped incident area. It does not mean safe, and it says nothing about other locations. Follow official emergency advice.";
   if (containment.startsWith("Not applicable"))
     return "This instance covers a whole state, not one location, so containment does not apply. Follow official emergency advice.";
   return "Unknown does not mean safe. Follow official emergency advice.";
 }
 
-function identity(title: string | undefined, config: OverviewConfig) {
+function identity(
+  title: string | undefined,
+  config: OverviewConfig,
+  entries: Entry[] = [],
+) {
   const id = config.config_entry_id;
+  // Same-title entries share one suffix rule with the editor.
+  const among = title
+    ? entries.filter((e) => e.title === title).map((e) => e.entry_id)
+    : [];
+  const short = (value: string) =>
+    shortId(value, among.includes(value) ? among : [value]);
   if (title)
     return html`<p class="identity">
       Instance:
       <strong>${title}</strong
-      >${id ? html` <span class="id">(ID ${shortId(id)})</span>` : ""}
+      >${id ? html` <span class="id">(ID ${short(id)})</span>` : ""}
     </p>`;
   if (config.last_known_title)
     return html`<p class="identity">
       Last-known instance title: ${config.last_known_title}
-      (historical)${id ? html`, <span class="id">ID ${shortId(id)}</span>` : ""}
+      (historical)${id ? html`, <span class="id">ID ${short(id)}</span>` : ""}
     </p>`;
   return "";
 }
@@ -463,7 +478,7 @@ class OverviewCard extends LitElement {
         : model?.heading || "Checking source access";
       return html`<ha-card
         ><h2 id="title">Emergency overview</h2>
-        ${identity(model?.title, this.config)}
+        ${identity(model?.title, this.config, this.data?.entries)}
         <div class="diagnostic" role="status" aria-labelledby="diag">
           <h3 id="diag">${heading}</h3>
           <p>
@@ -473,7 +488,7 @@ class OverviewCard extends LitElement {
         </div></ha-card
       >`;
     }
-    const key = JSON.stringify(model.entityIds);
+    const key = JSON.stringify([model.entityIds, !!model.message]);
     if (!this.mapCard || key !== this.mapKey) {
       this.mapCard ||= document.createElement(
         "abc-emergency-map-card",
@@ -481,7 +496,7 @@ class OverviewCard extends LitElement {
       this.mapCard.setConfig({
         type: "custom:abc-emergency-map-card",
         entities: model.entityIds,
-        title: "Incident map",
+        title: model.message ? "Incident map (incomplete)" : "Incident map",
         show_zones: false,
       });
       this.mapKey = key;
@@ -517,10 +532,11 @@ class OverviewCard extends LitElement {
     }
     return html`<ha-card
       ><h2 id="title">Emergency overview</h2>
-      ${identity(model.title, this.config)}
+      ${identity(model.title, this.config, this.data?.entries)}
       ${this.countCard || html`<p role="status">${this.error || "Loading incident count…"}</p>`}
       <p class="containment">
-        Inside an incident area: <strong>${model.containment}</strong>
+        Tracked location inside an incident area:
+        <strong>${model.containment}</strong>
       </p>
       <p class="advice">${containmentAdvice(model.containment)}</p>
       <p class="note">
