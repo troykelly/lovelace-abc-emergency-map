@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.33] - 2026-12-08
+
+### Added
+
+- **Ship Marketplace ZIP with lazy editor assets** - Publish a ZIP with relative chunks and retain the legacy single-file asset (#137, #268).
+  - Browser coverage checks both layouts at non-root URLs and simulates a chunk-name update. Actual Marketplace installation and live Home Assistant checks remain unverified.
+  - The ZIP editor chunk is 21.7 KB raw / 5.3 KB gzip; measured first-paint ZIP transfer grew by 16.4 KB raw / 5.2 KB gzip from v1.2.31 to v1.2.32.
+
+- **Upgrade production dependencies** - Update `home-assistant-js-websocket` and Lit to compatible minor and patch releases (#266).
+
 ## [1.2.32] - 2026-12-08
 
 ### Added
