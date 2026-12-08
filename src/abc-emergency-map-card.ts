@@ -39,8 +39,9 @@ import {
 } from "./cast-compat";
 import type { Map as LeafletMap, TileLayer } from "leaflet";
 
-// Import editor component so it's bundled
-import "./editor";
+// The editor loads on demand through the loader (#137).
+import "./editor-loader";
+import { EDITOR_LOADER_TAG } from "./editor-loader";
 
 // Note: The global L declaration is in leaflet-types.d.ts
 
@@ -1255,7 +1256,7 @@ export class ABCEmergencyMapCard extends LitElement {
    * Returns the configuration element for the card editor.
    */
   static getConfigElement(): HTMLElement {
-    return document.createElement("abc-emergency-map-card-editor");
+    return document.createElement(EDITOR_LOADER_TAG);
   }
 
   /**
