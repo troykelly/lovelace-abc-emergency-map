@@ -12,8 +12,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **Lazy-load the editor in the Marketplace ZIP layout** - ZIP installs load the editor chunk only when opened, while the legacy single-file resource remains self-contained (#137, #257). The ZIP first load saves about 21 KB raw / 4.3 KB gzip; the editor chunk is 21.7 KB raw / 5.3 KB gzip.
+  - Partial: live Home Assistant checks of both layouts, chunk-name update test, lazy local map assets, migration notes and Marketplace minimum version remain open in #137.
 - **Cover config deltas on an existing card** - Regression tests verify entity add/remove, warning-layer toggles, camera preservation and unchanged polygon-layer identity without a new Home Assistant state update (#124, #255).
-- **Document Leaflet startup and Cast compatibility** - Add a code-based Cast assessment and live-check evidence, with Cast device testing and the dashboard's unexplained unpkg request clearly marked unverified (#126, #256).
+  - Partial: test-only; visible rendering in live Home Assistant is not proved, and #124 remains open.
+- **Document Leaflet startup and Cast compatibility** - Add a code-based Cast assessment and live-check evidence (#126, #256).
+  - Partial: Cast device testing, offline cold start, and the dashboard's unexplained unpkg request remain unverified; #126 remains open.
 
 ## [1.2.30] - 2026-12-07
 
