@@ -47,6 +47,16 @@ default_zoom: 12
 hours_to_show: 48
 ```
 
+### By entity suggestions (Home Assistant 2026.6+)
+
+In **Add card → By entity**, a compatible entity offers **ABC Emergency Map Card** under **Community**. Select the suggestion to open the existing editor; only **Save** adds the card. Nothing is selected or saved automatically.
+
+- A `geo_location.*` entity with finite numeric latitude/longitude within ±90/±180 starts with `entities: [selected_entity_id]`. Unknown distance or unavailable state does not prevent a suggestion; the card retains its existing source-health behavior.
+- A `sensor.*` or `binary_sensor.*` with an `entity_ids` or `containing_entity_ids` array starts with `geo_location_sources: [selected_entity_id]`. Every member of every present list must be a valid `geo_location.*` entity ID. Empty lists are valid; malformed or mixed lists are not. The card follows later source updates instead of saving a snapshot of members.
+- Other entities do not receive this suggestion. The hook reads only the selected entity and its lists.
+
+On Home Assistant versions before 2026.6, **By entity** stays unchanged. Use **By card** or manual YAML as before.
+
 ---
 
 ## Map Settings

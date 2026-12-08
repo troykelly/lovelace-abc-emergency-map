@@ -10,6 +10,7 @@ import { customElement, property, state } from "lit/decorators.js";
 import type { HomeAssistant } from "custom-card-helpers";
 import { styles } from "./styles";
 import { describeSourceHealth, sourceStatusIcon } from "./source-health";
+import { getEntitySuggestion } from "./entity-suggestion";
 import type { ABCEmergencyMapCardConfig, TileProviderConfig } from "./types";
 import {
   DEFAULT_DARK_MODE,
@@ -1286,4 +1287,5 @@ declare global {
   description:
     "Display ABC Emergency incident polygons on a Leaflet map with Australian Warning System colors",
   preview: true,
+  getEntitySuggestion,
 });

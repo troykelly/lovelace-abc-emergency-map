@@ -230,6 +230,39 @@ afterAll(async () => {
 });
 
 describe("browser contract: Leaflet popup, camera and provider paths (#246)", () => {
+  it("registers the entity suggestion hook in the built bundle (#133)", async () => {
+    const { page, external } = await openCard(
+      { type: "custom:abc-emergency-map-card", entities: ["geo_location.fire_a"] },
+      1,
+    );
+    try {
+      const result = await page.evaluate((states) => {
+        const registration = (window as unknown as {
+          customCards: { type: string; getEntitySuggestion: (hass: unknown, id: string) => unknown }[];
+        }).customCards.find((entry) => entry.type === "abc-emergency-map-card")!;
+        const hass = { states: {
+          ...states,
+          "sensor.incidents": { attributes: { entity_ids: [] } },
+          "sensor.malformed": { attributes: { entity_ids: ["sensor.temperature"] } },
+        } };
+        return [
+          registration.getEntitySuggestion(hass, "geo_location.fire_a"),
+          registration.getEntitySuggestion(hass, "sensor.incidents"),
+          registration.getEntitySuggestion(hass, "sensor.malformed"),
+          registration.getEntitySuggestion(hass, "geo_location.missing"),
+        ];
+      }, STATES);
+      expect(result).toEqual([
+        { config: { type: "custom:abc-emergency-map-card", entities: ["geo_location.fire_a"] } },
+        { config: { type: "custom:abc-emergency-map-card", geo_location_sources: ["sensor.incidents"] } },
+        null,
+        null,
+      ]);
+      expect(external).toEqual([]);
+    } finally {
+      await page.close();
+    }
+  });
   it("opens the popup for a marker when it is clicked", async () => {
     const { page, external } = await openCard(
       {
