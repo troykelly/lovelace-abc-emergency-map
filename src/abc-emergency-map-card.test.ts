@@ -81,6 +81,33 @@ async function flushMacrotasks(times = 5): Promise<void> {
   }
 }
 
+describe("ABCEmergencyMapCard retains an open incident on HA column moves (#203)", () => {
+  it("keeps the map during a same-turn move and cleans it after a true detach", async () => {
+    await import("./abc-emergency-map-card");
+    const card = document.createElement("abc-emergency-map-card") as ABCEmergencyMapCard;
+    const map = { remove: vi.fn() };
+    const incidentManager = { destroy: vi.fn() };
+    const internals = card as unknown as { _map?: typeof map; _incidentManager?: typeof incidentManager; _loadingState: string };
+    internals._map = map;
+    internals._incidentManager = incidentManager;
+    // A ready map lets connectedCallback avoid a new Leaflet initialization.
+    internals._loadingState = "ready";
+    const holder = document.createElement("div");
+    holder.append(card);
+    card.disconnectedCallback();
+    card.connectedCallback();
+    await flushMacrotasks();
+    expect(internals._map).toBe(map);
+    expect(incidentManager.destroy).not.toHaveBeenCalled();
+    expect(map.remove).not.toHaveBeenCalled();
+
+    card.disconnectedCallback();
+    await flushMacrotasks();
+    expect(incidentManager.destroy).toHaveBeenCalledTimes(1);
+    expect(map.remove).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("ABCEmergencyMapCard map initialization (#155)", () => {
   let card: ABCEmergencyMapCard;
   let mapCalls: Array<{ container: unknown }>;

@@ -69,6 +69,8 @@ export class ABCEmergencyMapCard extends LitElement {
 
   /** Leaflet map instance */
   private _map?: LeafletMap;
+  /** HA can move a card between columns without destroying the card (#203). */
+  private _disconnectTimer?: number;
 
   /** Tile layer instance */
   private _tileLayer?: TileLayer;
@@ -632,7 +634,14 @@ export class ABCEmergencyMapCard extends LitElement {
     this._stateEventConnection = undefined;
     this._stateTracker = undefined;
     this._unobserveVisibility();
-    this._cleanup();
+    if (this._disconnectTimer !== undefined) window.clearTimeout(this._disconnectTimer);
+    // HA rebuilds dashboard columns on state changes. A card moved between
+    // columns disconnects and reconnects in the same turn: keep its Leaflet
+    // layers and open popup instead of tearing down an unchanged incident.
+    this._disconnectTimer = window.setTimeout(() => {
+      this._disconnectTimer = undefined;
+      if (!this.isConnected) this._cleanup();
+    }, 0);
   }
 
   /**
@@ -641,6 +650,10 @@ export class ABCEmergencyMapCard extends LitElement {
    */
   public connectedCallback(): void {
     super.connectedCallback();
+    if (this._disconnectTimer !== undefined) {
+      window.clearTimeout(this._disconnectTimer);
+      this._disconnectTimer = undefined;
+    }
 
     // Add theme change listener
     this._addThemeListener();
