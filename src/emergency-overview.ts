@@ -1,6 +1,7 @@
 /** One explicitly selected ABC Emergency registry entry (#138). */
 import { LitElement, css, html } from "lit";
 import { property, state } from "lit/decorators.js";
+import { repeat } from "lit/directives/repeat.js";
 
 interface Entry {
   entry_id: string;
@@ -31,6 +32,10 @@ interface OverviewConfig {
 }
 interface Model {
   ready: boolean;
+  /** Short diagnostic heading for a failure state. */
+  heading?: string;
+  /** Concrete next step for the dashboard owner. */
+  nextStep?: string;
   message: string;
   containment: string;
   entityIds: string[];
@@ -58,14 +63,31 @@ export function overviewOptions(
       e.domain === "abcemergency" &&
       totalFor(e.entry_id, registry).some((r) => visible(r, states)),
   );
-  return eligible.map((e) => ({
-    value: e.entry_id,
-    title: e.title,
-    label:
-      eligible.filter((other) => other.title === e.title).length > 1
-        ? `${e.title} (${e.entry_id})`
-        : e.title,
-  }));
+  return eligible.map((e) => {
+    const twins = eligible.filter((other) => other.title === e.title);
+    return {
+      value: e.entry_id,
+      title: e.title,
+      label:
+        twins.length > 1
+          ? `${e.title} — ID ${shortId(
+              e.entry_id,
+              twins.map((t) => t.entry_id),
+            )}`
+          : e.title,
+    };
+  });
+}
+
+/**
+ * Shortened registry entry identity used to tell same-title entries apart.
+ * Uses the last 6 characters, or the full identity when the short form is
+ * not unique among the given identities.
+ */
+export function shortId(id: string, among: string[] = [id]): string {
+  const tail = (value: string) => (value.length > 6 ? value.slice(-6) : value);
+  const unique = among.filter((other) => tail(other) === tail(id)).length === 1;
+  return unique && id.length > 6 ? `…${tail(id)}` : id;
 }
 
 export function resolveOverview(
@@ -74,34 +96,49 @@ export function resolveOverview(
   registry: RegistryEntity[],
   states: OverviewHass["states"],
 ): Model {
-  const fail = (message: string, title?: string): Model => ({
+  const fail = (
+    heading: string,
+    message: string,
+    nextStep: string,
+    title?: string,
+  ): Model => ({
     ready: false,
+    heading,
     message,
+    nextStep,
     title,
     containment: "Unknown",
     entityIds: [],
   });
   if (!id)
     return fail(
-      "Select one ABC Emergency instance. If none is available, configure the ABC Emergency integration in Settings → Devices & services, then enable and show its incident count sensor. Registry access is required.",
+      "No instance selected",
+      "This section shows one ABC Emergency instance. No instance is selected, so map and count are hidden.",
+      "Edit this section and select an instance. If the list is empty, add ABC Emergency in Settings → Devices & services, then enable and show its incident count sensor.",
     );
   const entry = entries.find(
     (e) => e.entry_id === id && e.domain === "abcemergency",
   );
   if (!entry)
     return fail(
-      "Selected instance is no longer available. Select an instance explicitly; no other source replaces it.",
+      "Selected instance removed",
+      "The selected ABC Emergency instance is no longer in Home Assistant. No other instance replaces it. Map and count are hidden.",
+      "Edit this section and select an instance, or add the integration again in Settings → Devices & services.",
     );
   const totals = totalFor(id, registry);
   if (totals.length !== 1 || !visible(totals[0], states))
     return fail(
-      "Selected instance is unavailable or its count sensor is hidden, disabled, or not permitted. Map and count are hidden.",
+      "Count sensor not available",
+      "The incident count sensor of this instance is hidden, disabled, missing or not permitted. Map and count are hidden.",
+      "In Settings → Devices & services → ABC Emergency, enable and show the total incidents sensor, then reload.",
       entry.title,
     );
   const total = states[totals[0].entity_id];
   if (!/^\d+$/.test(total.state) || !Array.isArray(total.attributes.entity_ids))
     return fail(
-      "Incident data is unavailable. Map and count are hidden to prevent stale incidents.",
+      "Incident data unavailable",
+      "The instance did not report a current incident list. Map and count are hidden to prevent stale incidents.",
+      "Check the ABC Emergency integration status and logs. The section updates when data returns.",
       entry.title,
     );
   const containmentRows = registry.filter(
@@ -127,7 +164,9 @@ export function resolveOverview(
       states[row.entity_id].state !== (value ? "on" : "off")
     )
       return fail(
-        "Location or containment data is unavailable. Containment: Unknown. Map and count are hidden because this location snapshot is untrusted.",
+        "Location unknown",
+        "Containment: Unknown. Location or containment data is unavailable or inconsistent. Map and count are hidden because this location snapshot is not trusted. Unknown does not mean safe.",
+        "Check the tracked person or zone location and the inside-incident-area sensor. The section updates when data returns.",
         entry.title,
       );
     containment = value ? "Yes" : "No";
@@ -171,6 +210,33 @@ export function resolveOverview(
       : "",
     entityIds,
   };
+}
+
+/** Advice that matches the containment value; never implies safety. */
+export function containmentAdvice(containment: string): string {
+  if (containment === "Yes")
+    return "You are inside at least one incident area. Follow official emergency advice now.";
+  if (containment === "No")
+    return "No means not inside a mapped incident area. It does not mean safe. Follow official emergency advice.";
+  if (containment.startsWith("Not applicable"))
+    return "This instance covers a whole state, not one location, so containment does not apply. Follow official emergency advice.";
+  return "Unknown does not mean safe. Follow official emergency advice.";
+}
+
+function identity(title: string | undefined, config: OverviewConfig) {
+  const id = config.config_entry_id;
+  if (title)
+    return html`<p class="identity">
+      Instance:
+      <strong>${title}</strong
+      >${id ? html` <span class="id">(ID ${shortId(id)})</span>` : ""}
+    </p>`;
+  if (config.last_known_title)
+    return html`<p class="identity">
+      Last-known instance title: ${config.last_known_title}
+      (historical)${id ? html`, <span class="id">ID ${shortId(id)}</span>` : ""}
+    </p>`;
+  return "";
 }
 
 async function registries(hass: OverviewHass) {
@@ -231,37 +297,55 @@ class OverviewEditor extends LitElement {
         "Registry access failed. Check your Home Assistant permissions.";
     }
   }
+  private select(id: string) {
+    this.config = {
+      type: "custom:abc-emergency-overview",
+      config_entry_id: id,
+      last_known_title: this.options.find((o) => o.value === id)?.title,
+    };
+    this.dispatchEvent(
+      new CustomEvent("config-changed", {
+        detail: { config: this.config },
+        bubbles: true,
+        composed: true,
+      }),
+    );
+  }
   protected render() {
-    return html`<label
-        >ABC Emergency instance
-        <select
-          aria-label="ABC Emergency instance"
-          .value=${this.config.config_entry_id || ""}
-          @change=${(event: Event) => {
-            const id = (event.target as HTMLSelectElement).value;
-            this.config = {
-              type: "custom:abc-emergency-overview",
-              config_entry_id: id,
-              last_known_title: this.options.find((o) => o.value === id)?.title,
-            };
-            this.dispatchEvent(
-              new CustomEvent("config-changed", {
-                detail: { config: this.config },
-                bubbles: true,
-                composed: true,
-              }),
-            );
-          }}
-        >
-          <option value="" ?selected=${!this.config.config_entry_id}>
-            Select an instance
-          </option>
-          ${this.config.config_entry_id && !this.options.some((o) => o.value === this.config.config_entry_id) ? html`<option value=${this.config.config_entry_id} selected>Previously selected instance (unavailable)</option>` : ""}${this.options.map((o) => html`<option value=${o.value} ?selected=${this.config.config_entry_id === o.value}>${o.label}</option>`)}
-        </select></label
-      >
+    const selected = this.config.config_entry_id;
+    const choices = [...this.options];
+    if (selected && !choices.some((o) => o.value === selected))
+      choices.unshift({
+        value: selected,
+        title: "",
+        label: `Previously selected instance (unavailable) — ID ${shortId(selected)}`,
+      });
+    // Radios keep every choice, and its identity, visible without a popup.
+    return html`<fieldset>
+        <legend>ABC Emergency instance</legend>
+        ${repeat(
+          choices,
+          // Keyed: a row must never be reused for another entry.
+          (o) => o.value,
+          (o) =>
+            html`<label
+              ><input
+                type="radio"
+                name="instance"
+                value=${o.value}
+                .checked=${selected === o.value}
+                @change=${() => this.select(o.value)}
+              />
+              <span>${o.label}</span></label
+            >`,
+        )}
+        ${choices.length ? "" : html`<p>No instance is available.</p>`}
+      </fieldset>
       <p>
-        One instance only. Duplicate titles show their registry entry identity
-        in parentheses.
+        One instance only. When two instances have the same title, each option
+        ends with "ID" and the last characters of its internal ID. To tell them
+        apart by name, rename one in Settings → Devices & services → ABC
+        Emergency.
       </p>
       <p>
         ${this.error || (!this.options.length ? "Configure ABC Emergency in Settings → Devices & services. Enable and show its incident count sensor, then reload." : "Count reports total incidents; the map badge counts visible mapped incidents. They can differ.")}
@@ -272,13 +356,26 @@ class OverviewEditor extends LitElement {
       display: block;
       color: var(--primary-text-color);
     }
-    select {
-      display: block;
-      width: 100%;
+    fieldset {
+      border: 1px solid var(--secondary-text-color);
+      border-radius: 8px;
+      margin: 0;
+      padding: 4px 12px;
+    }
+    label {
+      display: flex;
+      align-items: center;
+      gap: 12px;
       min-height: 44px;
-      background: var(--card-background-color);
-      color: var(--primary-text-color);
-      font: inherit;
+      overflow-wrap: anywhere;
+      cursor: pointer;
+    }
+    input {
+      width: 20px;
+      height: 20px;
+      flex: none;
+      margin: 0;
+      accent-color: var(--primary-color);
     }
     p {
       line-height: 1.5;
@@ -361,12 +458,19 @@ class OverviewCard extends LitElement {
       this.mapKey = "";
       this.countCard = undefined;
       this.countKey = "";
+      const heading = this.error
+        ? "Registry access failed"
+        : model?.heading || "Checking source access";
       return html`<ha-card
-        ><h2>Emergency overview</h2>
-        ${model?.title ? html`<h3>${model.title}</h3>` : this.config.last_known_title ? html`<p>Last-known instance title: ${this.config.last_known_title} (historical)</p>` : ""}
-        <p role="status">
-          ${this.error || model?.message || "Check source access… Map and count are hidden until verified."}
-        </p></ha-card
+        ><h2 id="title">Emergency overview</h2>
+        ${identity(model?.title, this.config)}
+        <div class="diagnostic" role="status" aria-labelledby="diag">
+          <h3 id="diag">${heading}</h3>
+          <p>
+            ${this.error || model?.message || "Map and count are hidden until the source is verified."}
+          </p>
+          ${!this.error && model?.nextStep ? html`<p><strong>Next step:</strong> ${model.nextStep}</p>` : ""}
+        </div></ha-card
       >`;
     }
     const key = JSON.stringify(model.entityIds);
@@ -400,6 +504,8 @@ class OverviewCard extends LitElement {
               type: "tile",
               entity: countKey,
               name: "Total incidents",
+              // Theme text colour keeps the icon above 3:1 contrast (#138).
+              color: "var(--primary-text-color)",
             });
             card.hass = this.hass;
             this.countCard = card;
@@ -410,12 +516,17 @@ class OverviewCard extends LitElement {
           });
     }
     return html`<ha-card
-      ><h2>Emergency overview</h2>
-      <h3>${model.title}</h3>
-      ${this.countCard || html`<p role="status">${this.error || "Load incident count…"}</p>`}
-      <p>Inside an incident area: <strong>${model.containment}</strong></p>
-      <p>No does not mean safe. Follow official emergency advice.</p>
-      <p>Total incidents and the map badge can differ.</p>
+      ><h2 id="title">Emergency overview</h2>
+      ${identity(model.title, this.config)}
+      ${this.countCard || html`<p role="status">${this.error || "Loading incident count…"}</p>`}
+      <p class="containment">
+        Inside an incident area: <strong>${model.containment}</strong>
+      </p>
+      <p class="advice">${containmentAdvice(model.containment)}</p>
+      <p class="note">
+        Total incidents counts every incident this instance reports. The map
+        badge counts visible mapped incidents. They can differ.
+      </p>
       ${model.message ? html`<p role="status">${model.message}</p>` : ""}${model.entityIds.length ? this.mapCard : html`<p>No visible mapped incidents for this instance.</p>`}</ha-card
     >`;
   }
@@ -435,9 +546,21 @@ class OverviewCard extends LitElement {
     }
     h3 {
       font-size: 16px;
+      margin: 0 0 4px;
     }
     p {
       line-height: 1.5;
+    }
+    .identity {
+      color: var(--secondary-text-color);
+      margin: 0 0 12px;
+    }
+    .id {
+      white-space: nowrap;
+    }
+    .diagnostic {
+      border-inline-start: 4px solid var(--warning-color, #b45309);
+      padding-inline-start: 12px;
     }
     abc-emergency-map-card {
       display: block;

@@ -3,6 +3,8 @@ import {
   resolveOverview,
   overviewOptions,
   EmergencyOverviewStrategy,
+  shortId,
+  containmentAdvice,
 } from "./emergency-overview";
 
 if (!customElements.get("abc-emergency-map-card"))
@@ -158,7 +160,36 @@ describe("Emergency overview identity and health", () => {
         ...states,
         "sensor.other": states["sensor.total"],
       }).map((o) => o.label),
-    ).toEqual(["Home (entry-a)", "Home (entry-b)"]);
+    ).toEqual(["Home — ID …ntry-a", "Home — ID …ntry-b"]);
+  });
+  it("shortens long duplicate identities only when the tail stays unique", () => {
+    const a = "01JABCDEF0000000000000A1B2C3";
+    const b = "01JABCDEF0000000000000D4E5F6";
+    expect(shortId(a, [a, b])).toBe("…A1B2C3");
+    const c = "01JXXXXXXXXXXXXXXXXXXXA1B2C3";
+    expect(shortId(a, [a, c])).toBe(a);
+  });
+  it("matches advice to the containment value and never says safe", () => {
+    expect(containmentAdvice("Yes")).toContain("inside at least one");
+    expect(containmentAdvice("No")).toContain("does not mean safe");
+    expect(containmentAdvice("Not applicable (state instance)")).toContain(
+      "does not apply",
+    );
+    expect(containmentAdvice("Not applicable (state instance)")).not.toMatch(
+      /^No /,
+    );
+    expect(containmentAdvice("Unknown")).toContain("does not mean safe");
+  });
+  it("gives each failure a heading and a next step", () => {
+    for (const model of [
+      resolveOverview(undefined, [entry], registry, states),
+      resolveOverview("removed", [entry], registry, states),
+      resolveOverview("entry-a", [entry], [], states),
+    ]) {
+      expect(model.ready).toBe(false);
+      expect(model.heading).toBeTruthy();
+      expect(model.nextStep).toBeTruthy();
+    }
   });
   it("includes registry-linked containment-only incidents and warns about missing members", () => {
     const rows = [
@@ -211,8 +242,59 @@ describe("Emergency overview identity and health", () => {
     };
     document.body.append(editor);
     await vi.waitFor(() =>
-      expect(editor.shadowRoot?.querySelector("select")?.value).toBe("entry-a"),
+      expect(
+        editor.shadowRoot?.querySelector<HTMLInputElement>("input:checked")
+          ?.value,
+      ).toBe("entry-a"),
     );
+    editor.remove();
+  });
+  it("keeps the checked radio equal to the saved entry when the unavailable choice goes away", async () => {
+    const other = { ...entry, entry_id: "entry-b", title: "Other" };
+    const rows = [
+      ...registry,
+      {
+        ...registry[0],
+        entity_id: "sensor.other",
+        config_entry_id: "entry-b",
+        unique_id: "entry-b_incidents_total",
+      },
+    ];
+    const editor = document.createElement(
+      "abc-emergency-overview-editor",
+    ) as HTMLElement & {
+      hass: unknown;
+      setConfig(config: unknown): void;
+      updateComplete: Promise<boolean>;
+    };
+    let saved = "";
+    editor.addEventListener("config-changed", (event) => {
+      saved = (event as CustomEvent).detail.config.config_entry_id;
+    });
+    editor.setConfig({
+      type: "custom:abc-emergency-overview",
+      config_entry_id: "removed",
+    });
+    editor.hass = {
+      entities: {},
+      states: { ...states, "sensor.other": states["sensor.total"] },
+      callWS: vi.fn(async (msg) =>
+        msg.type === "config_entries/get" ? [entry, other] : rows,
+      ),
+    };
+    document.body.append(editor);
+    const radios = () => [
+      ...editor.shadowRoot!.querySelectorAll<HTMLInputElement>("input"),
+    ];
+    await vi.waitFor(() => expect(radios()).toHaveLength(3));
+    radios()[1].click();
+    await editor.updateComplete;
+    expect(saved).toBe("entry-a");
+    expect(
+      radios()
+        .filter((r) => r.checked)
+        .map((r) => r.value),
+    ).toEqual([saved]);
     editor.remove();
   });
   it("clears stale data after a failed registry refresh and recovers on change", async () => {

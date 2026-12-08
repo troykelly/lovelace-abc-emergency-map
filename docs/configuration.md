@@ -26,7 +26,7 @@ Complete reference for all ABC Emergency Map Card configuration options.
 Load the card resource, reload the browser, then add a section in a **Sections** view.
 Select **Automatic section → Community sections → Emergency overview**. Select exactly
 one ABC Emergency instance. No instance is selected automatically, including in previews.
-Duplicate titles include the registry entry identity. The selected identity persists when
+Duplicate titles end with “ID …” and the last characters of the entry ID. The selected identity persists when
 the entry title changes; a removed entry never falls back to another instance.
 
 The section uses a native total-incident tile and the existing map. Total incidents and
@@ -45,7 +45,7 @@ also withholds both. A valid zero remains a valid empty state. Follow official a
 HA manages add, reload, removal and convert-to-manual. Manual conversion preserves a
 live overview card with the selected registry identity; it does not freeze incident data.
 The standalone map remains available on older HA. The automatic-section lifecycle needs
-HA 2026.11+ and is not verified by the repository's HA 2026.2.3 test sidecar.
+HA 2026.11+; the repository's HA 2026.2.3 test sidecar cannot exercise it.
 
 Advanced YAML in a sections view:
 
