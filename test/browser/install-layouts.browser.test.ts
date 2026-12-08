@@ -130,6 +130,20 @@ async function openLayout(prefix: string): Promise<Page> {
   return p;
 }
 
+/** Opens the config editor the way Home Assistant does: getConfigElement, then hass and setConfig. */
+async function openEditorIn(p: Page): Promise<void> {
+  await p.evaluate(() => {
+    const ctor = customElements.get("abc-emergency-map-card") as unknown as {
+      getConfigElement: () => HTMLElement & { hass?: unknown; setConfig?: (c: unknown) => void };
+    };
+    const editor = ctor.getConfigElement();
+    editor.hass = { states: {}, language: "en", locale: { language: "en" }, localize: (k: string) => k };
+    editor.setConfig?.({ type: "custom:abc-emergency-map-card", title: "Layout" });
+    document.body.appendChild(editor);
+  });
+  await p.waitForFunction(() => !!document.querySelector("abc-emergency-map-card-editor"), { timeout: 15000 });
+}
+
 describe("installed layouts at a non-root URL (#137)", () => {
   beforeAll(async () => {
     const chromePath = process.env.CHROME_PATH;
@@ -238,9 +252,10 @@ describe("installed layouts at a non-root URL (#137)", () => {
     }
   });
 
-  it("loads a new version with new chunk names and opens the editor (chunk-name update)", async () => {
+  it("keeps an old tab working and loads the new editor chunk in a new tab after a chunk-name update", async () => {
     const work = mkdtempSync(join(tmpdir(), "abc-zip-v2-"));
     const v2 = join(work, "zip");
+    let oldTab: Page | undefined;
     try {
       cpSync(ZIP_DIR, v2, { recursive: true });
       // Rename the lazy chunks to new hashes and rewrite every reference to them.
@@ -256,34 +271,40 @@ describe("installed layouts at a non-root URL (#137)", () => {
         for (const [from, to] of renames) text = text.split(from).join(to);
         writeFileSync(join(v2, name), text);
       }
-      const newNames = renames.map(([, to]) => to);
-      expect(newNames.some((n) => n.startsWith("editor-"))).toBe(true);
+      const oldEditor = renames.map(([from]) => from).find((n) => n.startsWith("editor-"));
+      const newEditor = renames.map(([, to]) => to).find((n) => n.startsWith("editor-"));
+      if (!oldEditor || !newEditor) throw new Error("Expected an editor chunk in the ZIP layout.");
 
-      const oldNames = renames.map(([from]) => from);
+      // Tab A: the installed v1 page, open before the update, with its editor opened.
+      activeZipDir = ZIP_DIR;
+      zipRequests.length = 0;
+      oldTab = await openLayout(ZIP_PREFIX);
+      await oldTab.waitForFunction(() => customElements.get("abc-emergency-map-card") !== undefined, { timeout: 15000 });
+      await openEditorIn(oldTab);
+      await eventually(() => zipRequests.includes(oldEditor), "v1 editor chunk fetched in the old tab");
+
+      // The update: the server now serves v2 chunk names. Tab A stays open.
       activeZipDir = v2;
       zipRequests.length = 0;
-      const p = await openLayout(ZIP_PREFIX);
+
+      // Tab B: a fresh load of the updated layout opens the editor.
+      const newTab = await openLayout(ZIP_PREFIX);
       try {
-        await p.waitForFunction(() => customElements.get("abc-emergency-map-card") !== undefined, { timeout: 15000 });
-        await p.evaluate(() => {
-          const ctor = customElements.get("abc-emergency-map-card") as unknown as {
-            getConfigElement: () => HTMLElement & { hass?: unknown; setConfig?: (c: unknown) => void };
-          };
-          const editor = ctor.getConfigElement();
-          editor.hass = { states: {}, language: "en", locale: { language: "en" }, localize: (k: string) => k };
-          editor.setConfig?.({ type: "custom:abc-emergency-map-card", title: "Layout" });
-          document.body.appendChild(editor);
-        });
-        await p.waitForFunction(() => !!document.querySelector("abc-emergency-map-card-editor"), { timeout: 15000 });
-        await eventually(
-          () => zipRequests.some((name) => newNames.includes(name)),
-          "new editor chunk fetched after the editor opened",
-        );
-        expect(zipRequests.filter((name) => oldNames.includes(name))).toEqual([]);
+        await newTab.waitForFunction(() => customElements.get("abc-emergency-map-card") !== undefined, { timeout: 15000 });
+        await openEditorIn(newTab);
+        await eventually(() => zipRequests.includes(newEditor), "v2 editor chunk fetched in the new tab");
+        expect(zipRequests.filter((name) => name === oldEditor)).toEqual([]);
       } finally {
-        await p.close();
+        await newTab.close();
       }
+
+      // Tab A is still usable: its card and editor are still in the DOM.
+      const oldTabStillWorks = await oldTab.evaluate(
+        () => !!document.querySelector("abc-emergency-map-card-editor") && customElements.get("abc-emergency-map-card") !== undefined,
+      );
+      expect(oldTabStillWorks).toBe(true);
     } finally {
+      await oldTab?.close();
       activeZipDir = ZIP_DIR;
       rmSync(work, { recursive: true, force: true });
     }

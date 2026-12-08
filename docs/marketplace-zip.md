@@ -1,39 +1,70 @@
 # Marketplace ZIP and legacy single-file release
 
-Issue #137 tracks the Marketplace ZIP. Each `v*` release publishes two layouts. Both use the same public resource name, `abc-emergency-map-card`.
+Issue #137 tracks the Marketplace ZIP. Each `v*` release publishes two layouts under the same public resource name, `abc-emergency-map-card`.
 
 ## Release assets
 
-| Asset | Purpose |
+| Asset | Contents |
 | --- | --- |
-| `abc-emergency-map-card.zip` | Marketplace layout. The archive root holds the JS entry `abc-emergency-map-card.js`, its lazy chunks, source maps, `README.md` and `LICENSE`. The entry imports its chunks by relative path. |
-| `abc-emergency-map-card.js` | Legacy layout. One self-contained file with Leaflet and its stylesheet bundled in. |
+| `abc-emergency-map-card.zip` | Archive root: `abc-emergency-map-card.js` (entry), its lazy chunks (`abc-emergency-map-card-<hash>.js`, `editor-<hash>.js`), their `.js.map` files, `README.md` and `LICENSE`. The entry imports its chunks by relative path. |
+| `abc-emergency-map-card.js` | Legacy layout: one file with Leaflet, its stylesheet and the editor bundled in. |
 | `abc-emergency-map-card.js.map` | Source map for the legacy file. |
 
-The ZIP loads the card editor only when the editor opens. The legacy file contains the editor in its single bundle.
+The editor chunk loads only when Home Assistant opens the editor (`getConfigElement`). The legacy file has no separate chunk.
 
-## Measured sizes (release v1.2.32, current run)
+## Sizes
 
-Sizes are bytes. Gzip uses level 9.
+Bytes. Raw is `wc -c`. Gzip is `gzip -9 -n` on stdin, which excludes the file name from the header.
 
-| File | Raw | Gzip (level 9) |
+Reproduce (run in an empty directory):
+
+```bash
+V=1.2.32   # or 1.2.31
+B=https://github.com/troykelly/lovelace-abc-emergency-map/releases/download/v$V
+curl -sSfL -o legacy.js "$B/abc-emergency-map-card.js"
+curl -sSfL -o card.zip "$B/abc-emergency-map-card.zip"
+unzip -oq card.zip -d zip
+for f in legacy.js zip/abc-emergency-map-card.js zip/abc-emergency-map-card-*.js zip/editor-*.js; do
+  printf '%s raw=%s gzip9=%s\n' "$f" "$(wc -c < "$f")" "$(gzip -9 -n -c < "$f" | wc -c)"
+done
+```
+
+| Asset in release | v1.2.31 raw / gzip9 | v1.2.32 raw / gzip9 |
 | --- | ---: | ---: |
-| Legacy `abc-emergency-map-card.js` | 313,543 | 88,090 |
-| ZIP entry `abc-emergency-map-card.js` | 127 | 142 |
-| ZIP main chunk `abc-emergency-map-card-CWyQFNIs.js` | 291,987 | 83,667 |
-| ZIP editor chunk `editor-D7eWGOtc.js` (not loaded at first paint) | 21,745 | 5,359 |
+| Legacy `abc-emergency-map-card.js` | 297,175 / 82,946 | 313,543 / 88,080 |
+| ZIP entry `abc-emergency-map-card.js` | 127 / 116 | 127 / 116 |
+| ZIP main chunk `abc-emergency-map-card-<hash>.js` | 275,619 / 78,393 | 291,987 / 83,632 |
+| ZIP editor chunk `editor-<hash>.js` (lazy) | 21,745 / 5,340 | 21,745 / 5,340 |
 
-First paint of the ZIP layout loads the entry and the main chunk: 292,114 raw bytes and about 83,809 gzip bytes. The editor chunk loads only when the editor opens.
+ZIP first paint is the entry plus the main chunk, without the editor:
 
-## Legacy compatibility
+| Release | Raw | Gzip9 (sum of parts) |
+| --- | ---: | ---: |
+| v1.2.31 | 275,746 | 78,509 |
+| v1.2.32 | 292,114 | 83,748 |
 
-- The legacy single-file resource stays available at its current name. Existing dashboards that reference it keep working.
-- Do not drop the legacy file without a new migration note and an updated Marketplace minimum version.
+Effect of the lazy editor in v1.2.32 (same release, same code): the editor chunk is 21,745 raw bytes and 5,340 gzip bytes. It is not loaded on first paint in the ZIP layout. The legacy file still carries it.
 
-## Migration notes
+Effect of the v1.2.32 release on first paint: the ZIP main chunk grew by 16,368 raw bytes and 5,239 gzip bytes over v1.2.31. Both ZIPs hold the same file set (entry, main chunk, editor chunk, maps, README, LICENSE). This issue does not attribute the main chunk growth to a specific change.
 
-- To use the ZIP layout, install from the Marketplace or HACS ZIP asset. Keep the public resource name.
-- Old dashboards that reference the legacy file need no change.
-- Tested: `test/browser/install-layouts.browser.test.ts` loads both layouts at non-root URLs, opens the editor in each, and loads a copy of the ZIP with new chunk names.
-- Not changed: the legacy file stays, so the Marketplace minimum version needs no change.
-- Open item outside #137: lazy local map assets (#126).
+## Browser tests
+
+`test/browser/install-layouts.browser.test.ts` serves both layouts under non-root URL prefixes in headless Chrome:
+
+- Renders the card and opens the editor from the legacy layout.
+- Renders the card and opens the editor from the ZIP layout, and checks that the editor chunk is fetched only after the editor opens.
+- Upgrade: an old tab with the v1 ZIP opens its editor. The server then serves a copy with new chunk names (`-v2chunk.js`) and references rewritten. A new tab opens the editor and fetches only the new editor chunk name. The old tab still has its editor and card in the DOM.
+
+Run: `CHROME_PATH=<chrome> pnpm run test:browser`.
+
+## Legacy compatibility and migration
+
+- The legacy single-file resource keeps its public name and stays in each release.
+- Dashboards that reference the legacy file need no change.
+- The ZIP layout uses the same public resource name.
+- `hacs.json` is unchanged in this issue. The Marketplace minimum version (`homeassistant: 2024.1.0`) was not re-assessed here.
+
+## Open items (not done in this issue)
+
+- Lazy local map assets: tracked in #126, not in #137.
+- Marketplace minimum version: not assessed in this issue.
