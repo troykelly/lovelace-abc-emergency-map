@@ -62,8 +62,8 @@ Run: `CHROME_PATH=<chrome> pnpm run test:browser`.
 - The legacy single-file resource keeps its public name and stays in each release.
 - Dashboards that reference the legacy file need no change.
 - The ZIP layout uses the same public resource name.
-- HACS: `hacs.json` sets `"filename": "abc-emergency-map-card.js"`. HACS installs the legacy single file from that setting. This file is unchanged in this issue.
-- The ZIP asset is published for direct or manual install. This issue did not verify a Marketplace install path that uses the ZIP.
+- `hacs.json` sets `"filename": "abc-emergency-map-card.js"` and `"homeassistant": "2024.1.0"`. The official [Home Assistant ZIP release guidance](https://contributors.home-assistant.io/blog/2026/11/24/dashboard-cards-zip-files/) says Marketplace uses the matching `.zip` from 2026.12 onward and the single `.js` on earlier versions; both install the same resource name. This release publishes both assets. This work did not test an actual Marketplace install or confirm which asset it selects in practice.
+- The browser tests serve the ZIP and legacy layouts directly. They do not test HACS or Marketplace install behavior.
 - The Marketplace minimum version (`"homeassistant": "2024.1.0"` in `hacs.json`) was not re-assessed here.
 
 ## Known limitation: old tab after a chunk-name update
