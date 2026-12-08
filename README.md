@@ -51,6 +51,12 @@ This card uses [Leaflet.js](https://leafletjs.com/) to render those polygons whi
 
 ## Features
 
+Incident point and polygon popups show the same source details: warning level, agency,
+event type, optional status, and source `updated` time in UTC (`UTC+00:00`). Missing
+or unrecognized severity and missing, invalid, or timezone-free source time show
+**Unknown**. Home Assistant state update time is not report freshness. Distance
+appears only with a finite value and supplied units. Person and device popups stay unchanged.
+
 ### Emergency Incident Display
 - **Polygon Rendering** - Incident boundaries displayed as actual polygons, not just points
 - **Australian Warning System Colors** - Severity-based coloring (Emergency Warning, Watch and Act, Advice, Information)

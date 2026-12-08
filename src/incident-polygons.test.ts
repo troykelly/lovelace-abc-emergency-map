@@ -866,17 +866,17 @@ describe("IncidentPolygonManager unknown severity (#179)", () => {
     return (popups[0] as HTMLElement).querySelector(".incident-alert-badge") as HTMLElement;
   }
 
-  it("polygon: a missing alert_level is labelled Severity unknown, not Information", () => {
+  it("polygon: a missing alert_level is labelled Unknown, not Information", () => {
     const badge = badgeFor({});
-    expect(badge.textContent).toBe("Severity unknown");
+    expect(badge.textContent).toBe("Unknown");
     expect(badge.textContent).not.toBe("Information");
-    expect(badge.getAttribute("aria-label")).toBe("Alert level: Severity unknown");
+    expect(badge.getAttribute("aria-label")).toBe("Alert level: Unknown");
   });
 
-  it("polygon: an unrecognised alert_level is labelled Severity unknown, not Information", () => {
+  it("polygon: an unrecognised alert_level is labelled Unknown, not Information", () => {
     const badge = badgeFor({ alert_level: "catastrophic" });
-    expect(badge.textContent).toBe("Severity unknown");
-    expect(badge.getAttribute("aria-label")).toBe("Alert level: Severity unknown");
+    expect(badge.textContent).toBe("Unknown");
+    expect(badge.getAttribute("aria-label")).toBe("Alert level: Unknown");
   });
 
   it("polygon: a known alert_level keeps its own label", () => {

@@ -16,6 +16,7 @@ import type {
 import { DOMAIN_COLORS, DOMAIN_ICONS } from "./types";
 import { createElement as createSafeElement, finiteNumber, safeUrl } from "./safe-content";
 import { clearControlColumn, popupAutoPanOptions } from "./control-clearance";
+import { createIncidentPopup, extractIncidentDetails } from "./incident-popup";
 
 /** Domains that support location tracking */
 const LOCATION_DOMAINS: MarkerEntityDomain[] = [
@@ -95,6 +96,7 @@ export function extractEntityMarkerData(
     gpsAccuracy: attrs.gps_accuracy as number | undefined,
     battery: attrs.battery as number | undefined,
     lastUpdated: entity.last_updated,
+    ...(domain === "geo_location" ? { incidentDetails: extractIncidentDetails(entity) } : {}),
   };
 }
 
@@ -449,6 +451,9 @@ export function createMarkerIconElement(data: EntityMarkerData, size: number): H
  * only when it is a finite number.
  */
 export function createPopupContent(data: EntityMarkerData): HTMLElement {
+  if (data.domain === "geo_location" && data.incidentDetails) {
+    return createIncidentPopup(data.entityId, data.name, data.incidentDetails);
+  }
   const uniqueId = `popup-${data.entityId.replace(/\./g, "-")}`;
 
   const article = document.createElement("article");

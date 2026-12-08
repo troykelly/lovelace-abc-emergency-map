@@ -211,7 +211,9 @@ export interface EmergencyIncident {
   event_type: string;
   has_polygon: boolean;
   geometry_type?: string;
-  /** Last updated timestamp from entity */
+  /** Shared source details for the incident popup (#116). */
+  details?: import("./incident-popup").IncidentDetails;
+  /** Last updated timestamp from entity (not source freshness) */
   last_updated?: string;
   /** External URL for more information */
   external_link?: string;
@@ -244,6 +246,8 @@ export interface EntityMarkerData {
   gpsAccuracy?: number;
   /** Battery level percentage (if available) */
   battery?: number;
+  /** Incident source details, only for geo_location markers. */
+  incidentDetails?: import("./incident-popup").IncidentDetails;
   /** Last updated timestamp */
   lastUpdated?: string;
 }
