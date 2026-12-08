@@ -501,6 +501,7 @@ class OverviewCard extends LitElement {
       });
       this.mapKey = key;
     }
+    this.mapCard.classList.toggle("incomplete", !!model.message);
     this.mapCard.hass = this.hass;
     if (this.countKey !== model.countEntity) {
       this.countKey = model.countEntity!;
@@ -577,6 +578,10 @@ class OverviewCard extends LitElement {
     .diagnostic {
       border-inline-start: 4px solid var(--warning-color, #b45309);
       padding-inline-start: 12px;
+    }
+    /* An incomplete map must not show a clear status line (#138). */
+    abc-emergency-map-card.incomplete::part(source-status-populated) {
+      display: none;
     }
     abc-emergency-map-card {
       display: block;

@@ -254,7 +254,7 @@ export class ABCEmergencyMapCard extends LitElement {
           `
           : ""}
         ${this._sourceStatusMessage
-          ? html`<div class="source-status" role="status" data-testid="source-status" data-state="${this._sourceStatusState ?? ""}">
+          ? html`<div class="source-status" part="source-status source-status-${this._sourceStatusState ?? "none"}" role="status" data-testid="source-status" data-state="${this._sourceStatusState ?? ""}">
               <ha-icon aria-hidden="true" icon="${sourceStatusIcon(this._sourceStatusState)}"></ha-icon>
               <span>${this._sourceStatusMessage}</span>
             </div>`

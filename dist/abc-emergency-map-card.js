@@ -975,7 +975,7 @@ function t(t,e){return e.forEach(function(e){e&&"string"!=typeof e&&!Array.isArr
           </p>
           ${!this.error&&t?.nextStep?W`<p><strong>Next step:</strong> ${t.nextStep}</p>`:""}
         </div></ha-card
-      >`}const e=JSON.stringify([t.entityIds,!!t.message]);if(this.mapCard&&e===this.mapKey||(this.mapCard||=document.createElement("abc-emergency-map-card"),this.mapCard.setConfig({type:"custom:abc-emergency-map-card",entities:t.entityIds,title:t.message?"Incident map (incomplete)":"Incident map",show_zones:!1}),this.mapKey=e),this.mapCard.hass=this.hass,this.countKey!==t.countEntity){this.countKey=t.countEntity;const e=this.countKey,i=window;i.loadCardHelpers&&i.loadCardHelpers().then(t=>{if(this.countKey!==e)return;const i=t.createCardElement({type:"tile",entity:e,name:"Total incidents",color:"var(--primary-text-color)"});i.hass=this.hass,this.countCard=i}).catch(()=>{this.error="Native count card could not load. Reload Home Assistant."})}return W`<ha-card
+      >`}const e=JSON.stringify([t.entityIds,!!t.message]);if(this.mapCard&&e===this.mapKey||(this.mapCard||=document.createElement("abc-emergency-map-card"),this.mapCard.setConfig({type:"custom:abc-emergency-map-card",entities:t.entityIds,title:t.message?"Incident map (incomplete)":"Incident map",show_zones:!1}),this.mapKey=e),this.mapCard.classList.toggle("incomplete",!!t.message),this.mapCard.hass=this.hass,this.countKey!==t.countEntity){this.countKey=t.countEntity;const e=this.countKey,i=window;i.loadCardHelpers&&i.loadCardHelpers().then(t=>{if(this.countKey!==e)return;const i=t.createCardElement({type:"tile",entity:e,name:"Total incidents",color:"var(--primary-text-color)"});i.hass=this.hass,this.countCard=i}).catch(()=>{this.error="Native count card could not load. Reload Home Assistant."})}return W`<ha-card
       ><h2 id="title">Emergency overview</h2>
       ${Oi(t.title,this.config,this.data?.entries)}
       ${this.countCard||W`<p role="status">${this.error||"Loading incident count…"}</p>`}
@@ -1021,6 +1021,10 @@ function t(t,e){return e.forEach(function(e){e&&"string"!=typeof e&&!Array.isArr
       border-inline-start: 4px solid var(--warning-color, #b45309);
       padding-inline-start: 12px;
     }
+    /* An incomplete map must not show a clear status line (#138). */
+    abc-emergency-map-card.incomplete::part(source-status-populated) {
+      display: none;
+    }
     abc-emergency-map-card {
       display: block;
       min-width: 0;
@@ -1041,7 +1045,7 @@ function t(t,e){return e.forEach(function(e){e&&"string"!=typeof e&&!Array.isArr
               <span class="header-title" id="map-title">${this._config.title}</span>
             </div>
           `:""}
-        ${this._sourceStatusMessage?W`<div class="source-status" role="status" data-testid="source-status" data-state="${this._sourceStatusState??""}">
+        ${this._sourceStatusMessage?W`<div class="source-status" part="source-status source-status-${this._sourceStatusState??"none"}" role="status" data-testid="source-status" data-state="${this._sourceStatusState??""}">
               <ha-icon aria-hidden="true" icon="${function(t){switch(t){case"unavailable":case"partial":return"mdi:alert-circle-outline";default:return"mdi:information-outline"}}(this._sourceStatusState)}"></ha-icon>
               <span>${this._sourceStatusMessage}</span>
             </div>`:""}

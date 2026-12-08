@@ -300,6 +300,39 @@ describe("Emergency overview identity and health", () => {
     ).toEqual([saved]);
     editor.remove();
   });
+  it("marks the embedded map incomplete so its clear status line is hidden", async () => {
+    const callWS = vi.fn(async (msg) =>
+      msg.type === "config_entries/get" ? [entry] : registry,
+    );
+    const card = document.createElement(
+      "abc-emergency-overview-card",
+    ) as HTMLElement & { hass: unknown; setConfig(config: unknown): void };
+    card.setConfig({
+      type: "custom:abc-emergency-overview",
+      config_entry_id: "entry-a",
+    });
+    card.hass = {
+      entities: {},
+      states: {
+        ...states,
+        "sensor.total": {
+          ...states["sensor.total"],
+          attributes: {
+            ...states["sensor.total"].attributes,
+            entity_ids: ["geo_location.a", "geo_location.hidden"],
+          },
+        },
+      },
+      callWS,
+    };
+    document.body.append(card);
+    await vi.waitFor(() =>
+      expect(
+        card.shadowRoot?.querySelector("abc-emergency-map-card")?.classList,
+      ).toContain("incomplete"),
+    );
+    card.remove();
+  });
   it("clears stale data after a failed registry refresh and recovers on change", async () => {
     const callWS = vi.fn(async (msg) =>
       msg.type === "config_entries/get" ? [entry] : registry,
