@@ -150,17 +150,19 @@ describe("incident popup close control dark theme contrast (#202)", () => {
     expect(block).toMatch(/color:\s*var\(--primary-text-color,\s*#212121\)/);
   });
 
-  it("sets the dark-theme close glyph colour to #e0e0e0 under ha-card.theme-dark", () => {
+  it("ties the dark-theme close glyph to the popup text colour, #e0e0e0 only as fallback (#116 Gate 2)", () => {
     const block = declarationsFor(css, DARK_CLOSE_SELECTOR);
     expect(block).toBeDefined();
-    expect(block).toMatch(/color:\s*#e0e0e0/i);
+    // The popup surface is var(--card-background-color); a fixed light glyph vanished
+    // on a light surface under a dark card class (#116 Gate 2 round 1).
+    expect(block).toMatch(/color:\s*var\(--primary-text-color,\s*#e0e0e0\)/i);
   });
 
   it("keeps the dark-theme glyph colour on hover and focus", () => {
     const hover = declarationsFor(css, `ha-card.theme-dark ${CLOSE_SELECTOR}:hover`);
     const focus = declarationsFor(css, `ha-card.theme-dark ${CLOSE_SELECTOR}:focus`);
-    expect(hover).toMatch(/color:\s*#e0e0e0/i);
-    expect(focus).toMatch(/color:\s*#e0e0e0/i);
+    expect(hover).toMatch(/color:\s*var\(--primary-text-color,\s*#e0e0e0\)/i);
+    expect(focus).toMatch(/color:\s*var\(--primary-text-color,\s*#e0e0e0\)/i);
   });
 
   it("gives #e0e0e0 at least 4.5:1 on the dark popup surface #1c1c1c", () => {
@@ -173,10 +175,10 @@ describe("incident popup close control dark theme contrast (#202)", () => {
   const MARKER_CLOSE_SELECTOR = ".leaflet-container .leaflet-popup a.leaflet-popup-close-button";
   const DARK_MARKER_CLOSE_SELECTOR = `ha-card.theme-dark ${MARKER_CLOSE_SELECTOR}`;
 
-  it("sets the dark-theme close glyph to #e0e0e0 for the marker popup close control", () => {
+  it("ties the marker popup dark close glyph to the popup text colour", () => {
     const block = declarationsFor(css, DARK_MARKER_CLOSE_SELECTOR);
     expect(block).toBeDefined();
-    expect(block).toMatch(/color:\s*#e0e0e0/i);
+    expect(block).toMatch(/color:\s*var\(--primary-text-color,\s*#e0e0e0\)/i);
   });
 
   it("keeps the light-theme incident close glyph rule unchanged (no dark colour leaks into light)", () => {
@@ -413,5 +415,12 @@ describe("incident list narrow-card layout (#122)", () => {
     expect(block).toBeDefined();
     expect(block).toMatch(/width:\s*100%/);
     expect(block).toMatch(/box-sizing:\s*border-box/);
+  });
+});
+
+describe("incident popup surface meets its tip (#116 Gate 2)", () => {
+  it("contains the content margin so the popup surface is not detached from the geometry", () => {
+    const block = declarationsFor(styles.cssText, ".incident-popup-container .leaflet-popup-content-wrapper");
+    expect(block).toMatch(/display:\s*flow-root/);
   });
 });

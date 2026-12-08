@@ -1194,7 +1194,7 @@ export class ABCEmergencyMapCard extends LitElement {
     }
 
     if (this._markerManager) {
-      this._markerManager.updateMarkers(entitiesForMarkers);
+      this._markerManager.updateMarkers(entitiesForMarkers, this._config);
       // Apply zoom-based visibility to newly created markers
       this._updateMarkerZoomVisibility();
 

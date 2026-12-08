@@ -1,6 +1,6 @@
 import type { HassEntity } from "home-assistant-js-websocket";
 import type { ABCEmergencyMapCardConfig, EmergencyIncident } from "./types";
-import { getAlertColor } from "./types";
+import { getSeverityColor } from "./types";
 import { createElement, safeUrl } from "./safe-content";
 
 /** Incident source fields shared by point and polygon popups. */
@@ -38,6 +38,17 @@ export function extractIncidentDetails(entity: HassEntity): IncidentDetails {
   };
 }
 
+/**
+ * Compact display of an exact UTC source time (#116 Gate 2): seconds are shown
+ * only when non-zero, so no precision is lost. The zone stays attached to the
+ * time with a non-breaking space.
+ */
+function displaySourceTime(iso: string): string {
+  const seconds = iso.slice(17, 19);
+  const clock = seconds === "00" ? iso.slice(11, 16) : iso.slice(11, 19);
+  return `${iso.slice(0, 10)} ${clock}\u00a0UTC`;
+}
+
 /** Require a timezone-qualified ISO timestamp; never infer the browser timezone. */
 function sourceTime(value?: string): string | undefined {
   if (!value || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/i.test(value)) return;
@@ -57,7 +68,7 @@ export function createIncidentPopup(
   const titleId = `incident-popup-${id.replace(/[^a-zA-Z0-9]/g, "-")}-title`;
   article.setAttribute("role", "dialog");
   article.setAttribute("aria-labelledby", titleId);
-  const color = getAlertColor(details.alert_level, config);
+  const color = getSeverityColor(details.alert_level, config);
   const header = createElement("header", "incident-popup-header");
   header.style.borderLeft = `4px solid ${color}`;
   header.style.paddingLeft = "8px";
@@ -94,8 +105,11 @@ export function createIncidentPopup(
   row("Type:", details.event_type === "unknown" ? undefined : details.event_type);
   row("Status:", details.status);
   const timestamp = sourceTime(details.updated);
-  const time = timestamp ? createElement("time", undefined, `${timestamp.slice(0, 19).replace("T", " ")} UTC+00:00`) : undefined;
-  if (time && timestamp) time.dateTime = timestamp;
+  const time = timestamp ? createElement("time", undefined, displaySourceTime(timestamp)) : undefined;
+  if (time && timestamp) {
+    time.dateTime = timestamp;
+    time.title = timestamp;
+  }
   row("Source updated:", time ?? "Unknown");
   row("Distance:", details.distance);
   body.appendChild(list);

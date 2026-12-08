@@ -879,6 +879,20 @@ describe("IncidentPolygonManager unknown severity (#179)", () => {
     expect(badge.getAttribute("aria-label")).toBe("Alert level: Unknown");
   });
 
+  it("polygon: unknown severity is drawn neutral grey, not Information blue (#116 Gate 2)", () => {
+    const styles: unknown[] = [];
+    const orig = (globalThis as unknown as { L: { geoJSON: (f: unknown, o: unknown) => unknown } }).L.geoJSON;
+    (globalThis as unknown as { L: { geoJSON: (f: unknown, o: unknown) => unknown } }).L.geoJSON = (f, o) => {
+      styles.push((o as { style?: unknown }).style);
+      return orig(f, o);
+    };
+    const badge = badgeFor({ alert_level: "catastrophic" });
+    expect(badge.style.background).toMatch(/616161|rgb\(97, 97, 97\)/i);
+    const style = (styles[0] as () => { color: string; fillColor: string })();
+    expect(style.color).toBe("#616161");
+    expect(style.fillColor).toBe("#616161");
+  });
+
   it("polygon: a known alert_level keeps its own label", () => {
     expect(badgeFor({ alert_level: "minor" }).textContent).toBe("Information");
     expect(badgeFor({ alert_level: "severe" }).textContent).toBe("Watch and Act");

@@ -24,7 +24,7 @@ import {
 } from "./control-clearance";
 import { createIncidentPopup, extractIncidentDetails } from "./incident-popup";
 import {
-  getAlertColor,
+  getSeverityColor,
   DEFAULT_ANIMATIONS_ENABLED,
   DEFAULT_ANIMATION_DURATION,
   DEFAULT_GEOMETRY_TRANSITIONS,
@@ -177,7 +177,7 @@ function isValidGeometry(obj: unknown): obj is GeoJSONGeometry {
  * @param config - Optional card configuration for custom colors
  */
 function getPolygonStyle(alertLevel: string, config?: ABCEmergencyMapCardConfig): PathOptions {
-  const color = getAlertColor(alertLevel, config);
+  const color = getSeverityColor(alertLevel, config);
 
   return {
     color: color,
@@ -881,7 +881,7 @@ export class IncidentPolygonManager {
     animationType: "new" | "updated" | "extreme"
   ): void {
     // Set CSS custom properties for animation
-    const alertColor = getAlertColor(incident.alert_level, this._config);
+    const alertColor = getSeverityColor(incident.alert_level, this._config);
     element.style.setProperty("--incident-glow-color", `${alertColor}80`);
     element.style.setProperty("--incident-animation-duration", this._getAnimationDuration());
 

@@ -375,6 +375,28 @@ export function getAlertColor(
 }
 
 /**
+ * Neutral colour for unknown or unrecognised severity (#116 Gate 2). It is not
+ * one of the Australian Warning System colours, so an unknown incident never
+ * reads as Information (blue) or any other official level. White text on it is
+ * 6.2:1.
+ */
+export const UNKNOWN_ALERT_COLOR = "#616161";
+
+/**
+ * Severity colour for drawn incidents and popups: a known level resolves through
+ * getAlertColor (custom colours and presets apply); anything else is the neutral
+ * UNKNOWN_ALERT_COLOR, never the minor colour (#179, #116).
+ */
+export function getSeverityColor(
+  level: string,
+  config?: { alert_colors?: AlertColorsConfig; alert_color_preset?: AlertColorPreset }
+): string {
+  return ["extreme", "severe", "moderate", "minor"].includes(level)
+    ? getAlertColor(level, config)
+    : UNKNOWN_ALERT_COLOR;
+}
+
+/**
  * Zone data extracted from Home Assistant zone entities.
  */
 export interface ZoneData {

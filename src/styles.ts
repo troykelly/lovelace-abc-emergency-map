@@ -459,6 +459,8 @@ export const styles = css`
 
   .incident-popup-container .leaflet-popup-content-wrapper {
     padding: 0;
+    /* Keep the content margin inside the surface, so it reaches its tip (#116). */
+    display: flow-root;
   }
 
   /* Close control: a 24x24 target placed fully inside the popup white surface
@@ -487,18 +489,20 @@ export const styles = css`
   }
 
   /* Dark theme close glyph (#202): #757575 on the #1c1c1c popup surface was
-     3.70:1. #e0e0e0 on #1c1c1c is 12.91:1 (WCAG AA 4.5:1). Scoped to the dark card
-     so the light theme rule above is unchanged. */
+     3.70:1. The glyph follows the popup text colour, because the popup surface is
+     var(--card-background-color): a fixed #e0e0e0 was near invisible (1.3:1) when a
+     dark card class sat on a light surface (#116 Gate 2). #e0e0e0 stays the
+     fallback, 12.91:1 on #1c1c1c (WCAG AA 4.5:1). */
   ha-card.theme-dark .leaflet-container .incident-popup-container a.leaflet-popup-close-button {
-    color: #e0e0e0;
+    color: var(--primary-text-color, #e0e0e0);
   }
 
   ha-card.theme-dark .leaflet-container .incident-popup-container a.leaflet-popup-close-button:hover {
-    color: #e0e0e0;
+    color: var(--primary-text-color, #e0e0e0);
   }
 
   ha-card.theme-dark .leaflet-container .incident-popup-container a.leaflet-popup-close-button:focus {
-    color: #e0e0e0;
+    color: var(--primary-text-color, #e0e0e0);
   }
 
   /* Marker popup close control (#202): entity-markers.ts binds its popup with the
@@ -520,15 +524,15 @@ export const styles = css`
 
   /* Marker popup close glyph dark theme (#202). */
   ha-card.theme-dark .leaflet-container .leaflet-popup a.leaflet-popup-close-button {
-    color: #e0e0e0;
+    color: var(--primary-text-color, #e0e0e0);
   }
 
   ha-card.theme-dark .leaflet-container .leaflet-popup a.leaflet-popup-close-button:hover {
-    color: #e0e0e0;
+    color: var(--primary-text-color, #e0e0e0);
   }
 
   ha-card.theme-dark .leaflet-container .leaflet-popup a.leaflet-popup-close-button:focus {
-    color: #e0e0e0;
+    color: var(--primary-text-color, #e0e0e0);
   }
 
   /* Incident animation keyframes */

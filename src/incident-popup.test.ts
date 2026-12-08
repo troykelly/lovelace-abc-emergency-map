@@ -19,7 +19,7 @@ describe("incident popup source details (#116)", () => {
     expect(point.textContent).toBe(polygon.textContent);
     expect(point.textContent).toContain("Watch and Act");
     expect(point.textContent).toContain("Agency:Synthetic Agency");
-    expect(point.textContent).toContain("Source updated:2026-12-07 14:30:00 UTC+00:00");
+    expect(point.textContent).toContain("Source updated:2026-12-07 14:30\u00a0UTC");
     expect(point.textContent).toContain("Distance:12.4 km");
     expect(point.textContent).not.toContain("2026-12-08");
     expect(point.textContent).not.toContain("Not the agency");
@@ -53,5 +53,52 @@ describe("incident popup source details (#116)", () => {
       expect(popup.textContent).toContain("Statehome");
       expect(popup.textContent).not.toContain("Source updated");
     }
+  });
+});
+
+describe("Gate 2 round 2 repairs (#116)", () => {
+  const AWS = ["#cc0000", "#ff6600", "#ffcc00", "#3366cc"];
+
+  it("draws unknown severity in a neutral colour, never an AWS colour such as Information blue", async () => {
+    const { getSeverityColor, UNKNOWN_ALERT_COLOR } = await import("./types");
+    for (const level of ["unknown", "unrecognised", ""]) {
+      expect(getSeverityColor(level)).toBe(UNKNOWN_ALERT_COLOR);
+      expect(AWS).not.toContain(getSeverityColor(level).toLowerCase());
+    }
+    expect(getSeverityColor("minor")).toBe("#3366cc");
+    expect(getSeverityColor("severe", { alert_colors: { severe: "#123456" } })).toBe("#123456");
+  });
+
+  it("gives the unknown badge and header a neutral colour with readable text", () => {
+    const popup = createIncidentPopup("geo_location.x", "Synthetic", { alert_level: "unknown" });
+    const badge = popup.querySelector(".incident-alert-badge") as HTMLElement;
+    const header = popup.querySelector(".incident-popup-header") as HTMLElement;
+    for (const value of [badge.style.background, header.style.borderLeft]) {
+      expect(value).not.toMatch(/3366cc|rgb\(51, 102, 204\)/i);
+      expect(value).toMatch(/616161|rgb\(97, 97, 97\)/i);
+    }
+    expect(badge.style.color).toMatch(/ffffff|rgb\(255, 255, 255\)/i);
+  });
+
+  it("colours a point incident marker by severity, neutral when unknown", async () => {
+    const { createMarkerIconElement } = await import("./entity-markers");
+    const known = createMarkerIconElement(extractEntityMarkerData("geo_location.synthetic", entity())!, 40);
+    expect(known.style.backgroundColor).toMatch(/ff6600|rgb\(255, 102, 0\)/i);
+    const unknown = createMarkerIconElement(
+      extractEntityMarkerData("geo_location.synthetic", entity({ alert_level: "unrecognised" }))!, 40);
+    expect(unknown.style.backgroundColor).toMatch(/616161|rgb\(97, 97, 97\)/i);
+    const person = createMarkerIconElement(extractEntityMarkerData("person.synthetic", entity({}, "home"))!, 40);
+    expect(person.style.backgroundColor).toMatch(/2196f3|rgb\(33, 150, 243\)/i);
+  });
+
+  it("shows the exact source time compactly with an explicit UTC zone and a full machine value", () => {
+    const popup = createIncidentPopup("geo_location.x", "Synthetic", { alert_level: "severe", updated: "2026-12-07T14:30:00Z" });
+    const time = popup.querySelector("time") as HTMLTimeElement;
+    expect(time.textContent).toBe("2026-12-07 14:30\u00a0UTC");
+    expect(time.dateTime).toBe("2026-12-07T14:30:00.000Z");
+    const withSeconds = createIncidentPopup("geo_location.x", "Synthetic", { alert_level: "severe", updated: "2026-12-07T16:30:15+02:00" });
+    expect(withSeconds.querySelector("time")?.textContent).toBe("2026-12-07 14:30:15\u00a0UTC");
+    expect(popup.textContent).toContain("Source updated:");
+    expect(time.title).toBe("2026-12-07T14:30:00.000Z");
   });
 });

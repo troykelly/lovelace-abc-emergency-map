@@ -52,10 +52,13 @@ This card uses [Leaflet.js](https://leafletjs.com/) to render those polygons whi
 ## Features
 
 Incident point and polygon popups show the same source details: warning level, agency,
-event type, optional status, and source `updated` time in UTC (`UTC+00:00`). Missing
+event type, optional status, and source `updated` time in UTC (labelled `UTC`). Missing
 or unrecognized severity and missing, invalid, or timezone-free source time show
 **Unknown**. Home Assistant state update time is not report freshness. Distance
 appears only with a finite value and supplied units. Person and device popups stay unchanged.
+Unknown severity is drawn in neutral grey (#616161) on the popup, marker and polygon,
+never in the Information blue. Incident point markers use the same severity colour as
+polygons, including your `alert_colors` and `alert_color_preset` settings.
 
 ### Emergency Incident Display
 - **Polygon Rendering** - Incident boundaries displayed as actual polygons, not just points

@@ -113,14 +113,36 @@ export function clearFitControlVertically(map: ClearanceMap, popupEl: HTMLElemen
   panPopupBelowFitControl(map, popupEl);
 }
 
-/** Pans so the popup top sits below the fit control. Width-independent (#202). */
+/**
+ * Map height (px) kept clear below an incident popup for its marker or polygon
+ * (#116 Gate 2): a whole marker, or the lower part of a polygon with its boundary.
+ */
+export const GEOMETRY_CONTEXT_PX = 140;
+
+/**
+ * Pans so the popup top sits below the fit control. Width-independent (#202).
+ *
+ * A popup that is horizontally clear of the control column cannot cover the
+ * control, so its downward pan is capped (#116 Gate 2): the popup bottom stays
+ * GEOMETRY_CONTEXT_PX above the map bottom, so the clicked marker or polygon
+ * stays in view below the tip. The popup top still stays inside the map. A popup
+ * that overlaps the column horizontally gets the full clear, as before.
+ */
 function panPopupBelowFitControl(map: ClearanceMap, popupEl: HTMLElement): void {
   const container = map.getContainer?.();
   const control = container?.querySelector?.(".fit-control") as HTMLElement | null | undefined;
   if (!container || !control) return;
-  const controlBottom = control.getBoundingClientRect().bottom;
-  const popupTop = popupEl.getBoundingClientRect().top;
-  const delta = controlBottom + CONTROL_CLEARANCE_PX - popupTop;
+  const controlRect = control.getBoundingClientRect();
+  const popupRect = popupEl.getBoundingClientRect();
+  const popupTop = popupRect.top;
+  let delta = controlRect.bottom + CONTROL_CLEARANCE_PX - popupTop;
+  const clearOfColumn = popupRect.left >= controlRect.right + CONTROL_CLEARANCE_PX;
+  if (clearOfColumn && delta > 0) {
+    const mapRect = container.getBoundingClientRect();
+    const contextCap = mapRect.bottom - GEOMETRY_CONTEXT_PX - popupRect.bottom;
+    const insideMapTop = mapRect.top + CONTROL_CLEARANCE_PX - popupTop;
+    delta = Math.min(delta, Math.max(contextCap, insideMapTop));
+  }
   if (delta > 0) {
     // A negative y moves content up, so the view pans down and the popup
     // moves below the control.
