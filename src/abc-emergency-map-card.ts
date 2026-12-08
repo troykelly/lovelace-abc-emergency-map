@@ -630,9 +630,6 @@ export class ABCEmergencyMapCard extends LitElement {
   public disconnectedCallback(): void {
     super.disconnectedCallback();
     this._removeThemeListener();
-    this._stateEventSubscription.stop();
-    this._stateEventConnection = undefined;
-    this._stateTracker = undefined;
     this._unobserveVisibility();
     if (this._disconnectTimer !== undefined) window.clearTimeout(this._disconnectTimer);
     // HA rebuilds dashboard columns on state changes. A card moved between
@@ -640,7 +637,12 @@ export class ABCEmergencyMapCard extends LitElement {
     // layers and open popup instead of tearing down an unchanged incident.
     this._disconnectTimer = window.setTimeout(() => {
       this._disconnectTimer = undefined;
-      if (!this.isConnected) this._cleanup();
+      if (!this.isConnected) {
+        this._stateEventSubscription.stop();
+        this._stateEventConnection = undefined;
+        this._stateTracker = undefined;
+        this._cleanup();
+      }
     }, 0);
   }
 
@@ -653,6 +655,14 @@ export class ABCEmergencyMapCard extends LitElement {
     if (this._disconnectTimer !== undefined) {
       window.clearTimeout(this._disconnectTimer);
       this._disconnectTimer = undefined;
+      // A buffered state event can arrive while HA moves the card. Its current
+      // hass snapshot is the source of truth after the card reconnects (#203).
+      if (this._map && this.hass && this._config) {
+        if (this._stateEventConnection !== this.hass.connection) this._configureStateTracker(this.hass);
+        this._ensureNativeSourceSubscription();
+        this._stateTracker?.consume();
+        this._updateMapData();
+      }
     }
 
     // Add theme change listener

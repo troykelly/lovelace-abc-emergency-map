@@ -82,29 +82,65 @@ async function flushMacrotasks(times = 5): Promise<void> {
 }
 
 describe("ABCEmergencyMapCard retains an open incident on HA column moves (#203)", () => {
-  it("keeps the map during a same-turn move and cleans it after a true detach", async () => {
+  it("keeps subscriptions and redraws pending state on a real DOM move; cleans a true detach", async () => {
     await import("./abc-emergency-map-card");
     const card = document.createElement("abc-emergency-map-card") as ABCEmergencyMapCard;
     const map = { remove: vi.fn() };
     const incidentManager = { destroy: vi.fn() };
-    const internals = card as unknown as { _map?: typeof map; _incidentManager?: typeof incidentManager; _loadingState: string };
+    const connection = { subscribeEvents: vi.fn(async () => vi.fn()) };
+    const tracker = { consume: vi.fn(() => true) };
+    const internals = card as unknown as {
+      _map?: typeof map; _incidentManager?: typeof incidentManager;
+      _loadingState: string; _stateTracker?: typeof tracker;
+      _stateEventConnection?: typeof connection;
+      _stateEventSubscription: { stop: () => void };
+      _nativeSourceSubscription: { stop: () => void };
+      _initializeMap: () => Promise<void>; _updateMapData: () => void;
+      _ensureNativeSourceSubscription: () => void;
+    };
+    internals._initializeMap = vi.fn(async () => {});
+    const redraw = vi.fn();
+    internals._updateMapData = redraw;
+    internals._ensureNativeSourceSubscription = vi.fn();
+    const stopStates = vi.spyOn(internals._stateEventSubscription, "stop");
+    const stopSources = vi.spyOn(internals._nativeSourceSubscription, "stop");
+    card.setConfig({ type: "custom:abc-emergency-map-card" } as never);
+    const first = document.createElement("div");
+    const second = document.createElement("div");
+    document.body.append(first, second);
+    first.append(card);
+    await card.updateComplete;
+    internals._loadingState = "ready";
     internals._map = map;
     internals._incidentManager = incidentManager;
-    // A ready map lets connectedCallback avoid a new Leaflet initialization.
-    internals._loadingState = "ready";
-    const holder = document.createElement("div");
-    holder.append(card);
-    card.disconnectedCallback();
-    card.connectedCallback();
-    await flushMacrotasks();
-    expect(internals._map).toBe(map);
-    expect(incidentManager.destroy).not.toHaveBeenCalled();
-    expect(map.remove).not.toHaveBeenCalled();
+    internals._stateTracker = tracker;
+    internals._stateEventConnection = connection;
+    card.hass = { connection, states: { "geo_location.x": { state: "old", attributes: { latitude: -33, longitude: 151 } } } } as never;
+    await card.updateComplete;
+    redraw.mockClear();
+    tracker.consume.mockClear();
 
-    card.disconnectedCallback();
+    first.removeChild(card);
+    // The X state changes while HA transfers this same card to a new column.
+    card.hass = { connection, states: { "geo_location.x": { state: "new", attributes: { latitude: -34, longitude: 151 } } } } as never;
+    second.append(card);
     await flushMacrotasks();
+    expect(card.isConnected).toBe(true);
+    expect(internals._map).toBe(map);
+    expect(internals._stateTracker).toBe(tracker);
+    expect(stopStates).not.toHaveBeenCalled();
+    expect(stopSources).not.toHaveBeenCalled();
+    expect(redraw).toHaveBeenCalled();
+    expect(incidentManager.destroy).not.toHaveBeenCalled();
+
+    second.removeChild(card);
+    await flushMacrotasks();
+    expect(stopStates).toHaveBeenCalledTimes(1);
+    expect(stopSources).toHaveBeenCalledTimes(1);
     expect(incidentManager.destroy).toHaveBeenCalledTimes(1);
     expect(map.remove).toHaveBeenCalledTimes(1);
+    first.remove();
+    second.remove();
   });
 });
 
