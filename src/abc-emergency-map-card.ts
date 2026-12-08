@@ -41,6 +41,7 @@ import type { Map as LeafletMap, TileLayer } from "leaflet";
 
 // The editor loads on demand through the loader (#137).
 import "./editor-loader";
+import "./emergency-overview";
 import { EDITOR_LOADER_TAG } from "./editor-loader";
 
 // Note: The global L declaration is in leaflet-types.d.ts
@@ -253,7 +254,7 @@ export class ABCEmergencyMapCard extends LitElement {
           `
           : ""}
         ${this._sourceStatusMessage
-          ? html`<div class="source-status" role="status" data-testid="source-status" data-state="${this._sourceStatusState ?? ""}">
+          ? html`<div class="source-status" part="source-status source-status-${this._sourceStatusState ?? "none"}" role="status" data-testid="source-status" data-state="${this._sourceStatusState ?? ""}">
               <ha-icon aria-hidden="true" icon="${sourceStatusIcon(this._sourceStatusState)}"></ha-icon>
               <span>${this._sourceStatusMessage}</span>
             </div>`
