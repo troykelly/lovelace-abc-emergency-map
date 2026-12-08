@@ -10,16 +10,16 @@ importers:
     dependencies:
       custom-card-helpers:
         specifier: ^2.2.1
-        version: 2.2.1(lit@3.3.2)
+        version: 2.2.1(lit@3.3.3)
       home-assistant-js-websocket:
-        specifier: ^9.4.0
-        version: 9.6.0
+        specifier: ^9.9.0
+        version: 9.9.0
       leaflet:
         specifier: ^1.9.4
         version: 1.9.4
       lit:
-        specifier: ^3.2.0
-        version: 3.3.2
+        specifier: ^3.3.3
+        version: 3.3.3
     devDependencies:
       '@eslint/js':
         specifier: ^9.39.2
@@ -1053,8 +1053,8 @@ packages:
     resolution: {integrity: sha512-0hJU9SCPvmMzIBdZFqNPXWa6dqh7WdH0cII9y+CyS8rG3nL48Bclra9HmKhVVUHyPWNH5Y7xDwAB7bfgSjkUMQ==}
     engines: {node: '>= 0.4'}
 
-  home-assistant-js-websocket@9.6.0:
-    resolution: {integrity: sha512-TK8HWW6UjCsUdjIBQRB2sBbEya0VniOBFqFjgqSznJiB7YriNgN8jghyThxOkgxwrnt2eN6oWoZMCTSp1o7H+w==}
+  home-assistant-js-websocket@9.9.0:
+    resolution: {integrity: sha512-HCWHJcaLoB+nnXFb67PHOCJ5Uc0+7NwjpJbM4fqoVYfiI3Ea9HRPl5QRChGUuuN7wzfPfCBed6xtIVC+HxPANA==}
 
   html-escaper@2.0.2:
     resolution: {integrity: sha512-H2iMtd0I4Mt5eYiapRdIDjp+XzelXQ0tFE4JS7YFwFevXXMmOp9myNrUvCg0D6ws8iqkRPBfKHgbwig1SmlLfg==}
@@ -1147,8 +1147,8 @@ packages:
   lit-html@3.3.2:
     resolution: {integrity: sha512-Qy9hU88zcmaxBXcc10ZpdK7cOLXvXpRoBxERdtqV9QOrfpMZZ6pSYP91LhpPtap3sFMUiL7Tw2RImbe0Al2/kw==}
 
-  lit@3.3.2:
-    resolution: {integrity: sha512-NF9zbsP79l4ao2SNrH3NkfmFgN/hBYSQo90saIVI1o5GpjAdCPVstVzO1MrLOakHoEhYkrtRjPK6Ob521aoYWQ==}
+  lit@3.3.3:
+    resolution: {integrity: sha512-fycuvZg/hkpozL00lm1pEJH5nN/lr9ZXd6mJI2HSN4+Bzc+LDNdEApJ6HFbPkdFNHLvOplIIuJvxkS4XUxqirw==}
 
   locate-path@6.0.0:
     resolution: {integrity: sha512-iPZK6eYjbxRu3uB4/WZ3EsEIMJFMqAoopl3R+zuq0UjcAm/MO6KCweDgPfP3elTztoKP3KtnVHxTn2NHBSDVUw==}
@@ -2258,11 +2258,11 @@ snapshots:
       shebang-command: 2.0.0
       which: 2.0.2
 
-  custom-card-helpers@2.2.1(lit@3.3.2):
+  custom-card-helpers@2.2.1(lit@3.3.3):
     dependencies:
-      home-assistant-js-websocket: 9.6.0
+      home-assistant-js-websocket: 9.9.0
       intl-messageformat: 12.2.1
-      lit: 3.3.2
+      lit: 3.3.3
       superstruct: 2.0.2
 
   debug@4.4.3(supports-color@7.2.0):
@@ -2456,7 +2456,7 @@ snapshots:
     dependencies:
       function-bind: 1.1.2
 
-  home-assistant-js-websocket@9.6.0: {}
+  home-assistant-js-websocket@9.9.0: {}
 
   html-escaper@2.0.2: {}
 
@@ -2548,7 +2548,7 @@ snapshots:
     dependencies:
       '@types/trusted-types': 2.0.7
 
-  lit@3.3.2:
+  lit@3.3.3:
     dependencies:
       '@lit/reactive-element': 2.1.2
       lit-element: 4.2.2
