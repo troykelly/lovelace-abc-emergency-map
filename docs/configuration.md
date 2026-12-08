@@ -21,6 +21,42 @@ Complete reference for all ABC Emergency Map Card configuration options.
 
 ---
 
+## Emergency overview automatic section (HA 2026.11+)
+
+Load the card resource, reload the browser, then add a section in a **Sections** view.
+Select **Automatic section → Community sections → Emergency overview**. Select exactly
+one ABC Emergency instance. No instance is selected automatically, including in previews.
+Duplicate titles include the registry entry identity. The selected identity persists when
+the entry title changes; a removed entry never falls back to another instance.
+
+The section uses a native total-incident tile and the existing map. Total incidents and
+the map badge can differ (containment-only incidents, visibility, or missing entities).
+The map only uses visible entities linked to the selected entry in the entity registry;
+it never uses source-name matching. Registry access, an enabled visible count sensor,
+and current state access are required. Missing registry permissions show setup guidance.
+Hidden or unresolved incidents are not named; an incomplete-map diagnostic explains omissions.
+
+Containment uses **Yes**, **No**, or **Unknown**, never “Safe”. State instances show
+**Not applicable (state instance)**. Unknown or inconsistent location/containment data
+withholds the map and count to prevent stale location snapshots. Count sensor failure
+also withholds both. A valid zero remains a valid empty state. Follow official advice;
+“No” is not a safety guarantee.
+
+HA manages add, reload, removal and convert-to-manual. Manual conversion preserves a
+live overview card with the selected registry identity; it does not freeze incident data.
+The standalone map remains available on older HA. The automatic-section lifecycle needs
+HA 2026.11+ and is not verified by the repository's HA 2026.2.3 test sidecar.
+
+Advanced YAML in a sections view:
+
+```yaml
+sections:
+  - strategy:
+      type: custom:abc-emergency-overview
+      config_entry_id: YOUR_CONFIG_ENTRY_ID
+      last_known_title: Home # optional historical label if the entry disappears
+```
+
 ## Core Settings
 
 Basic configuration options for the card.
