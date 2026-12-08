@@ -1168,8 +1168,8 @@ export class ABCEmergencyMapCard extends LitElement {
 
     // Badge (#128): count unique incident (geo_location) IDs only, never
     // device trackers or zones. "new" applies only after the first render.
-    // The ID set has no coordinate filter, so a polygon-only or unavailable
-    // incident is still counted (#128 finding 1).
+    // The ID set has no coordinate filter, so polygon-only incidents count;
+    // unavailable incidents are withheld until the source recovers (#94).
     const badgeIds = this._markerManager
       ? getBadgeEntityIds(this.hass, this._config, this._nativeSourceIndex)
       : [];
