@@ -1,0 +1,16 @@
+[
+  {
+    "name": "desktop",
+    "width": 1280,
+    "scrollWidth": 1280,
+    "height": 2702,
+    "horizontalOverflow": false
+  },
+  {
+    "name": "mobile",
+    "width": 390,
+    "scrollWidth": 390,
+    "height": 5372,
+    "horizontalOverflow": false
+  }
+]
