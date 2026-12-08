@@ -68,10 +68,9 @@ Run: `CHROME_PATH=<chrome> pnpm run test:browser`.
 
 ## Known limitation: old tab after a chunk-name update
 
-- In the ZIP layout, the entry imports the editor chunk by its hashed name. After a release changes that name, a tab that loaded the old entry but has not opened the editor yet may request the old chunk name. The new release does not serve that name. Opening the editor in that tab may then fail.
-- Reported in review of commit `55c71b0`. Not reproduced in this run.
-- The browser test does not cover this case. It checks that an old tab that already opened its editor keeps its card and editor in the DOM, and that a new tab loads the new editor chunk.
-- No user-visible behavior is changed for this limitation in this issue. The reload fix was not tested here.
+- In the ZIP layout, the entry imports the editor chunk by its hashed name. After a release changes that name, an old tab that has not opened its editor yet may request the old chunk name, which the new release may not serve. Editor opening in that old tab is an open limitation; this case is not covered by the browser test.
+- Review reported this risk at commit `55c71b0`. This task did not reproduce it or verify a fix.
+- The browser test only confirms that an old tab that opened its editor before the server switch still has its card custom element registered and editor element in the DOM after the switch. It does not verify editor opening in that tab after the switch, nor continued card/editor interactivity.
 
 ## Open items (not done in this issue)
 
