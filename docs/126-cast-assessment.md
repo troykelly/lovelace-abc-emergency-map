@@ -104,10 +104,10 @@ counts above used the worktree's `dist/` through request interception.
   are heuristics. They were not confirmed against a live Cast session.
 - **HA's Cast frontend and `ha-map`.** Whether a Cast frontend registers
   `ha-map` and sets `window.L` is not confirmed.
-- **Offline cold start.** The issue asks for a start with zero external
-  requests and a local tile fixture. The desktop run above used online
-  OpenStreetMap tiles, so it did not test an offline start. This document does
-  not claim an offline live run.
+- **Live HA offline cold start.** The desktop run above used online
+  OpenStreetMap tiles, so it did not test an offline start in HA. The isolated
+  browser fixture now covers the card-only cold start (section 7), not an
+  offline live HA dashboard.
 - **Unattributed unpkg request.** A `script` request to
   `https://unpkg.com/leaflet@1.9.4/dist/leaflet.js` appeared in 7 of 8 headless
   runs, about 9 s after navigation, from the dashboard frame. In a run with
@@ -129,3 +129,46 @@ counts above used the worktree's `dist/` through request interception.
 3. Run an offline cold start with a local tile fixture and no network, and
    record the request list.
 4. Update this document with each result, dated and with the exact command.
+
+## 7. Isolated browser cold-start evidence (2026-12-08)
+
+Base: `origin/main` at `e48d8c4` (v1.2.31). This is a test-only slice of
+acceptance checks 1 and 2 in #126; it changes no runtime code or UI.
+
+The existing `test/browser/local-tiles.browser.test.ts` fixture serves the built
+single-file bundle and local PNG tiles. It returns 404 for HA's Leaflet assets
+and aborts every request to another origin. Each fresh page now explicitly
+checks that `window.L` and `ha-map` are absent before the bundle loads, disables
+the browser cache, and checks applied Leaflet CSS in each card's shadow root.
+A stylesheet tag alone is not evidence that the rules apply.
+
+Commands (from the repository root):
+
+```sh
+pnpm install --frozen-lockfile
+pnpm run build
+CHROME_PATH=/home/vscode/.cache/puppeteer/chrome/linux-158.0.8127.91/chrome-linux64/chrome \
+LD_LIBRARY_PATH=/home/vscode/.cache/dsh-extras/chromelibs/root/usr/lib/x86_64-linux-gnu \
+pnpm exec vitest run --config vitest.browser.config.ts test/browser/local-tiles.browser.test.ts
+```
+
+Result: 2 tests passed on headless Chrome 158. Each card rendered 2 incident
+markers and decoded local tile images. The two-card test confirmed one
+`style[data-leaflet-css]` per shadow root. Both tests confirmed the computed
+container overflow was `hidden`, and pane/tile positions were `absolute`.
+Neither page attempted an external request.
+
+Negative control: before the passing run, the built bundle's `.leaflet-pane`
+CSS selectors were replaced with `.missing-leaflet-pane` in the local build
+output only (a temporary mutation, absent from the final diff). Both tests failed
+because pane position was `static`, despite the
+stylesheet tag and markers being present. The original build was restored,
+and both tests passed. No source or shipped asset contains that mutation.
+
+Environment assessment: the live HA API returned 401 without authentication
+and 200 with the existing test token. It exposed 48 ABC Emergency (New South
+Wales) incidents and no `media_player` entities. No Cast session or receiver
+was established. This check does not prove that no physical Cast device exists.
+The unexplained dashboard unpkg request remains unattributed. This isolated
+fixture proves only the card's local startup path; it does not clear either
+Cast-device acceptance or the whole-dashboard zero-external-request claim.
