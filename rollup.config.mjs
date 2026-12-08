@@ -7,16 +7,19 @@ import { leafletCssAsString } from "./scripts/leaflet-css-plugin.mjs";
 
 const production = !process.env.ROLLUP_WATCH;
 
-export default {
+const banner = `/* ABC Emergency Map Card - v${process.env.npm_package_version || "0.1.0"} */`;
+
+function makeConfig(output) {
+return {
   input: "src/abc-emergency-map-card.ts",
   output: {
-    file: "dist/abc-emergency-map-card.js",
+    ...output,
     format: "es",
     // Always generate source maps for debugging
     // In production, generate external source map file
     sourcemap: true,
     // Banner with version info for debugging
-    banner: `/* ABC Emergency Map Card - v${process.env.npm_package_version || "0.1.0"} */`,
+    banner,
   },
   plugins: [
     leafletCssAsString(),
@@ -30,6 +33,7 @@ export default {
     // Compile TypeScript
     typescript({
       tsconfig: "./tsconfig.json",
+      outDir: output.dir ?? "dist",
       declaration: false,
       declarationMap: false,
       sourceMap: true,
@@ -56,3 +60,11 @@ export default {
     propertyReadSideEffects: false,
   },
 };
+}
+
+// Legacy single file: the editor is inlined, so the file works alone (#137).
+// Lazy ZIP build: the editor is a separate chunk in dist/zip/ (#137).
+export default [
+  makeConfig({ file: "dist/abc-emergency-map-card.js", inlineDynamicImports: true }),
+  makeConfig({ dir: "dist/zip", entryFileNames: "abc-emergency-map-card.js", chunkFileNames: "[name]-[hash].js" }),
+];

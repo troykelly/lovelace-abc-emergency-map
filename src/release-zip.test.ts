@@ -42,6 +42,29 @@ describe("release ZIP packaging", () => {
     ]);
   });
 
+  it("packages the lazy editor chunk next to the card entry (#137)", () => {
+    const fixture = makeFixture();
+    mkdirSync(join(fixture, "dist", "zip"), { recursive: true });
+    writeFileSync(join(fixture, "dist", "zip", "abc-emergency-map-card.js"), "import './editor-abc.js';");
+    writeFileSync(join(fixture, "dist", "zip", "abc-emergency-map-card.js.map"), "{}");
+    writeFileSync(join(fixture, "dist", "zip", "editor-abc.js"), "/* editor */");
+    const out = join(fixture, "lazy.zip");
+
+    execFileSync("node", [script, "--root", fixture, "--js-dir", "dist/zip", "--out", out], { stdio: "pipe" });
+
+    const listing = execFileSync("unzip", ["-Z1", out], { encoding: "utf8" })
+      .split("\n")
+      .filter(Boolean)
+      .sort();
+    expect(listing).toEqual([
+      "LICENSE",
+      "README.md",
+      "abc-emergency-map-card.js",
+      "abc-emergency-map-card.js.map",
+      "editor-abc.js",
+    ]);
+  });
+
   it("fails when a required file is missing", () => {
     const fixture = makeFixture();
     execFileSync("rm", [join(fixture, "LICENSE")]);
@@ -61,6 +84,10 @@ describe("release workflow", () => {
     expect(text.indexOf("node scripts/package-release-zip.mjs")).toBeLessThan(
       text.indexOf("softprops/action-gh-release@v2"),
     );
+  });
+
+  it("packages the ZIP from the lazy build output (dist/zip) (#137)", () => {
+    expect(text).toContain("node scripts/package-release-zip.mjs --js-dir dist/zip");
   });
 
   it("publishes the ZIP and keeps the legacy single-file assets", () => {
