@@ -44,6 +44,8 @@ also withholds both. A valid zero remains a valid empty state. Follow official a
 
 HA manages add, reload, removal and convert-to-manual. Manual conversion preserves a
 live overview card with the selected registry identity; it does not freeze incident data.
+The converted card has no visual instance picker. To change the instance, edit
+`config_entry_id` in the card YAML, or delete the section and add the automatic section again.
 The standalone map remains available on older HA. The automatic-section lifecycle needs
 HA 2026.11+; the repository's HA 2026.2.3 test sidecar cannot exercise it.
 
