@@ -41,6 +41,7 @@ import type { Map as LeafletMap, TileLayer } from "leaflet";
 
 // The editor loads on demand through the loader (#137).
 import "./editor-loader";
+import "./emergency-overview";
 import { EDITOR_LOADER_TAG } from "./editor-loader";
 
 // Note: The global L declaration is in leaflet-types.d.ts
