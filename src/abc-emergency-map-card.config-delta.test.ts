@@ -1,0 +1,180 @@
+/**
+ * Card-level coverage for #124: config deltas applied on an existing card with
+ * one fixed hass object. No hass update is sent between the setConfig calls.
+ *
+ * Covers:
+ * - adding an entity to `entities` adds its marker without a hass update;
+ * - removing an entity removes its marker;
+ * - show_warning_levels turning off and on toggles the polygon layer;
+ * - a camera the user moved is kept across a config delta;
+ * - the Leaflet layer for an unchanged polygon is the same object after a delta.
+ *
+ * Uses the real Leaflet map, as the zoom-config test does.
+ */
+
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+
+vi.mock("./leaflet-loader", async () => ({
+  loadLeaflet: vi.fn(async () => ({})),
+  injectLeafletCSS: vi.fn(async () => {}),
+}));
+vi.mock("./zone-renderer", () => ({
+  ZoneManager: class {
+    updateConfig() {}
+    updateZones() {}
+    destroy() {}
+    getZonePositions() {
+      return [];
+    }
+  },
+  getAllZones: () => [],
+}));
+vi.mock("./history-trails", () => ({
+  HistoryTrailManager: class {
+    destroy() {}
+    updateConfig() {}
+    updateTrails() {}
+  },
+}));
+
+import type { ABCEmergencyMapCard } from "./abc-emergency-map-card";
+
+type Internals = {
+  _map: { getCenter(): { lat: number; lng: number }; getZoom(): number; setView(c: [number, number], z: number): void } | undefined;
+  _markerManager?: { markerCount: number; getMarkerPositions(): [number, number][] };
+  _incidentManager?: { isPolygonDrawn(id: string): boolean; polygonCount: number; _layers: Map<string, unknown> };
+  _updateMapData: () => void;
+  hass: unknown;
+};
+
+const POLYGON = {
+  type: "Polygon",
+  coordinates: [[[150, -33], [151, -33], [151, -34], [150, -34], [150, -33]]],
+};
+
+function entity(id: string, lat: number, lng: number, geojson?: unknown) {
+  return {
+    entity_id: id,
+    state: "active",
+    attributes: {
+      friendly_name: id,
+      latitude: lat,
+      longitude: lng,
+      alert_level: "severe",
+      ...(geojson === undefined ? {} : { geojson }),
+    },
+    last_changed: "2026-01-01T00:00:00+00:00",
+    last_updated: "2026-01-01T00:00:00+00:00",
+    context: { id: "t", parent_id: null, user_id: null },
+  };
+}
+
+/** One hass object for the whole test. Its states are never changed between deltas. */
+function fixedHass() {
+  return {
+    states: {
+      "geo_location.fire_a": entity("geo_location.fire_a", -33.5, 150.5, POLYGON),
+      "geo_location.fire_b": entity("geo_location.fire_b", -33.8, 150.8),
+    },
+    connection: {
+      subscribeEvents: () => Promise.resolve(() => {}),
+      subscribeMessage: () => Promise.resolve(() => {}),
+    },
+  };
+}
+
+describe("ABCEmergencyMapCard config deltas on an existing card (#124)", () => {
+  let card: ABCEmergencyMapCard;
+  let internals: Internals;
+  let hass: ReturnType<typeof fixedHass>;
+
+  const base = {
+    type: "custom:abc-emergency-map-card",
+    show_incident_list: false,
+    auto_fit: false,
+    default_zoom: 10,
+    show_warning_levels: true,
+  };
+
+  async function mountCard(extra: Record<string, unknown>): Promise<void> {
+    await import("./abc-emergency-map-card");
+    card = document.createElement("abc-emergency-map-card") as ABCEmergencyMapCard;
+    card.setConfig({ ...base, entities: ["geo_location.fire_a"], ...extra } as never);
+    document.body.appendChild(card);
+    internals = card as unknown as Internals;
+    hass = fixedHass();
+    internals.hass = hass;
+    for (let i = 0; i < 50 && !internals._map; i++) {
+      await card.updateComplete;
+      await new Promise<void>((resolve) => setTimeout(resolve, 10));
+    }
+    expect(internals._map).toBeTruthy();
+    internals._updateMapData();
+    await card.updateComplete;
+  }
+
+  /** Applies a config delta to the same card with the same hass object. No hass update. */
+  function applyDelta(extra: Record<string, unknown>): void {
+    card.setConfig({ ...base, entities: ["geo_location.fire_a"], ...extra } as never);
+    expect(internals.hass).toBe(hass);
+  }
+
+  beforeEach(async () => {
+    const leaflet = await import("leaflet");
+    (globalThis as unknown as { L: unknown }).L = leaflet.default ?? leaflet;
+  });
+
+  afterEach(() => {
+    card?.remove();
+    vi.restoreAllMocks();
+    delete (globalThis as unknown as { L?: unknown }).L;
+  });
+
+  it("adding an entity to the config adds its marker, and removing it removes the marker", async () => {
+    await mountCard({});
+    const before = internals._markerManager?.markerCount ?? 0;
+
+    applyDelta({ entities: ["geo_location.fire_a", "geo_location.fire_b"] });
+    expect(internals._markerManager?.markerCount).toBe(before + 1);
+
+    applyDelta({ entities: ["geo_location.fire_a"] });
+    expect(internals._markerManager?.markerCount).toBe(before);
+  });
+
+  it("turning show_warning_levels off removes the polygon layer and turning it on draws it again", async () => {
+    await mountCard({ show_warning_levels: true });
+    expect(internals._incidentManager?.isPolygonDrawn("geo_location.fire_a")).toBe(true);
+
+    applyDelta({ show_warning_levels: false });
+    expect(internals._incidentManager?.isPolygonDrawn("geo_location.fire_a")).toBe(false);
+
+    applyDelta({ show_warning_levels: true });
+    expect(internals._incidentManager?.isPolygonDrawn("geo_location.fire_a")).toBe(true);
+  });
+
+  it("keeps the user's camera across a config delta", async () => {
+    await mountCard({});
+    const map = internals._map!;
+    map.setView([-20, 130], 5);
+    const center = map.getCenter();
+    const zoom = map.getZoom();
+
+    applyDelta({ title: "Renamed" });
+    applyDelta({ entities: ["geo_location.fire_a", "geo_location.fire_b"] });
+
+    expect(map.getZoom()).toBe(zoom);
+    expect(map.getCenter().lat).toBeCloseTo(center.lat, 6);
+    expect(map.getCenter().lng).toBeCloseTo(center.lng, 6);
+  });
+
+  it("keeps the same Leaflet layer object for an unchanged polygon across config deltas", async () => {
+    await mountCard({});
+    const layer = internals._incidentManager?._layers.get("geo_location.fire_a");
+    expect(layer).toBeDefined();
+
+    applyDelta({ title: "Renamed" });
+    applyDelta({ entities: ["geo_location.fire_a", "geo_location.fire_b"] });
+
+    expect(internals._incidentManager?._layers.get("geo_location.fire_a")).toBe(layer);
+  });
+});
