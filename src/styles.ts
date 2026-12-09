@@ -127,6 +127,10 @@ export const styles = css`
     isolation: isolate;
   }
 
+  .map-wrapper:has(.basemap-status) > .badge-top-right {
+    top: 112px;
+  }
+
   .basemap-status {
     position: absolute;
     z-index: 1100;
@@ -165,6 +169,7 @@ export const styles = css`
 
   /* Ensure Leaflet container fills the map-container */
   .map-container .leaflet-container {
+    background: var(--secondary-background-color, #e2e2e2);
     height: 100% !important;
     width: 100% !important;
     border-radius: 0 0 var(--ha-card-border-radius, 12px)

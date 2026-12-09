@@ -59,24 +59,28 @@ async function cardPage(provider?: "custom", width = 390, dark = false): Promise
   await page.addScriptTag({ url: `${base}/dist/abc-emergency-map-card.js`, type: "module" });
   await page.evaluate((tileProvider: "custom" | undefined, cardWidth: number, darkTheme: boolean) => {
     if (darkTheme) {
+      document.body.style.color = "#f7f9fb";
       document.body.style.background = "#17232c";
       document.body.style.setProperty("--card-background-color", "#27343f");
       document.body.style.setProperty("--primary-text-color", "#f7f9fb");
       document.body.style.setProperty("--secondary-text-color", "#d9e2e8");
       document.body.style.setProperty("--warning-color", "#ffc269");
+      document.body.style.setProperty("--secondary-background-color", "#33424c");
     }
     const card = document.createElement("abc-emergency-map-card") as HTMLElement & { setConfig: (c: unknown) => void; hass: unknown };
     card.style.display = "block";
     card.style.width = `${cardWidth}px`;
-    card.setConfig({ type: "custom:abc-emergency-map-card", title: "Emergency", entities: ["geo_location.fire"], dark_mode: darkTheme ? "dark" : "light",
+    card.setConfig({ type: "custom:abc-emergency-map-card", title: "Emergency", entities: ["geo_location.fire"], dark_mode: darkTheme ? "dark" : "light", hide_markers_for_polygons: false, show_incident_list: true,
       ...(tileProvider ? { tile_provider: tileProvider, tile_url: `${location.origin}/tile/{z}/{x}/{y}.png`, tile_attribution: "Fixture provider" } : {}), auto_fit: true, default_zoom: 10 });
     document.body.appendChild(card);
     card.hass = { locale: { language: "en" }, states: { "geo_location.fire": {
-      entity_id: "geo_location.fire", state: "12", attributes: { friendly_name: "Fire", latitude: -33.5, longitude: 150.5, source: "ABC Emergency", alert_level: "extreme" },
+      entity_id: "geo_location.fire", state: "12", attributes: { friendly_name: "Fire", latitude: -33.5, longitude: 150.5, source: "ABC Emergency", alert_level: "extreme",
+        geojson: { type: "Polygon", coordinates: [[[150.4, -33.6], [150.6, -33.6], [150.6, -33.4], [150.4, -33.4], [150.4, -33.6]]] } },
       last_changed: "2026-01-01T00:00:00Z", last_updated: "2026-01-01T00:00:00Z", context: { id: "fixture" },
     } }, connection: { subscribeEvents: () => Promise.resolve(() => {}), subscribeMessage: () => Promise.resolve(() => {}) } };
   }, provider, width, dark);
   await page.waitForFunction(() => !!document.querySelector("abc-emergency-map-card")?.shadowRoot?.querySelector(".leaflet-marker-icon"), { timeout: 20000 });
+  await page.waitForFunction(() => !!document.querySelector("abc-emergency-map-card")?.shadowRoot?.querySelector("path.leaflet-interactive"), { timeout: 20000 });
   await page.waitForFunction(() => {
     const marker = document.querySelector("abc-emergency-map-card")?.shadowRoot?.querySelector(".leaflet-marker-icon");
     const rect = marker?.getBoundingClientRect();
@@ -87,7 +91,7 @@ async function cardPage(provider?: "custom", width = 390, dark = false): Promise
 
 const state = (page: Page) => page.evaluate(() => {
   const root = document.querySelector("abc-emergency-map-card")?.shadowRoot;
-  return { markers: root?.querySelectorAll(".leaflet-marker-icon").length, notice: root?.querySelector("[data-testid=basemap-status]")?.textContent ?? "", tiles: root?.querySelectorAll("img.leaflet-tile").length, attribution: root?.querySelector(".leaflet-control-attribution")?.textContent ?? "" };
+  return { markers: root?.querySelectorAll(".leaflet-marker-icon").length, polygons: root?.querySelectorAll("path.leaflet-interactive").length, notice: root?.querySelector("[data-testid=basemap-status]")?.textContent ?? "", tiles: root?.querySelectorAll("img.leaflet-tile").length, attribution: root?.querySelector(".leaflet-control-attribution")?.textContent ?? "" };
 });
 
 describe("basemap access failure (#279)", () => {
@@ -95,7 +99,7 @@ describe("basemap access failure (#279)", () => {
     requests = 0;
     const { page, external } = await cardPage();
     try {
-      expect(await state(page)).toMatchObject({ markers: 1, tiles: 0 });
+      expect(await state(page)).toMatchObject({ markers: 1, polygons: 1, tiles: 0 });
       expect((await state(page)).notice).toContain("Basemap unavailable");
       expect(external).toEqual([]);
       expect(requests).toBe(0);
@@ -117,9 +121,10 @@ describe("basemap access failure (#279)", () => {
       const before = requests;
       await page.evaluate(() => {
         const map = document.querySelector("abc-emergency-map-card")?.shadowRoot?.querySelector("#map") as HTMLElement;
+        map?.focus();
         map?.dispatchEvent(new KeyboardEvent("keydown", { key: "+", bubbles: true }));
       });
-      expect(await state(page)).toMatchObject({ markers: 1, tiles: 0 });
+      expect(await state(page)).toMatchObject({ markers: 1, polygons: 1, tiles: 0 });
       expect((await state(page)).attribution).not.toContain("OpenStreetMap");
       expect(external).toEqual([]);
       expect(requests).toBe(before);
