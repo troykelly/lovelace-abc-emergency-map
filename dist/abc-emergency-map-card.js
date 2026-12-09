@@ -161,8 +161,8 @@ function t(t,e){return e.forEach(function(e){e&&"string"!=typeof e&&!Array.isArr
     width: 100%;
   }
 
-  /* Ensure Leaflet container fills the map-container */
-  .map-container .leaflet-container {
+  /* Leaflet adds leaflet-container to the existing #map element. */
+  .map-container.leaflet-container {
     background: var(--secondary-background-color, #e2e2e2);
     height: 100% !important;
     width: 100% !important;
