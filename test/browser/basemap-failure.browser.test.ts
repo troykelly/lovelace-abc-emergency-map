@@ -9,6 +9,7 @@ import { launch, type Browser, type Page } from "puppeteer-core";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const bundle = join(root, "dist/abc-emergency-map-card.js");
+const leafletCss = join(root, "node_modules/leaflet/dist/leaflet.css");
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
 let server: Server;
 let browser: Browser;
@@ -30,6 +31,8 @@ beforeAll(async () => {
       res.end(fail ? "Blocked by fixture" : png);
     } else if (path === "/dist/abc-emergency-map-card.js") {
       res.writeHead(200, { "content-type": "text/javascript" }); res.end(readFileSync(bundle));
+    } else if (path === "/static/images/leaflet/leaflet.css") {
+      res.writeHead(200, { "content-type": "text/css" }); res.end(readFileSync(leafletCss));
     } else { res.writeHead(200, { "content-type": "text/html" }); res.end("<!doctype html><title>Tile fixture</title>"); }
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -42,8 +45,9 @@ afterAll(async () => {
   await new Promise<void>((resolve) => server?.close(() => resolve()));
 });
 
-async function cardPage(provider?: "custom"): Promise<{ page: Page; external: string[] }> {
+async function cardPage(provider?: "custom", width = 390, dark = false): Promise<{ page: Page; external: string[] }> {
   const page = await browser.newPage();
+  await page.setViewport({ width: width + 40, height: 670 });
   const external: string[] = [];
   await page.setRequestInterception(true);
   page.on("request", (request) => {
@@ -53,18 +57,31 @@ async function cardPage(provider?: "custom"): Promise<{ page: Page; external: st
   });
   await page.goto(base);
   await page.addScriptTag({ url: `${base}/dist/abc-emergency-map-card.js`, type: "module" });
-  await page.evaluate((tileProvider?: "custom") => {
+  await page.evaluate((tileProvider: "custom" | undefined, cardWidth: number, darkTheme: boolean) => {
+    if (darkTheme) {
+      document.body.style.background = "#17232c";
+      document.body.style.setProperty("--card-background-color", "#27343f");
+      document.body.style.setProperty("--primary-text-color", "#f7f9fb");
+      document.body.style.setProperty("--secondary-text-color", "#d9e2e8");
+      document.body.style.setProperty("--warning-color", "#ffc269");
+    }
     const card = document.createElement("abc-emergency-map-card") as HTMLElement & { setConfig: (c: unknown) => void; hass: unknown };
-    card.style.width = "390px";
-    card.setConfig({ type: "custom:abc-emergency-map-card", title: "Emergency", entities: ["geo_location.fire"],
-      ...(tileProvider ? { tile_provider: tileProvider, tile_url: `${location.origin}/tile/{z}/{x}/{y}.png`, tile_attribution: "Fixture provider" } : {}), auto_fit: false, default_zoom: 10 });
+    card.style.display = "block";
+    card.style.width = `${cardWidth}px`;
+    card.setConfig({ type: "custom:abc-emergency-map-card", title: "Emergency", entities: ["geo_location.fire"], dark_mode: darkTheme ? "dark" : "light",
+      ...(tileProvider ? { tile_provider: tileProvider, tile_url: `${location.origin}/tile/{z}/{x}/{y}.png`, tile_attribution: "Fixture provider" } : {}), auto_fit: true, default_zoom: 10 });
     document.body.appendChild(card);
     card.hass = { locale: { language: "en" }, states: { "geo_location.fire": {
       entity_id: "geo_location.fire", state: "12", attributes: { friendly_name: "Fire", latitude: -33.5, longitude: 150.5, source: "ABC Emergency", alert_level: "extreme" },
       last_changed: "2026-01-01T00:00:00Z", last_updated: "2026-01-01T00:00:00Z", context: { id: "fixture" },
     } }, connection: { subscribeEvents: () => Promise.resolve(() => {}), subscribeMessage: () => Promise.resolve(() => {}) } };
-  }, provider);
+  }, provider, width, dark);
   await page.waitForFunction(() => !!document.querySelector("abc-emergency-map-card")?.shadowRoot?.querySelector(".leaflet-marker-icon"), { timeout: 20000 });
+  await page.waitForFunction(() => {
+    const marker = document.querySelector("abc-emergency-map-card")?.shadowRoot?.querySelector(".leaflet-marker-icon");
+    const rect = marker?.getBoundingClientRect();
+    return !!rect && rect.left >= 0 && rect.left < innerWidth && rect.top >= 65 && rect.top < 470;
+  }, { timeout: 20000 });
   return { page, external };
 }
 
@@ -82,7 +99,13 @@ describe("basemap access failure (#279)", () => {
       expect((await state(page)).notice).toContain("Basemap unavailable");
       expect(external).toEqual([]);
       expect(requests).toBe(0);
-      if (captureDir) await page.screenshot({ path: join(captureDir, "default-390-light.png") });
+      if (captureDir) {
+        await page.screenshot({ path: join(captureDir, "default-390-light.png") });
+        const desktop = await cardPage(undefined, 1100);
+        try { await desktop.page.screenshot({ path: join(captureDir, "default-1100-light.png") }); } finally { await desktop.page.close(); }
+        const dark = await cardPage(undefined, 390, true);
+        try { await dark.page.screenshot({ path: join(captureDir, "default-390-dark.png") }); } finally { await dark.page.close(); }
+      }
     } finally { await page.close(); }
   });
 
@@ -100,7 +123,13 @@ describe("basemap access failure (#279)", () => {
       expect((await state(page)).attribution).not.toContain("OpenStreetMap");
       expect(external).toEqual([]);
       expect(requests).toBe(before);
-      if (captureDir) await page.screenshot({ path: join(captureDir, "blocked-390-light.png") });
+      if (captureDir) {
+        await page.screenshot({ path: join(captureDir, "blocked-390-light.png") });
+        const desktop = await cardPage("custom", 1100);
+        try { await desktop.page.waitForFunction(() => !!document.querySelector("abc-emergency-map-card")?.shadowRoot?.querySelector("[data-testid=basemap-status]")); await desktop.page.screenshot({ path: join(captureDir, "blocked-1100-light.png") }); } finally { await desktop.page.close(); }
+        const dark = await cardPage("custom", 390, true);
+        try { await dark.page.waitForFunction(() => !!document.querySelector("abc-emergency-map-card")?.shadowRoot?.querySelector("[data-testid=basemap-status]")); await dark.page.screenshot({ path: join(captureDir, "blocked-390-dark.png") }); } finally { await dark.page.close(); }
+      }
     } finally { await page.close(); fail = false; }
   });
 
