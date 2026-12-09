@@ -20,13 +20,12 @@ const osmPreset: TileProviderPreset = {
   name: "OpenStreetMap",
   requiresApiKey: false,
   light: {
-    url: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+    url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
     attribution:
       '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
     maxZoom: 19,
-    subdomains: ["a", "b", "c"],
   },
-  // OSM doesn't have official dark tiles, so we fall back to light
+  // OSM doesn't have official dark tiles, so explicit dark mode uses light tiles
 };
 
 /**
