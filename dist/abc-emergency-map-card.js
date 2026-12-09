@@ -170,6 +170,10 @@ function t(t,e){return e.forEach(function(e){e&&"string"!=typeof e&&!Array.isArr
       var(--ha-card-border-radius, 12px);
   }
 
+  ha-card.theme-dark .map-container.leaflet-container {
+    background: var(--secondary-background-color, #33424c) !important;
+  }
+
   /* Loading state */
   .loading-container {
     display: flex;

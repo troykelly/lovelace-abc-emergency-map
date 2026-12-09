@@ -80,7 +80,11 @@ async function cardPage(provider?: "custom", width = 390, dark = false): Promise
     } }, connection: { subscribeEvents: () => Promise.resolve(() => {}), subscribeMessage: () => Promise.resolve(() => {}) } };
   }, provider, width, dark);
   await page.waitForFunction(() => !!document.querySelector("abc-emergency-map-card")?.shadowRoot?.querySelector(".leaflet-marker-icon"), { timeout: 20000 });
-  await page.waitForFunction(() => !!document.querySelector("abc-emergency-map-card")?.shadowRoot?.querySelector("path.leaflet-interactive"), { timeout: 20000 });
+  await page.waitForFunction(() => {
+    const polygon = document.querySelector("abc-emergency-map-card")?.shadowRoot?.querySelector<SVGPathElement>("path.leaflet-interactive");
+    const r = polygon?.getBoundingClientRect();
+    return !!r && r.width > 50 && r.height > 50 && r.left >= 0 && r.right < innerWidth;
+  }, { timeout: 20000 });
   await page.waitForFunction(() => {
     const marker = document.querySelector("abc-emergency-map-card")?.shadowRoot?.querySelector(".leaflet-marker-icon");
     const rect = marker?.getBoundingClientRect();

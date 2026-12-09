@@ -176,6 +176,10 @@ export const styles = css`
       var(--ha-card-border-radius, 12px);
   }
 
+  ha-card.theme-dark .map-container.leaflet-container {
+    background: var(--secondary-background-color, #33424c) !important;
+  }
+
   /* Loading state */
   .loading-container {
     display: flex;
