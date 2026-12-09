@@ -119,6 +119,8 @@ describe("ABCEmergencyMapCard unavailable basemap (#279)", () => {
       internals._updateTileLayer();
       expect(on).toHaveBeenCalledWith("tileerror", expect.any(Function));
       on.mock.calls.find(([event]) => event === "tileerror")?.[1]();
+      expect(remove).not.toHaveBeenCalled();
+      on.mock.calls.find(([event]) => event === "tileerror")?.[1]();
       expect(remove).toHaveBeenCalledOnce();
       expect(internals._map).toBe(map);
       expect(internals._basemapMessage).toContain("card settings");

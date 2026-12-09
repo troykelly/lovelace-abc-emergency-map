@@ -80,6 +80,7 @@ export class ABCEmergencyMapCard extends LitElement {
   private _currentTileConfig?: TileProviderConfig;
   @state() private _basemapMessage?: string;
   private _failedTileUrl?: string;
+  private _tileErrors = 0;
 
   /** Entity marker manager */
   private _markerManager?: EntityMarkerManager;
@@ -939,7 +940,10 @@ export class ABCEmergencyMapCard extends LitElement {
 
     const darkMode = this._isDarkMode();
     const tileConfig = resolveTileProvider(this._config, darkMode);
-    if (tileConfig.url !== this._currentTileConfig?.url) this._failedTileUrl = undefined;
+    if (tileConfig.url !== this._currentTileConfig?.url) {
+      this._failedTileUrl = undefined;
+      this._tileErrors = 0;
+    }
 
     if (!tileConfig.url || this._failedTileUrl === tileConfig.url) {
       this._tileLayer?.remove();
@@ -977,10 +981,11 @@ export class ABCEmergencyMapCard extends LitElement {
         ? { subdomains: tileConfig.subdomains }
         : {}),
     });
+    layer.on("tileload", () => { this._tileErrors = 0; });
     layer.on("tileerror", () => {
-      // Once a tile fails, stop the layer. Otherwise a 403 image repeats across
-      // the viewport, and pan/zoom/re-render can cause another request storm.
-      if (this._tileLayer !== layer) return;
+      // One missing regional tile or transient connection error must not
+      // remove a usable provider. Repeated failures stop further requests.
+      if (this._tileLayer !== layer || ++this._tileErrors < 2) return;
       this._failedTileUrl = tileConfig.url;
       layer.remove();
       this._tileLayer = undefined;

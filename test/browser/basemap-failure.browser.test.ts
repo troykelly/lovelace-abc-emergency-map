@@ -1,6 +1,6 @@
 /** Controlled browser network and rendering regression for #279. No OSM requests. */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
@@ -15,6 +15,8 @@ let browser: Browser;
 let base: string;
 let fail = false;
 let requests = 0;
+const captureDir = process.env.BASEMAP_CAPTURE_DIR;
+if (captureDir) mkdirSync(captureDir, { recursive: true });
 
 beforeAll(async () => {
   const chrome = process.env.CHROME_PATH;
@@ -80,6 +82,7 @@ describe("basemap access failure (#279)", () => {
       expect((await state(page)).notice).toContain("Basemap unavailable");
       expect(external).toEqual([]);
       expect(requests).toBe(0);
+      if (captureDir) await page.screenshot({ path: join(captureDir, "default-390-light.png") });
     } finally { await page.close(); }
   });
 
@@ -97,6 +100,7 @@ describe("basemap access failure (#279)", () => {
       expect((await state(page)).attribution).not.toContain("OpenStreetMap");
       expect(external).toEqual([]);
       expect(requests).toBe(before);
+      if (captureDir) await page.screenshot({ path: join(captureDir, "blocked-390-light.png") });
     } finally { await page.close(); fail = false; }
   });
 
@@ -109,6 +113,7 @@ describe("basemap access failure (#279)", () => {
       expect((await state(page)).notice).toBe("");
       expect(requests).toBeGreaterThan(0);
       expect(external).toEqual([]);
+      if (captureDir) await page.screenshot({ path: join(captureDir, "configured-390-light.png") });
     } finally { await page.close(); }
   });
 });

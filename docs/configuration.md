@@ -471,9 +471,9 @@ badge_position: bottom-right
 
 Detailed configuration for each tile provider.
 
-### OpenStreetMap (Default)
+### OpenStreetMap (explicit only)
 
-Free, no API key required:
+No API key is required, but the OSMF tile policy limits this best-effort service. Verify it permits your usage:
 
 ```yaml
 type: custom:abc-emergency-map-card
@@ -482,7 +482,7 @@ tile_provider: osm
 
 ### CartoDB
 
-Free with dark mode support:
+An explicit provider with dark mode support. Verify current provider terms before use:
 
 ```yaml
 type: custom:abc-emergency-map-card
