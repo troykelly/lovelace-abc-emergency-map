@@ -27,6 +27,20 @@ describe("resolveTileProvider", () => {
     expect(resolved.subdomains).toBeUndefined();
   });
 
+  it("makes an unconfigured card unavailable without a remote request", () => {
+    expect(resolveTileProvider({ type: "custom:abc-emergency-map-card" }, false)).toMatchObject({
+      url: "",
+      issue: "unconfigured",
+    });
+  });
+
+  it("never substitutes OSM for invalid providers or missing credentials", () => {
+    const base = { type: "custom:abc-emergency-map-card" } as const;
+    expect(resolveTileProvider({ ...base, tile_provider: "unsupported" as never }, false)).toMatchObject({ url: "", issue: "unknown" });
+    expect(resolveTileProvider({ ...base, tile_provider: "mapbox" }, false)).toMatchObject({ url: "", issue: "missing-key" });
+    expect(resolveTileProvider({ ...base, tile_provider: "custom" }, false)).toMatchObject({ url: "", issue: "missing-url" });
+  });
+
   it("preserves explicit OSM subdomains", () => {
     const config: ABCEmergencyMapCardConfig = {
       type: "custom:abc-emergency-map-card",
