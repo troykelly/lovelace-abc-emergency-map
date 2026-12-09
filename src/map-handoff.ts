@@ -71,7 +71,16 @@ export function bindHandoffFit(map: FitMap, popupEl: HTMLElement | undefined): v
   fitHandoffPopup(map, popupEl);
   if (fitBound.has(popupEl)) return;
   fitBound.add(popupEl);
-  popupEl.addEventListener(HANDOFF_RESIZE_EVENT, () => fitHandoffPopup(map, popupEl));
+  popupEl.addEventListener(HANDOFF_RESIZE_EVENT, () => {
+    fitHandoffPopup(map, popupEl);
+    // Fit again after the next layout, in case the popup size was not final
+    // at click time. A popup that has left the DOM is skipped.
+    if (typeof requestAnimationFrame === "function") {
+      requestAnimationFrame(() => {
+        if (popupEl.isConnected) fitHandoffPopup(map, popupEl);
+      });
+    }
+  });
 }
 
 /**

@@ -197,6 +197,28 @@ describe("createMapHandoff (#139)", () => {
     wrapper.remove();
   });
 
+  it("fits again on the next frame when the size was not final at click time", () => {
+    vi.useFakeTimers();
+    const popup = mount(document.createElement("div"));
+    const content = document.createElement("div");
+    content.className = "leaflet-popup-content";
+    content.appendChild(createMapHandoff(LAT, LON, undefined, "other"));
+    popup.appendChild(content);
+    let top = 300;
+    popup.getBoundingClientRect = () => ({ top }) as DOMRect;
+    const container = document.createElement("div");
+    container.getBoundingClientRect = () => ({ top: 80, height: 400 }) as DOMRect;
+    const map = { getContainer: () => container, panBy: vi.fn() };
+    bindHandoffFit(map, popup);
+    (content.querySelector("button.map-handoff-trigger") as HTMLButtonElement).click();
+    expect(map.panBy).not.toHaveBeenCalled();
+    top = -200;
+    vi.advanceTimersToNextFrame();
+    expect(map.panBy).toHaveBeenCalledWith([0, -288], { animate: false });
+    vi.useRealTimers();
+    popup.remove();
+  });
+
   it("activating the trigger again collapses the panel", () => {
     const root = mount(createMapHandoff(LAT, LON, undefined, "other"));
     const trigger = root.querySelector("button.map-handoff-trigger") as HTMLButtonElement;
