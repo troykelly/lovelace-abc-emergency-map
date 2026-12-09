@@ -131,6 +131,31 @@ function state(domain: string, entityState: string, latitude = -33.86, longitude
   };
 }
 
+describe("Home Assistant display names (#135)", () => {
+  it("uses contextual names for two same-name trackers and retains agency incident headlines", () => {
+    const first = state("device_tracker", "home");
+    const second = { ...state("person", "home"), entity_id: "person.sample" };
+    const incident = { ...state("geo_location", "unknown"), entity_id: "geo_location.fire" };
+    const formatEntityName = vi.fn((entity: HassEntity) =>
+      entity.entity_id === "device_tracker.sample" ? "Kitchen Sample" :
+      entity.entity_id === "person.sample" ? "Office Sample" : "Registry Fire");
+    const hass = { ...hassWith({
+      "device_tracker.sample": first, "person.sample": second, "geo_location.fire": incident,
+    }), formatEntityName };
+    const names = getAllEntities(hass, { ...baseConfig, entities: Object.keys(hass.states) });
+    expect(names.map(({ name }) => name)).toEqual(["Kitchen Sample", "Office Sample", "Sample"]);
+    expect(formatEntityName).toHaveBeenCalledTimes(2);
+  });
+
+  it("falls back to friendly names and IDs on older Home Assistant", () => {
+    const tracker = state("device_tracker", "home");
+    expect(getAllEntities(hassWith({ "device_tracker.sample": tracker }), {
+      ...baseConfig, entity: "device_tracker.sample",
+    })[0].name).toBe("Sample");
+    expect(extractEntityMarkerData("person.sample", { ...tracker, attributes: { ...tracker.attributes, friendly_name: "" } })?.name).toBe("person.sample");
+  });
+});
+
 describe("geo_location marker availability", () => {
   it("does not render retained coordinates when geo_location is unavailable", () => {
     expect(extractEntityMarkerData("geo_location.sample", state("geo_location", "unavailable"))).toBeNull();
@@ -215,6 +240,8 @@ describe("zoom-hidden marker survives an entity icon update (#123)", () => {
     }
     setLatLng(): void {}
     setPopupContent(): void {}
+    setTooltipContent(content: string): void { this.tooltip = content; }
+    tooltip?: string;
     on(): this {
       return this;
     }
@@ -229,6 +256,23 @@ describe("zoom-hidden marker survives an entity icon update (#123)", () => {
     el.setAttribute("tabindex", "0");
     return el;
   }
+
+  it("updates an existing tracker tooltip after its entity is renamed", () => {
+    const fake = new FakeMarker(markerEl());
+    const originalL = (globalThis as { L?: unknown }).L;
+    const chain = Object.assign(fake, { bindPopup: () => chain, bindTooltip: () => chain, addTo: () => chain });
+    (globalThis as { L?: unknown }).L = { divIcon: () => ({}), marker: () => chain };
+    try {
+      const manager = new EntityMarkerManager({} as never);
+      const initial = { entityId: "device_tracker.phone", name: "Old phone", latitude: 0, longitude: 0, domain: "device_tracker", state: "home" } as { entityId: string; name: string; latitude: number; longitude: number; domain: string; state: string };
+      manager.updateMarkers([initial as never]);
+      const renamed = { ...initial, name: "Family phone" };
+      manager.updateMarkers([renamed as never]);
+      expect(fake.tooltip).toBe("Family phone");
+    } finally {
+      (globalThis as { L?: unknown }).L = originalL;
+    }
+  });
 
   it("keeps a zoom-hidden marker out of the tab order after an entity update", () => {
     const el = markerEl();

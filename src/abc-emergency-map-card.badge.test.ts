@@ -139,6 +139,17 @@ describe("ABCEmergencyMapCard incident badge (#128)", () => {
     "zone.home": point,
   });
 
+  it("renders French singular and plural incident counts in the accessible badge (#135)", async () => {
+    setup({ entities: ["geo_location.point", "geo_location.poly_fire"] }, { "geo_location.point": point });
+    (internals.hass as { locale: unknown }).locale = { language: "fr-FR" };
+    internals._updateMapData();
+    expect((await badgeEl())?.getAttribute("aria-label")).toBe("1 incident");
+    setStates({ "geo_location.point": point, "geo_location.poly_fire": polygonOnly });
+    (internals.hass as { locale: unknown }).locale = { language: "fr-FR" };
+    internals._updateMapData();
+    expect((await badgeEl())?.getAttribute("aria-label")).toBe("2 incidents, +1 nouveau");
+  });
+
   it("counts a polygon-only and an unavailable incident, but not trackers or zones", async () => {
     setup({ entities: ["geo_location.point", "geo_location.poly_fire", "geo_location.gone", "device_tracker.phone", "zone.home"] }, mixedStates());
     internals._updateMapData();

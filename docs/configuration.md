@@ -59,6 +59,12 @@ sections:
       last_known_title: Home # optional historical label if the entry disappears
 ```
 
+## Display names and locale
+
+Device tracker and person marker titles use Home Assistant's contextual display name when its helper is available. Older Home Assistant versions use the entity's `friendly_name`, then its entity ID. Incident headlines remain the agency's original `friendly_name`; a registry rename never replaces an agency warning. Entity IDs remain visible in marker popups to distinguish identical names.
+
+The card uses Home Assistant user locale for French popup and incident-list labels, numeric details and timestamps. It respects the 12/24-hour preference and the server timezone when selected; local timezone mode follows the browser. If no user locale is available, source timestamps retain their original explicit UTC display. The original agency headline, warning text, status and source name remain unchanged. Other languages currently use English card-owned labels, while numeric and timestamp formats follow the user locale. Native source choices keep their raw source names as stable configuration values.
+
 ## Core Settings
 
 Basic configuration options for the card.

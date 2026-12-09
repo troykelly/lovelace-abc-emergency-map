@@ -18,6 +18,7 @@ import type {
 import { ALERT_COLOR_PRESETS, ALERT_COLORS, validateVisibilityConfig } from "./types";
 import { NativeGeoLocationSourceIndex } from "./entity-markers";
 import { NativeSourceSubscription } from "./native-source-subscription";
+import { cardNumber, french } from "./ha-locale";
 
 /** Available tile provider options */
 const TILE_PROVIDERS: { value: TileProviderId; label: string }[] = [
@@ -566,7 +567,7 @@ export class ABCEmergencyMapCardEditor extends LitElement {
             <div class="help-text" id="native-source-help">Native Home Assistant source values from geo_location attributes.source. If two integrations use the same value, all matching entities appear.</div>
             <div class="source-options" role="group" aria-label="Native Home Assistant geolocation sources">
               ${this._getNativeSourceOptions().length === 0 && (this._config?.native_geo_location_sources ?? []).length === 0
-                ? html`<div class="help-text">No native source values are available yet.</div>`
+                ? html`<div class="help-text">${french(this.hass?.locale) ? "Aucune source native disponible pour le moment." : "No native source values are available yet."}</div>`
                 : nothing}
               ${this._getMissingNativeSources().map((source) => html`
                     <label class="source-option">
@@ -576,7 +577,7 @@ export class ABCEmergencyMapCardEditor extends LitElement {
                         .checked=${true}
                         @change=${(ev: Event) => this._nativeGeoLocationSourceChanged(ev, source)}
                       />
-                      <span>${source} (Not found in Home Assistant. Untick to remove.)</span>
+                      <span>${source} (${french(this.hass?.locale) ? "Introuvable dans Home Assistant. Décochez pour retirer cette source de la sélection." : "Not found in Home Assistant. Untick to remove."})</span>
                     </label>
                   `)}
               ${this._getNativeSourceOptions().map(({ source, entityCount }) => html`
@@ -587,7 +588,7 @@ export class ABCEmergencyMapCardEditor extends LitElement {
                         .checked=${(this._config?.native_geo_location_sources ?? []).includes(source)}
                         @change=${(ev: Event) => this._nativeGeoLocationSourceChanged(ev, source)}
                       />
-                      <span>${source} (${entityCount} entities)</span>
+                      <span>${source} (${cardNumber(entityCount, this.hass?.locale)} ${french(this.hass?.locale) ? entityCount === 1 ? "entité" : "entités" : "entities"})</span>
                     </label>
                   `)}
             </div>
@@ -912,7 +913,7 @@ export class ABCEmergencyMapCardEditor extends LitElement {
     }
     return [...counts.entries()]
       .map(([source, entityCount]) => ({ source, entityCount }))
-      .sort((a, b) => a.source.localeCompare(b.source));
+      .sort((a, b) => a.source.localeCompare(b.source, this.hass?.locale?.language));
   }
 
   private _nativeGeoLocationSourceChanged(ev: Event, source: string): void {
