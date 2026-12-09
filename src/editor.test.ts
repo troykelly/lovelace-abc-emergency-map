@@ -9,6 +9,7 @@
 import { describe, it, expect } from "vitest";
 import "./editor";
 import type { ABCEmergencyMapCardEditor } from "./editor";
+import { resolveTileProvider } from "./tile-providers";
 
 async function mountEditor(): Promise<ABCEmergencyMapCardEditor> {
   const el = document.createElement("abc-emergency-map-card-editor") as ABCEmergencyMapCardEditor;
@@ -22,6 +23,19 @@ async function mountEditor(): Promise<ABCEmergencyMapCardEditor> {
   await el.updateComplete;
   return el;
 }
+
+describe("explicit OSM request fixture (#287)", () => {
+  it("constructs the canonical tile request host without contacting public tiles", () => {
+    const config = { type: "custom:abc-emergency-map-card" as const, tile_provider: "osm" as const };
+    const resolved = resolveTileProvider(config, false);
+    const requestedUrls: string[] = [];
+    const fixtureRequest = (url: string) => requestedUrls.push(url);
+
+    fixtureRequest(resolved.url.replace("{z}/{x}/{y}", "10/512/512"));
+
+    expect(requestedUrls).toEqual(["https://tile.openstreetmap.org/10/512/512.png"]);
+  });
+});
 
 describe("editor control names (#123)", () => {
   it("gives every switch an accessible name equal to its caption", async () => {
