@@ -22,7 +22,8 @@ import { cardNumber, french } from "./ha-locale";
 
 /** Available tile provider options */
 const TILE_PROVIDERS: { value: TileProviderId; label: string }[] = [
-  { value: "osm", label: "OpenStreetMap" },
+  { value: "none", label: "No basemap (default)" },
+  { value: "osm", label: "OpenStreetMap (explicit; usage policy applies)" },
   { value: "cartodb", label: "CartoDB" },
   { value: "mapbox", label: "Mapbox (requires API key)" },
   { value: "custom", label: "Custom URL" },
@@ -369,7 +370,7 @@ export class ABCEmergencyMapCardEditor extends LitElement {
           <div class="form-row">
             <ha-select
               label="Tile Provider"
-              .value=${this._config.tile_provider || "osm"}
+              .value=${this._config.tile_provider || "none"}
               @selected=${this._tileProviderChanged}
               @closed=${(e: Event) => e.stopPropagation()}
             >

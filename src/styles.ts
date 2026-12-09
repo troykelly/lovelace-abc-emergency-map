@@ -127,6 +127,36 @@ export const styles = css`
     isolation: isolate;
   }
 
+  .map-wrapper:has(.basemap-status) > .badge-top-right {
+    top: 112px;
+  }
+
+  .basemap-status {
+    position: absolute;
+    z-index: 1100;
+    top: 12px;
+    left: 58px;
+    right: 12px;
+    width: max-content;
+    max-width: min(400px, calc(100% - 70px));
+    box-sizing: border-box;
+    display: grid;
+    gap: 3px;
+    padding: 8px 10px;
+    border-left: 4px solid var(--warning-color, #a45600);
+    border-radius: 4px;
+    background: var(--card-background-color, #fff);
+    color: var(--primary-text-color, #182630);
+    box-shadow: 0 1px 6px rgba(0, 0, 0, 0.25);
+    font-size: 14px;
+    line-height: 1.35;
+    pointer-events: none;
+  }
+
+  .basemap-status span {
+    color: var(--secondary-text-color, #334b59);
+  }
+
   .map-container {
     position: absolute;
     top: 0;
@@ -137,12 +167,17 @@ export const styles = css`
     width: 100%;
   }
 
-  /* Ensure Leaflet container fills the map-container */
-  .map-container .leaflet-container {
+  /* Leaflet adds leaflet-container to the existing #map element. */
+  .map-container.leaflet-container {
+    background: var(--secondary-background-color, #e2e2e2);
     height: 100% !important;
     width: 100% !important;
     border-radius: 0 0 var(--ha-card-border-radius, 12px)
       var(--ha-card-border-radius, 12px);
+  }
+
+  ha-card.theme-dark .map-container.leaflet-container {
+    background: var(--secondary-background-color, #33424c) !important;
   }
 
   /* Loading state */

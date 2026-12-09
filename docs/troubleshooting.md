@@ -182,7 +182,7 @@ Common issues and their solutions for the ABC Emergency Map Card.
 4. **Custom tile URL incorrect**
    ```yaml
    # Verify URL format
-   tile_url: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+   tile_url: "https://tiles.example.org/{z}/{x}/{y}.png"  # Replace with your permitted server
    ```
 
 ### Wrong Location Displayed
@@ -527,7 +527,7 @@ With no network, a card that is configured with a local tile URL starts and draw
 
 ### Map tiles (the map background)
 
-The basemap tiles are fetched from a network tile provider (OpenStreetMap, or CARTO for the light and dark basemaps). Without the network, the map shows incidents and polygons over a blank background. The card does not serve tiles itself.
+The default card sends no tile requests and shows incidents and polygons over a blank background. An explicitly configured tile provider can fetch network tiles. If a configured provider refuses access or fails, the card removes its tiles and shows a basemap notice; it does not switch to OSM. The card does not serve tiles itself.
 
 To keep a basemap offline, run a local tile server and configure the card's tile provider to point at it. The card does not ship tiles.
 

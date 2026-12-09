@@ -78,6 +78,9 @@ export class ABCEmergencyMapCard extends LitElement {
 
   /** Current tile provider configuration for change detection */
   private _currentTileConfig?: TileProviderConfig;
+  @state() private _basemapMessage?: string;
+  private _failedTileUrl?: string;
+  private _tileErrors = 0;
 
   /** Entity marker manager */
   private _markerManager?: EntityMarkerManager;
@@ -268,6 +271,12 @@ export class ABCEmergencyMapCard extends LitElement {
           aria-label=${cardTitle}
         >
           ${this._renderMapContent()}
+          ${this._basemapMessage && this._loadingState === "ready"
+            ? html`<div class="basemap-status" role="status" aria-live="polite" data-testid="basemap-status">
+                <strong>Basemap unavailable</strong>
+                <span>${this._basemapMessage}</span>
+              </div>`
+            : ""}
           ${this._renderBadge()}
         </div>
         ${renderIncidentList(this._config, this._incidentRows, (id) => this._selectIncident(id), this._incidentOverflow, this.hass?.locale, this.hass?.config?.time_zone)}
@@ -931,6 +940,23 @@ export class ABCEmergencyMapCard extends LitElement {
 
     const darkMode = this._isDarkMode();
     const tileConfig = resolveTileProvider(this._config, darkMode);
+    if (tileConfig.url !== this._currentTileConfig?.url) {
+      this._failedTileUrl = undefined;
+      this._tileErrors = 0;
+    }
+
+    if (!tileConfig.url || this._failedTileUrl === tileConfig.url) {
+      this._tileLayer?.remove();
+      this._tileLayer = undefined;
+      this._currentTileConfig = tileConfig;
+      const reason = tileConfig.issue === "missing-key" ? "The selected provider needs an API key. Add it in card settings."
+        : tileConfig.issue === "missing-url" ? "The custom provider needs a valid tile URL in card settings."
+        : tileConfig.issue === "unknown" ? "The tile provider is not recognized. Choose a supported provider in card settings."
+        : this._failedTileUrl ? "The selected tile provider did not respond. Check its access and card settings."
+        : "No streets are shown. Choose a supported tile provider in card settings.";
+      this._basemapMessage = reason;
+      return;
+    }
 
     // Skip update if tile config hasn't changed
     if (
@@ -947,14 +973,26 @@ export class ABCEmergencyMapCard extends LitElement {
     }
 
     // Create new tile layer with resolved configuration
-    this._tileLayer = L.tileLayer(tileConfig.url, {
+    const layer = L.tileLayer(tileConfig.url, {
       attribution: tileConfig.attribution,
       maxZoom: tileConfig.maxZoom,
       // Omit undefined so Leaflet can apply its default subdomain list.
       ...(tileConfig.subdomains !== undefined
         ? { subdomains: tileConfig.subdomains }
         : {}),
-    }).addTo(this._map);
+    });
+    layer.on("tileload", () => { this._tileErrors = 0; });
+    layer.on("tileerror", () => {
+      // One missing regional tile or transient connection error must not
+      // remove a usable provider. Repeated failures stop further requests.
+      if (this._tileLayer !== layer || ++this._tileErrors < 2) return;
+      this._failedTileUrl = tileConfig.url;
+      layer.remove();
+      this._tileLayer = undefined;
+      this._basemapMessage = "The selected tile provider did not respond. Check its access and card settings.";
+    });
+    this._tileLayer = layer.addTo(this._map);
+    this._basemapMessage = undefined;
 
     // Store current config for change detection
     this._currentTileConfig = tileConfig;

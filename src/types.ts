@@ -6,12 +6,13 @@ import type { LovelaceCardConfig } from "custom-card-helpers";
 
 /**
  * Supported tile provider identifiers.
- * - osm: OpenStreetMap (default, no API key required)
+ * - none: No remote basemap (default; incident overlays remain visible)
+ * - osm: OpenStreetMap (explicit legacy choice; subject to OSMF usage policy)
  * - cartodb: CartoDB/Carto tiles (light/dark variants available)
  * - mapbox: Mapbox tiles (requires API key)
  * - custom: User-provided tile URL template
  */
-export type TileProviderId = "osm" | "cartodb" | "mapbox" | "custom";
+export type TileProviderId = "none" | "osm" | "cartodb" | "mapbox" | "custom";
 
 /**
  * Configuration for a tile provider.
@@ -19,6 +20,8 @@ export type TileProviderId = "osm" | "cartodb" | "mapbox" | "custom";
 export interface TileProviderConfig {
   /** URL template with {s}, {z}, {x}, {y} placeholders */
   url: string;
+  /** Reason there is no tile layer; never send a request for an empty URL. */
+  issue?: "unconfigured" | "unknown" | "missing-key" | "missing-url";
   /** Attribution HTML string */
   attribution: string;
   /** Maximum zoom level supported */
