@@ -57,7 +57,7 @@ Incident point and polygon popups show the same source details: warning level, a
 event type, optional status, and source `updated` time in UTC (labelled `UTC`). Missing
 or unrecognized severity and missing, invalid, or timezone-free source time show
 **Unknown**. Home Assistant state update time is not report freshness. Distance
-appears only with a finite value and supplied units. Person and device popups stay unchanged.
+appears only with a finite value and supplied units.
 Unknown severity is drawn in neutral grey (#616161) on the popup, marker and polygon,
 never in the Information blue. Incident point markers use the same severity colour as
 polygons, including your `alert_colors` and `alert_color_preset` settings.
@@ -78,6 +78,7 @@ lower and side edges of the boundary stay visible. Large polygons that do not fi
 ### Home Assistant Integration
 - **Entity Markers** - Display person, device_tracker, and geo_location entities
 - **Zone Rendering** - Show Home Assistant zones as circles
+- **View in another map** - Person, device and zone popups can open the place in Apple Maps, an Android maps app or OpenStreetMap, view only (see [Features](docs/features.md#view-in-another-map))
 - **History Trails** - Display entity movement history
 - **Theme Support** - Auto-detects HA theme (light/dark)
 

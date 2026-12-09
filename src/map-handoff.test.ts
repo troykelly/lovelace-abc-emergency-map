@@ -1,0 +1,283 @@
+import { describe, it, expect, vi } from "vitest";
+import { bindHandoffFit, buildMapLinks, createMapHandoff, detectMapPlatform, validHandoffCoordinates } from "./map-handoff";
+import { createPopupContent, replacePopupContent } from "./entity-markers";
+import { createZonePopup } from "./zone-renderer";
+import type { EntityMarkerData } from "./types";
+
+const LAT = -33.71234;
+const LON = 150.31234;
+
+function mount(el: HTMLElement): HTMLElement {
+  document.body.appendChild(el);
+  return el;
+}
+
+function anchors(root: ParentNode): HTMLAnchorElement[] {
+  return Array.from(root.querySelectorAll("a"));
+}
+
+/** True if any attribute in the subtree contains a coordinate digit string. */
+function coordinatesInAttributes(root: Element): boolean {
+  const needles = ["33.71", "150.31"];
+  const all = [root, ...Array.from(root.querySelectorAll("*"))];
+  return all.some((el) => Array.from(el.attributes).some((a) => needles.some((n) => a.value.includes(n))));
+}
+
+describe("detectMapPlatform (#139)", () => {
+  it("chooses the app link by user agent only", () => {
+    expect(detectMapPlatform("Mozilla/5.0 (Linux; Android 15; Pixel 9)")).toBe("android");
+    expect(detectMapPlatform("Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X)")).toBe("ios");
+    expect(detectMapPlatform("Mozilla/5.0 (Macintosh; Intel Mac OS X 15_0)", 5)).toBe("ios");
+    expect(detectMapPlatform("Mozilla/5.0 (Macintosh; Intel Mac OS X 15_0)", 0)).toBe("other");
+    expect(detectMapPlatform("Mozilla/5.0 (X11; Linux x86_64)")).toBe("other");
+  });
+});
+
+describe("validHandoffCoordinates (#139)", () => {
+  it("accepts only finite in-range numbers", () => {
+    expect(validHandoffCoordinates(LAT, LON)).toBe(true);
+    expect(validHandoffCoordinates(90, 180)).toBe(true);
+    expect(validHandoffCoordinates(91, 0)).toBe(false);
+    expect(validHandoffCoordinates(0, -181)).toBe(false);
+    expect(validHandoffCoordinates(Number.NaN, 0)).toBe(false);
+    expect(validHandoffCoordinates(Infinity, 0)).toBe(false);
+    expect(validHandoffCoordinates("-33.7", 150)).toBe(false);
+    expect(validHandoffCoordinates(undefined, undefined)).toBe(false);
+  });
+});
+
+describe("buildMapLinks (#139)", () => {
+  it("offers only a browser link on desktop", () => {
+    const links = buildMapLinks(LAT, LON, "other");
+    expect(links).toHaveLength(1);
+    expect(links[0].href).toBe("https://www.openstreetmap.org/?mlat=-33.71234&mlon=150.31234#map=16/-33.71234/150.31234");
+    expect(links[0].newTab).toBe(true);
+    expect(links[0].primary).toBe(true);
+  });
+
+  it("puts the platform app first and keeps the browser fallback", () => {
+    const ios = buildMapLinks(LAT, LON, "ios");
+    expect(ios.map((l) => l.href)).toEqual([
+      "https://maps.apple.com/?ll=-33.71234,150.31234&q=-33.71234,150.31234",
+      "https://www.openstreetmap.org/?mlat=-33.71234&mlon=150.31234#map=16/-33.71234/150.31234",
+    ]);
+    const android = buildMapLinks(LAT, LON, "android");
+    expect(android[0].href).toBe("geo:-33.71234,150.31234?q=-33.71234,150.31234");
+    expect(android[1].href).toContain("openstreetmap.org");
+  });
+
+  it("never requests directions", () => {
+    for (const platform of ["ios", "android", "other"] as const) {
+      for (const link of buildMapLinks(LAT, LON, platform)) {
+        expect(link.href).not.toMatch(/daddr|saddr|directions|dirflg|route/i);
+      }
+    }
+  });
+});
+
+describe("createMapHandoff (#139)", () => {
+  it("holds no coordinates in any link or attribute before activation", () => {
+    const root = mount(createMapHandoff(LAT, LON, undefined, "ios"));
+    expect(anchors(root)).toHaveLength(0);
+    expect(coordinatesInAttributes(root)).toBe(false);
+    const trigger = root.querySelector("button.map-handoff-trigger") as HTMLButtonElement;
+    expect(trigger.textContent).toContain("View in another map");
+    expect(trigger.type).toBe("button");
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    root.remove();
+  });
+
+  it("expands on activation with caution, disclosure and view-only links", () => {
+    const root = mount(createMapHandoff(LAT, LON, undefined, "android"));
+    const trigger = root.querySelector("button.map-handoff-trigger") as HTMLButtonElement;
+    trigger.click();
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    const panel = root.querySelector(".map-handoff-panel") as HTMLElement;
+    expect(panel.id).toBe(trigger.getAttribute("aria-controls"));
+    expect(panel.getAttribute("role")).toBe("region");
+    expect(panel.textContent).toContain("does not check whether this place, or a route to it, is safe");
+    expect(panel.textContent).toContain("In danger, call 000");
+    expect(panel.textContent).toContain("The name and entity ID are not sent");
+    expect(panel.textContent).toContain("If no maps app opens, use the browser link.");
+    expect(panel.textContent).not.toMatch(/safe route|all clear|safe to travel/i);
+    const links = anchors(panel);
+    expect(links.map((a) => a.getAttribute("href"))).toEqual([
+      "geo:-33.71234,150.31234?q=-33.71234,150.31234",
+      "https://www.openstreetmap.org/?mlat=-33.71234&mlon=150.31234#map=16/-33.71234/150.31234",
+    ]);
+    for (const a of links) expect(a.rel).toBe("noopener noreferrer");
+    expect(links[1].target).toBe("_blank");
+    expect(document.activeElement).toBe(panel.querySelector(".map-handoff-heading"));
+    root.remove();
+  });
+
+  it("Cancel removes the links and returns focus to the trigger", () => {
+    const root = mount(createMapHandoff(LAT, LON, undefined, "other"));
+    const trigger = root.querySelector("button.map-handoff-trigger") as HTMLButtonElement;
+    trigger.click();
+    (root.querySelector("button.map-handoff-cancel") as HTMLButtonElement).click();
+    expect(root.querySelector(".map-handoff-panel")).toBeNull();
+    expect(anchors(root)).toHaveLength(0);
+    expect(coordinatesInAttributes(root)).toBe(false);
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(trigger);
+    root.remove();
+  });
+
+  it("Escape in the panel collapses it without closing the popup", () => {
+    const root = mount(createMapHandoff(LAT, LON, undefined, "other"));
+    const trigger = root.querySelector("button.map-handoff-trigger") as HTMLButtonElement;
+    trigger.click();
+    const outer = vi.fn();
+    document.body.addEventListener("keydown", outer);
+    const heading = root.querySelector(".map-handoff-heading") as HTMLElement;
+    heading.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    document.body.removeEventListener("keydown", outer);
+    expect(outer).not.toHaveBeenCalled();
+    expect(root.querySelector(".map-handoff-panel")).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+    root.remove();
+  });
+
+  it("Cancel does not let the click reach the map, which would close the popup", () => {
+    const root = mount(createMapHandoff(LAT, LON, undefined, "other"));
+    (root.querySelector("button.map-handoff-trigger") as HTMLButtonElement).click();
+    const outer = vi.fn();
+    document.body.addEventListener("click", outer);
+    (root.querySelector("button.map-handoff-cancel") as HTMLButtonElement).click();
+    document.body.removeEventListener("click", outer);
+    expect(outer).not.toHaveBeenCalled();
+    root.remove();
+  });
+
+  it("keeps an expanded popup inside the map and resets on collapse", () => {
+    const popup = mount(document.createElement("div"));
+    const content = document.createElement("div");
+    content.className = "leaflet-popup-content";
+    content.appendChild(createMapHandoff(LAT, LON, undefined, "other"));
+    popup.appendChild(content);
+    popup.getBoundingClientRect = () => ({ top: -300 }) as DOMRect;
+    const container = document.createElement("div");
+    container.getBoundingClientRect = () => ({ top: 80, height: 400 }) as DOMRect;
+    const map = { getContainer: () => container, panBy: vi.fn() };
+    bindHandoffFit(map, popup);
+    bindHandoffFit(map, popup);
+    expect(map.panBy).not.toHaveBeenCalled();
+    const trigger = content.querySelector("button.map-handoff-trigger") as HTMLButtonElement;
+    trigger.click();
+    expect(content.style.maxHeight).toBe("344px");
+    expect(content.style.overflowY).toBe("auto");
+    expect(map.panBy).toHaveBeenCalledTimes(1);
+    expect(map.panBy).toHaveBeenCalledWith([0, -388], { animate: false });
+    trigger.click();
+    expect(content.style.maxHeight).toBe("");
+    popup.remove();
+  });
+
+  it("keeps the expanded popup below a top-right count badge it shares columns with", () => {
+    const wrapper = mount(document.createElement("div"));
+    const badge = document.createElement("div");
+    badge.className = "badge-top-right";
+    badge.getBoundingClientRect = () => ({ left: 260, right: 300, top: 90, bottom: 110 }) as DOMRect;
+    const container = document.createElement("div");
+    container.getBoundingClientRect = () => ({ top: 80, height: 400 }) as DOMRect;
+    wrapper.append(badge, container);
+    const popup = document.createElement("div");
+    const content = document.createElement("div");
+    content.className = "leaflet-popup-content";
+    content.appendChild(createMapHandoff(LAT, LON, undefined, "other"));
+    popup.appendChild(content);
+    container.appendChild(popup);
+    popup.getBoundingClientRect = () => ({ top: 100, left: 90, right: 290 }) as DOMRect;
+    const map = { getContainer: () => container, panBy: vi.fn() };
+    bindHandoffFit(map, popup);
+    (content.querySelector("button.map-handoff-trigger") as HTMLButtonElement).click();
+    expect(map.panBy).toHaveBeenCalledWith([0, -18], { animate: false });
+    expect(content.style.maxHeight).toBe("314px");
+    wrapper.remove();
+  });
+
+  it("activating the trigger again collapses the panel", () => {
+    const root = mount(createMapHandoff(LAT, LON, undefined, "other"));
+    const trigger = root.querySelector("button.map-handoff-trigger") as HTMLButtonElement;
+    trigger.click();
+    trigger.click();
+    expect(root.querySelector(".map-handoff-panel")).toBeNull();
+    root.remove();
+  });
+
+  it("gives a reason and no trigger for invalid coordinates", () => {
+    const root = createMapHandoff(212.4, LON, undefined, "ios");
+    expect(root.querySelector("button")).toBeNull();
+    expect(anchors(root)).toHaveLength(0);
+    expect(root.textContent).toBe("No map link: coordinates are not valid.");
+  });
+
+  it("uses French text for a French locale", () => {
+    const root = mount(createMapHandoff(LAT, LON, { language: "fr" } as never, "other"));
+    const trigger = root.querySelector("button.map-handoff-trigger") as HTMLButtonElement;
+    expect(trigger.textContent).toContain("Voir dans une autre carte");
+    trigger.click();
+    expect(root.textContent).toContain("appelez le 000");
+    root.remove();
+  });
+});
+
+function marker(overrides: Partial<EntityMarkerData>): EntityMarkerData {
+  return {
+    entityId: "person.alex",
+    domain: "person",
+    name: "Alex",
+    latitude: LAT,
+    longitude: LON,
+    state: "home",
+    lastUpdated: "2026-01-01T00:00:00Z",
+    ...overrides,
+  } as EntityMarkerData;
+}
+
+describe("popup integration (#139)", () => {
+  it("adds the trigger to person and device_tracker popups", () => {
+    expect(createPopupContent(marker({})).querySelector(".map-handoff-trigger")).not.toBeNull();
+    expect(
+      createPopupContent(marker({ entityId: "device_tracker.phone", domain: "device_tracker" })).querySelector(".map-handoff-trigger")
+    ).not.toBeNull();
+  });
+
+  it("never adds a map handoff to a geo_location incident or warning", () => {
+    const plain = createPopupContent(marker({ entityId: "geo_location.fire", domain: "geo_location" }));
+    expect(plain.querySelector(".map-handoff")).toBeNull();
+    const incident = createPopupContent(
+      marker({
+        entityId: "geo_location.fire",
+        domain: "geo_location",
+        incidentDetails: { alert_level: "extreme", event_type: "Bushfire" } as never,
+      })
+    );
+    expect(incident.querySelector(".map-handoff")).toBeNull();
+  });
+
+  it("adds the trigger to a zone popup, and a reason for an invalid zone", () => {
+    const zone = { entityId: "zone.school", name: "School", latitude: LAT, longitude: LON, radius: 250, passive: false };
+    expect(createZonePopup(zone as never).querySelector(".map-handoff-trigger")).not.toBeNull();
+    const bad = createZonePopup({ ...zone, latitude: 212.4 } as never);
+    expect(bad.querySelector("button")).toBeNull();
+    expect(bad.textContent).toContain("No map link: coordinates are not valid.");
+  });
+
+  it("moves focus into new popup content when the old content had focus", () => {
+    let content: HTMLElement = mount(createPopupContent(marker({})));
+    const layer = {
+      setPopupContent: (next: HTMLElement) => {
+        content.replaceWith(next);
+        content = next;
+      },
+      getPopup: () => ({ getContent: () => content }),
+    };
+    (content.querySelector(".map-handoff-trigger") as HTMLButtonElement).click();
+    expect(content.contains(document.activeElement)).toBe(true);
+    replacePopupContent(layer, createPopupContent(marker({ latitude: -33.8 })));
+    expect(document.activeElement).toBe(content.querySelector(".map-handoff-trigger"));
+    content.remove();
+  });
+});

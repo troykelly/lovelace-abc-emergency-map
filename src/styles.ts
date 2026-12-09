@@ -347,6 +347,97 @@ export const styles = css`
     font-style: italic;
   }
 
+  /* View-only map handoff (#139) */
+  .map-handoff-trigger {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    min-height: 44px;
+    margin-top: 10px;
+    padding: 0 10px;
+    border: 1px solid var(--primary-color, #0060a8);
+    border-radius: 6px;
+    background: none;
+    color: var(--primary-color, #0060a8);
+    font: inherit;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .map-handoff-chevron {
+    margin-left: auto;
+  }
+
+  .map-handoff-trigger:focus-visible,
+  .map-handoff-link:focus-visible,
+  .map-handoff-cancel:focus-visible,
+  .map-handoff-heading:focus-visible {
+    outline: 3px solid var(--primary-text-color, #212121);
+    outline-offset: 2px;
+  }
+
+  .map-handoff-panel {
+    margin-top: 8px;
+    padding: 10px;
+    border: 1px solid var(--divider-color, #d6d6d6);
+    border-radius: 6px;
+  }
+
+  .map-handoff-heading {
+    margin: 0 0 6px;
+    font-size: 13px;
+    color: var(--primary-text-color, #212121);
+  }
+
+  .map-handoff-caution {
+    margin: 0 0 8px;
+    padding: 8px;
+    border-left: 4px solid var(--primary-text-color, #212121);
+    background: var(--secondary-background-color, #f0f0f0);
+    color: var(--primary-text-color, #212121);
+    font-weight: 600;
+  }
+
+  .map-handoff-note,
+  .map-handoff-reason {
+    margin: 6px 0;
+    color: var(--secondary-text-color, #5f5f5f);
+    font-size: 12px;
+  }
+
+  .map-handoff-link {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    margin-top: 6px;
+    padding: 0 10px;
+    border: 1px solid var(--primary-color, #0060a8);
+    border-radius: 6px;
+    color: var(--primary-color, #0060a8);
+    font-weight: 600;
+    text-decoration: none;
+  }
+
+  .map-handoff-link.primary {
+    background: var(--primary-color, #0060a8);
+    color: var(--text-primary-color, #fff);
+  }
+
+  .map-handoff-cancel {
+    min-height: 44px;
+    margin-top: 8px;
+    padding: 0 14px;
+    border: 1px solid var(--primary-text-color, #212121);
+    border-radius: 6px;
+    background: none;
+    color: var(--primary-text-color, #212121);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
   /* Fit to entities control button */
   .fit-control {
     margin-top: 10px;
