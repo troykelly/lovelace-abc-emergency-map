@@ -69,7 +69,7 @@ describe("issue #94 Gate 2 regressions", () => {
     await card.updateComplete;
     expect(card.shadowRoot?.querySelector(".incident-row")).toBeNull();
     expect(card.shadowRoot?.querySelector('[data-testid="source-status"]')?.textContent)
-      .toContain("Check the source status above; incident coverage may be incomplete.");
+      .toContain("Incident coverage may be incomplete.");
     internal._markerManager = undefined;
     internal._map = undefined;
   });

@@ -81,11 +81,12 @@ export const styles = css`
     text-overflow: ellipsis;
   }
 
-  /* Leaflet zoom bar (top 10px, 60px tall) and Fit control (10px gap, 30px) sit
-     at the top-left. The badge starts below them (#128). */
+  /* Reserve the left control column even when local/all and empty-state
+     controls grow taller than a short map (#94). */
   .map-wrapper > .badge-top-left {
-    top: 120px;
-    left: 8px;
+    top: 8px;
+    left: 120px;
+    max-width: calc(100% - 128px);
   }
 
   .map-wrapper > .badge-top-right {
@@ -95,7 +96,8 @@ export const styles = css`
 
   .map-wrapper > .badge-bottom-left {
     bottom: 28px;
-    left: 8px;
+    left: 120px;
+    max-width: calc(100% - 128px);
   }
 
   .map-wrapper > .badge-bottom-right {
@@ -410,7 +412,8 @@ export const styles = css`
   .incident-popup {
     font-size: 13px;
     line-height: 1.5;
-    min-width: 180px;
+    min-width: 0;
+    overflow-wrap: anywhere;
     max-width: 300px;
   }
 
@@ -725,7 +728,7 @@ export const styles = css`
     }
 
     .incident-popup {
-      min-width: 150px;
+      min-width: 0;
       max-width: 250px;
     }
 
@@ -780,10 +783,6 @@ export const styles = css`
 
   /* Ensure minimum 44x44px touch targets for mobile */
   @media (pointer: coarse) {
-    .map-wrapper > .badge-top-left {
-      top: 160px; /* 44px controls: zoom bar plus Fit control end near 152px */
-    }
-
     .leaflet-control-zoom a {
       width: 44px !important;
       height: 44px !important;

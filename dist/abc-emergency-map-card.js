@@ -75,11 +75,12 @@ function t(t,e){return e.forEach(function(e){e&&"string"!=typeof e&&!Array.isArr
     text-overflow: ellipsis;
   }
 
-  /* Leaflet zoom bar (top 10px, 60px tall) and Fit control (10px gap, 30px) sit
-     at the top-left. The badge starts below them (#128). */
+  /* Reserve the left control column even when local/all and empty-state
+     controls grow taller than a short map (#94). */
   .map-wrapper > .badge-top-left {
-    top: 120px;
-    left: 8px;
+    top: 8px;
+    left: 120px;
+    max-width: calc(100% - 128px);
   }
 
   .map-wrapper > .badge-top-right {
@@ -89,7 +90,8 @@ function t(t,e){return e.forEach(function(e){e&&"string"!=typeof e&&!Array.isArr
 
   .map-wrapper > .badge-bottom-left {
     bottom: 28px;
-    left: 8px;
+    left: 120px;
+    max-width: calc(100% - 128px);
   }
 
   .map-wrapper > .badge-bottom-right {
@@ -404,7 +406,8 @@ function t(t,e){return e.forEach(function(e){e&&"string"!=typeof e&&!Array.isArr
   .incident-popup {
     font-size: 13px;
     line-height: 1.5;
-    min-width: 180px;
+    min-width: 0;
+    overflow-wrap: anywhere;
     max-width: 300px;
   }
 
@@ -719,7 +722,7 @@ function t(t,e){return e.forEach(function(e){e&&"string"!=typeof e&&!Array.isArr
     }
 
     .incident-popup {
-      min-width: 150px;
+      min-width: 0;
       max-width: 250px;
     }
 
@@ -774,10 +777,6 @@ function t(t,e){return e.forEach(function(e){e&&"string"!=typeof e&&!Array.isArr
 
   /* Ensure minimum 44x44px touch targets for mobile */
   @media (pointer: coarse) {
-    .map-wrapper > .badge-top-left {
-      top: 160px; /* 44px controls: zoom bar plus Fit control end near 152px */
-    }
-
     .leaflet-control-zoom a {
       width: 44px !important;
       height: 44px !important;
@@ -1126,7 +1125,7 @@ function t(t,e){return e.forEach(function(e){e&&"string"!=typeof e&&!Array.isArr
           `:""}
         ${this._sourceStatusMessage?W`<div class="source-status" part="source-status source-status-${this._sourceStatusState??"none"}" role="status" data-testid="source-status" data-state="${this._sourceStatusState??""}">
               <ha-icon aria-hidden="true" icon="${function(t){switch(t){case"unavailable":case"partial":return"mdi:alert-circle-outline";default:return"mdi:information-outline"}}(this._sourceStatusState)}"></ha-icon>
-              <span>${this._sourceStatusMessage}${"unavailable"===this._sourceStatusState||"partial"===this._sourceStatusState?" Check the source status above; incident coverage may be incomplete.":""}</span>
+              <span>${this._sourceStatusMessage}${"unavailable"===this._sourceStatusState||"partial"===this._sourceStatusState?" Incident coverage may be incomplete.":""}</span>
             </div>`:""}
         ${this._config.fit_excluded_event_types?.length?W`<div class="fit-control-explanation">Local view excludes ${this._config.fit_excluded_event_types.join(", ")} from camera fit, not from the map or list.</div>`:""}
         <div
