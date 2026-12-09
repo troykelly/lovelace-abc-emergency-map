@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Use Home Assistant's local emergency basemap fallback when public tiles are blocked or unavailable, while preserving incident overlays (#279).
+- Avoid blank maps when public tiles are blocked or unavailable by defaulting to a themed background without remote tiles; incident overlays remain visible (#279).
 
 ## [1.2.35] - 2026-12-09
 
