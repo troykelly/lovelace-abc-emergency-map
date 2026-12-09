@@ -13,8 +13,8 @@ import type {
 } from "./types";
 
 /**
- * OpenStreetMap - Free, community-driven map tiles.
- * No API key required. Good default choice.
+ * OpenStreetMap tiles are an explicit legacy choice only.
+ * The OSMF servers are best-effort and subject to their usage policy.
  */
 const osmPreset: TileProviderPreset = {
   name: "OpenStreetMap",
@@ -77,7 +77,7 @@ const mapboxPreset: TileProviderPreset = {
  * Registry of all built-in tile providers.
  */
 export const TILE_PROVIDERS: Record<
-  Exclude<TileProviderId, "custom">,
+  Exclude<TileProviderId, "custom" | "none">,
   TileProviderPreset
 > = {
   osm: osmPreset,
@@ -88,7 +88,11 @@ export const TILE_PROVIDERS: Record<
 /**
  * Default tile provider when none is specified.
  */
-export const DEFAULT_TILE_PROVIDER: TileProviderId = "osm";
+export const DEFAULT_TILE_PROVIDER: TileProviderId = "none";
+
+function unavailable(issue: NonNullable<TileProviderConfig["issue"]>): TileProviderConfig {
+  return { url: "", attribution: "", maxZoom: 19, issue };
+}
 
 /**
  * Resolves the tile configuration for a given card config.
@@ -104,26 +108,24 @@ export function resolveTileProvider(
 ): TileProviderConfig {
   const providerId = config.tile_provider ?? DEFAULT_TILE_PROVIDER;
 
+  if (providerId === "none") {
+    return unavailable("unconfigured");
+  }
+
   // Handle custom tile provider
   if (providerId === "custom") {
     return resolveCustomProvider(config);
   }
 
   // Get the preset for the specified provider
-  const preset = TILE_PROVIDERS[providerId];
-  if (!preset) {
-    console.warn(
-      `ABC Emergency Map: Unknown tile provider "${providerId}", falling back to OSM`
-    );
-    return TILE_PROVIDERS.osm.light;
-  }
+  const preset = Object.prototype.hasOwnProperty.call(TILE_PROVIDERS, providerId)
+    ? TILE_PROVIDERS[providerId as keyof typeof TILE_PROVIDERS]
+    : undefined;
+  if (!preset) return unavailable("unknown");
 
-  // Check if API key is required but not provided
-  if (preset.requiresApiKey && !config.api_key) {
-    console.warn(
-      `ABC Emergency Map: ${preset.name} requires an API key. Falling back to OSM.`
-    );
-    return TILE_PROVIDERS.osm.light;
+  // Never use an unconfigured service or silently substitute another provider.
+  if (preset.requiresApiKey && !config.api_key?.trim()) {
+    return unavailable("missing-key");
   }
 
   // Select light or dark variant
@@ -149,11 +151,8 @@ export function resolveTileProvider(
 function resolveCustomProvider(
   config: ABCEmergencyMapCardConfig
 ): TileProviderConfig {
-  if (!config.tile_url) {
-    console.warn(
-      "ABC Emergency Map: Custom tile provider requires tile_url. Falling back to OSM."
-    );
-    return TILE_PROVIDERS.osm.light;
+  if (!config.tile_url?.trim() || !/^https?:\/\//i.test(config.tile_url)) {
+    return unavailable("missing-url");
   }
 
   let url = config.tile_url;
@@ -194,6 +193,8 @@ export function getAvailableTileProviders(): Array<{
       requiresApiKey: preset.requiresApiKey,
     });
   }
+
+  providers.unshift({ id: "none", name: "No basemap (default)", requiresApiKey: false });
 
   // Add custom option
   providers.push({

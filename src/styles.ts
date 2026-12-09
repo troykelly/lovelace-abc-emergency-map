@@ -127,6 +127,32 @@ export const styles = css`
     isolation: isolate;
   }
 
+  .basemap-status {
+    position: absolute;
+    z-index: 1100;
+    top: 12px;
+    left: 58px;
+    right: 12px;
+    width: max-content;
+    max-width: min(400px, calc(100% - 70px));
+    box-sizing: border-box;
+    display: grid;
+    gap: 3px;
+    padding: 8px 10px;
+    border-left: 4px solid var(--warning-color, #a45600);
+    border-radius: 4px;
+    background: var(--card-background-color, #fff);
+    color: var(--primary-text-color, #182630);
+    box-shadow: 0 1px 6px rgba(0, 0, 0, 0.25);
+    font-size: 14px;
+    line-height: 1.35;
+    pointer-events: none;
+  }
+
+  .basemap-status span {
+    color: var(--secondary-text-color, #334b59);
+  }
+
   .map-container {
     position: absolute;
     top: 0;
