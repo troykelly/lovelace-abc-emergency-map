@@ -59,6 +59,12 @@ sections:
       last_known_title: Home # optional historical label if the entry disappears
 ```
 
+## Display names and locale
+
+Device tracker and person marker titles use Home Assistant's contextual display name when its helper is available. Older Home Assistant versions use the entity's `friendly_name`, then its entity ID. Incident headlines remain the agency's original `friendly_name`; a registry rename never replaces an agency warning. Entity IDs remain visible in marker popups to distinguish identical names.
+
+The card uses Home Assistant user locale for French popup and incident-list labels, numeric details and timestamps. It respects the 12/24-hour preference and the server timezone when selected; local timezone mode follows the browser. If no user locale is available, source timestamps retain their original explicit UTC display. The original agency headline, warning text, status and source name remain unchanged. Other languages currently use English card-owned labels, while numeric and timestamp formats follow the user locale. Native source choices keep their raw source names as stable configuration values.
+
 ## Core Settings
 
 Basic configuration options for the card.
@@ -109,9 +115,10 @@ missing types remain eligible. Maintain the list if upstream labels change.
 Excluded incidents keep their map layers, counts, list entries (when enabled) and
 details while their source is available. Unavailable incidents remain in the source
 status, but are omitted from the current count, list and map until the source recovers.
-The source status explains that unavailable data is hidden. This does not promise a
-retained camera when automatic fit is enabled and the displayed extent changes.
-The local control shows its excluded event types. On narrow maps, popups adapt their
+The source status warns that coverage may be incomplete; missing or misconfigured
+sources can also require configuration changes. Camera retention is not guaranteed
+when automatic fit is enabled and the displayed extent changes.
+An explanation above the map shows the excluded event types. On narrow maps, popups adapt their
 width and position to keep the actual control footprint clear.
 Selecting an incident from the list centres an offscreen location before it opens
 the details popup. **Fit local** (also the map's Home key) uses eligible incidents plus zones

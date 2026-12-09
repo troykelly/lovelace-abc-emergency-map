@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.35] - 2026-12-09
+
+### Fixed
+
+- Use Home Assistant display names for tracked entities and source choices, while keeping explicit names and compatibility with older Home Assistant versions (#135, #274).
+- Format card-owned labels, numbers, units and dates with Home Assistant language and number/date preferences, including system number formatting and date-field order. Preserve agency-provided warning text unchanged (#135, #274).
+
+### Changed
+
+- Recommend the Home Assistant Marketplace Add from link path and clarify legacy HACS, automatic migration, manual installation and duplicate-resource cleanup (#137, #276).
+
 ## [1.2.34] - 2026-12-08
 
 ### Fixed

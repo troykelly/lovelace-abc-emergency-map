@@ -104,4 +104,11 @@ describe("zone popup DOM (#127)", () => {
     expect(el.textContent).toContain("Radius: 150m");
     expect(el.querySelector("em")?.textContent).toBe("Passive zone");
   });
+
+  it("localizes radius and passive-zone labels", () => {
+    const el = createZonePopup({ entityId: "zone.home", name: "Maison", radius: 1500, passive: true } as never,
+      { language: "fr-FR" } as never);
+    expect(el.textContent).toContain("Rayon : 1\u202f500\u00a0m");
+    expect(el.querySelector("em")?.textContent).toBe("Zone passive");
+  });
 });

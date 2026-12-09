@@ -315,8 +315,8 @@ export const styles = css`
 
   .fit-control-explanation {
     display: block;
-    max-width: 112px;
-    padding: 4px 6px;
+    padding: 6px 12px;
+    overflow-wrap: anywhere;
     font-size: 11px;
     line-height: 1.3;
     white-space: normal;
@@ -448,7 +448,8 @@ export const styles = css`
 
   .incident-popup-details {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, auto) minmax(0, 1fr);
+    overflow-wrap: anywhere;
     column-gap: 8px;
     margin: 4px 0;
   }

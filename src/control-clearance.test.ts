@@ -1,6 +1,7 @@
 import { describe, expect, it, vi, afterEach } from "vitest";
 import {
   clearControlColumn,
+  refreshPopupSize,
   popupAutoPanOptions,
   NARROW_MAP_WIDTH_PX,
   GEOMETRY_CONTEXT_PX,
@@ -44,6 +45,23 @@ describe("popupAutoPanOptions (#202)", () => {
     // Include Leaflet's 24px content margin and 2px wrapper padding.
     expect(options.maxWidth! + 26 + 151 + 12).toBeLessThanOrEqual(377 - 8);
     expect(options.minWidth).toBeLessThanOrEqual(options.maxWidth!);
+  });
+
+  it("recalculates bound popup width after the map resizes", () => {
+    let width = 1280;
+    const map = { getSize: () => ({ x: width }), panBy: vi.fn(), getContainer: () => ({
+      getBoundingClientRect: () => ({ left: 0, right: width }),
+      querySelector: () => ({ getBoundingClientRect: () => ({ right: 107 }) }),
+    }) };
+    const popup = { options: { maxWidth: 260, minWidth: 200 }, update: vi.fn() };
+    width = 294;
+    refreshPopupSize(map as never, popup);
+    expect(popup.options.maxWidth).toBe(141);
+    expect(popup.options.minWidth).toBe(141);
+    width = 1280;
+    refreshPopupSize(map as never, popup);
+    expect(popup.options.maxWidth).toBe(260);
+    expect(popup.update).toHaveBeenCalledTimes(2);
   });
 
   it("keeps popup autoPan on at wide width", () => {
@@ -238,8 +256,7 @@ describe("geometry context below the popup (#116 Gate 2)", () => {
     clearControlColumn(map as never, popup);
     // Horizontal clear first (79 - 60 = 19), then the full vertical clear 222 + 12 - 53.
     expect(panBy).toHaveBeenCalledWith([0, -(222 + 12 - 53)], { animate: false });
-    // A fixed DOM measurement still reports overlap: the final guard clears it.
-    expect(panBy).toHaveBeenLastCalledWith([-19, 0], { animate: false });
+    expect(panBy).toHaveBeenLastCalledWith([0, -(222 + 12 - 53)], { animate: false });
   });
 });
 

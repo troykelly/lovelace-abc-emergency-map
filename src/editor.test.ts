@@ -51,6 +51,25 @@ describe("editor control names (#123)", () => {
 });
 
 describe("editor native source health (#121)", () => {
+  it("uses French zero, one and many counts and keeps upstream source names (#135)", async () => {
+    const el = document.createElement("abc-emergency-map-card-editor") as ABCEmergencyMapCardEditor;
+    const source = "ABC Emergency (New South Wales)";
+    (el as unknown as { hass: unknown }).hass = { locale: { language: "fr-FR" }, states: {
+      "geo_location.a": { attributes: { source } },
+      "geo_location.b": { attributes: { source } },
+    } };
+    (el as unknown as { _config: unknown })._config = {
+      type: "custom:abc-emergency-map-card", native_geo_location_sources: [source, "Source absente"],
+    };
+    const { NativeGeoLocationSourceIndex } = await import("./entity-markers");
+    (el as unknown as { _nativeSourceIndex: unknown })._nativeSourceIndex = new NativeGeoLocationSourceIndex((el.hass as unknown as { states: Record<string, never> }).states);
+    document.body.appendChild(el);
+    await el.updateComplete;
+    const text = el.shadowRoot?.querySelector(".source-options")?.textContent ?? "";
+    expect(text).toContain(`${source} (2 entités)`);
+    expect(text).toContain("Source absente (Introuvable dans Home Assistant. Décochez pour retirer cette source de la sélection.)");
+    el.remove();
+  });
   it("shows a configured native source that matches no entity, with a not-found note", async () => {
     const el = document.createElement("abc-emergency-map-card-editor") as ABCEmergencyMapCardEditor;
     (el as unknown as { hass: unknown }).hass = { states: {} };

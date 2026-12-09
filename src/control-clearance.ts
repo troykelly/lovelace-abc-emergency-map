@@ -32,7 +32,20 @@ export type ClearanceMap = {
 const pendingSettledClear = new WeakMap<object, () => void>();
 
 /** Minimal popup surface the helpers need. */
-export type ClearancePopup = { getElement?: () => HTMLElement | undefined };
+export type ClearancePopup = {
+  getElement?: () => HTMLElement | undefined;
+  options?: { maxWidth?: number; minWidth?: number };
+  update?: () => unknown;
+};
+
+/** Re-measure on open and resize, not only when a layer is first bound. */
+export function refreshPopupSize(map: ClearanceMap, popup: ClearancePopup): void {
+  if (!popup.options || !popup.update) return;
+  const options = popupAutoPanOptions(map);
+  popup.options.maxWidth = options.maxWidth ?? 260;
+  popup.options.minWidth = options.minWidth ?? 200;
+  popup.update();
+}
 
 /** True when the map width is at or below NARROW_MAP_WIDTH_PX (#98, #208, #209). */
 export function isNarrowMap(map: ClearanceMap): boolean {
@@ -73,6 +86,7 @@ export function popupAutoPanOptions(map: ClearanceMap): {
  * column horizontally (#98 r3), then vertically at narrow width (#208).
  */
 export function clearControlColumn(map: ClearanceMap, popup: ClearancePopup): void {
+  refreshPopupSize(map, popup);
   const popupEl = popup.getElement?.();
   const container = map.getContainer?.();
   if (!popupEl || !container) return;
@@ -175,19 +189,4 @@ function panPopupBelowFitControl(map: ClearanceMap, popupEl: HTMLElement): void 
     map.panBy([0, -delta], { animate: false });
   }
 
-  // Re-measure after vertical clearance. If the popup still intersects the
-  // actual fit-control box (which can grow to show the exclusion explanation),
-  // shift it horizontally beyond the box as a final collision guard.
-  const settled = popupEl.getBoundingClientRect();
-  const horizontalOverlap = settled.left < controlRect.right && settled.right > controlRect.left;
-  const verticalOverlap = settled.top < controlRect.bottom && settled.bottom > controlRect.top;
-  if (horizontalOverlap && verticalOverlap) {
-    const mapRect = container.getBoundingClientRect();
-    const rightShift = controlRect.right + CONTROL_CLEARANCE_PX - settled.left;
-    const leftShift = settled.right - controlRect.left + CONTROL_CLEARANCE_PX;
-    const fitsRight = settled.right + rightShift <= mapRect.right - CONTROL_CLEARANCE_PX;
-    const fitsLeft = settled.left - leftShift >= mapRect.left + CONTROL_CLEARANCE_PX;
-    if (fitsRight) map.panBy([-rightShift, 0], { animate: false });
-    else if (fitsLeft) map.panBy([leftShift, 0], { animate: false });
-  }
 }

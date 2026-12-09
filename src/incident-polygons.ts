@@ -19,11 +19,13 @@ import type { ABCEmergencyMapCardConfig, EmergencyIncident } from "./types";
 import { isRenderablePolygon } from "./geometry-utils";
 import {
   clearControlColumn,
+  refreshPopupSize,
   isNarrowMap,
   popupAutoPanOptions,
   type ClearanceMap,
 } from "./control-clearance";
 import { createIncidentPopup, extractIncidentDetails } from "./incident-popup";
+import { localizeLeafletPopupClose } from "./ha-locale";
 import { keepPolygonContext, type PolygonBounds } from "./polygon-context";
 import {
   getSeverityColor,
@@ -257,6 +259,7 @@ function getSeverityOrder(alertLevel: string): number {
 export class IncidentPolygonManager {
   private _map: LeafletMap;
   private _config: ABCEmergencyMapCardConfig;
+  private _hass?: HomeAssistant;
   private _layers: Map<string, LeafletGeoJSON> = new Map();
   /** True while a refresh re-opens an already open popup (#116). */
   private _reopening = false;
@@ -281,7 +284,7 @@ export class IncidentPolygonManager {
    * Creates a hash of incident data for change detection.
    */
   private _hashIncident(incident: EmergencyIncident): string {
-    return `${incident.alert_level}|${incident.headline}|${incident.alert_text}|${incident.last_updated}`;
+    return `${incident.alert_level}|${incident.headline}|${incident.alert_text}|${incident.last_updated}|${this._hass?.locale?.language ?? ""}|${this._hass?.locale?.number_format ?? ""}|${this._hass?.locale?.date_format ?? ""}|${this._hass?.locale?.time_format ?? ""}|${this._hass?.locale?.time_zone ?? ""}|${this._hass?.config?.time_zone ?? ""}`;
   }
 
   /**
@@ -538,6 +541,7 @@ export class IncidentPolygonManager {
    * Polygons are layered by severity: least severe (minor) at bottom, most severe (extreme) on top.
    */
   public updatePolygonsForEntities(hass: HomeAssistant, entityIds: string[]): void {
+    this._hass = hass;
     const currentIds = new Set(entityIds);
     if (!this._polygonsEnabled) {
       // Polygons disabled: nothing is drawn; the card keeps the point markers.
@@ -817,7 +821,8 @@ export class IncidentPolygonManager {
   private _bindPopup(layer: Layer, incident: EmergencyIncident): void {
     const article = createIncidentPopup(incident.id, incident.headline,
       incident.details ?? { alert_level: incident.alert_level, event_type: incident.event_type,
-        alert_text: incident.alert_text, external_link: incident.external_link }, this._config);
+        alert_text: incident.alert_text, external_link: incident.external_link }, this._config,
+      this._hass?.locale, this._hass?.config?.time_zone);
 
     // Leaflet applies the open-time offset and autopan before popupopen fires,
     // and either can leave the popup under the control column. After opening,
@@ -826,10 +831,12 @@ export class IncidentPolygonManager {
     (layer as Layer & { on?: (ev: string, fn: (e: { popup: { getElement?: () => HTMLElement | undefined } }) => void) => unknown }).on?.(
       "popupopen",
       (e) => {
+        localizeLeafletPopupClose(e.popup.getElement?.(), this._hass?.locale);
         // Narrow maps: a user open keeps the perimeter in view under the popup
         // (#116). A data-refresh reopen must not move the view there.
         const map = this._map as unknown as ClearanceMap;
         if (this._reopening && isNarrowMap(map)) return;
+        refreshPopupSize(map, e.popup);
         const bounds = (layer as Layer & { getBounds?: () => PolygonBounds }).getBounds?.();
         if (!this._reopening && keepPolygonContext(map, e.popup, bounds)) return;
         this._clearControlColumn(e.popup);

@@ -69,9 +69,24 @@ describe("issue #94 Gate 2 regressions", () => {
     await card.updateComplete;
     expect(card.shadowRoot?.querySelector(".incident-row")).toBeNull();
     expect(card.shadowRoot?.querySelector('[data-testid="source-status"]')?.textContent)
-      .toContain("Unavailable incident data is hidden until the source recovers.");
+      .toContain("Check the source status above; incident coverage may be incomplete.");
     internal._markerManager = undefined;
     internal._map = undefined;
+  });
+
+  it("updates the visible exclusion explanation outside the constrained map", async () => {
+    const card = await makeCard();
+    card.setConfig({ type: "custom:abc-emergency-map-card", fit_excluded_event_types: ["Heat"] });
+    card.hass = hass("unknown") as never;
+    document.body.append(card);
+    await card.updateComplete;
+    expect(card.shadowRoot?.querySelector(".fit-control-explanation")?.textContent).toContain("Heat");
+    card.setConfig({ type: "custom:abc-emergency-map-card", fit_excluded_event_types: ["Flood"] });
+    await card.updateComplete;
+    const explanation = card.shadowRoot?.querySelector(".fit-control-explanation");
+    expect(explanation?.textContent).toContain("Flood");
+    expect(explanation?.textContent).not.toContain("Heat");
+    expect(explanation?.closest(".map-wrapper")).toBeNull();
   });
 
   it("centres an offscreen incident before opening its list popup", async () => {
