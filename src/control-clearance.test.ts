@@ -35,6 +35,17 @@ describe("popupAutoPanOptions (#202)", () => {
     expect(popupAutoPanOptions(map as never).autoPan).toBe(false);
   });
 
+  it("sizes a mobile popup to fit beside the measured expanded fit control (#94)", () => {
+    const map = { getSize: () => ({ x: 364 }), panBy: vi.fn(), getContainer: () => ({
+      getBoundingClientRect: () => ({ left: 13, right: 377 }),
+      querySelector: () => ({ getBoundingClientRect: () => ({ right: 151 }) }),
+    }) };
+    const options = popupAutoPanOptions(map as never);
+    // Include Leaflet's 24px content margin and 2px wrapper padding.
+    expect(options.maxWidth! + 26 + 151 + 12).toBeLessThanOrEqual(377 - 8);
+    expect(options.minWidth).toBeLessThanOrEqual(options.maxWidth!);
+  });
+
   it("keeps popup autoPan on at wide width", () => {
     const { map } = mapAt(1280);
     expect(popupAutoPanOptions(map as never)).not.toHaveProperty("autoPan", false);
@@ -75,6 +86,23 @@ describe("clearControlColumn (#202)", () => {
     const { map, panBy } = mapAt(1280, vi.fn(), 222);
     clearControlColumn(map as never, popupAt(120, 300));
     expect(panBy).not.toHaveBeenCalled();
+  });
+
+  it("clears the scenario-12 expanded mobile control without clipping the popup (#94)", () => {
+    const position = { left: 92, top: 202 };
+    const panBy = vi.fn(([x, y]: [number, number]) => { position.left -= x; position.top -= y; });
+    const map = { getSize: () => ({ x: 364 }), panBy, getContainer: () => ({
+      getBoundingClientRect: () => ({ left: 13, top: 117, right: 377, bottom: 517 }),
+      querySelector: () => ({ getBoundingClientRect: () => ({ left: 23, right: 151, top: 251, bottom: 379 }) }),
+    }) };
+    const popup = { getElement: () => ({ getBoundingClientRect: () => ({
+      ...position, right: position.left + 206, bottom: position.top + 159,
+    }) }) as HTMLElement };
+    clearControlColumn(map as never, popup);
+    expect(position.left).toBeGreaterThanOrEqual(163);
+    expect(position.left + 206).toBeLessThanOrEqual(369);
+    expect(position.top).toBeGreaterThanOrEqual(117);
+    expect(position.top + 159).toBeLessThanOrEqual(517 - GEOMETRY_CONTEXT_PX);
   });
 
   it("does nothing when the popup element is missing", () => {
@@ -209,7 +237,9 @@ describe("geometry context below the popup (#116 Gate 2)", () => {
     const popup = { getElement: () => ({ getBoundingClientRect: () => ({ left: 60, right: 280, top: 53, bottom: 284 }) }) as unknown as HTMLElement };
     clearControlColumn(map as never, popup);
     // Horizontal clear first (79 - 60 = 19), then the full vertical clear 222 + 12 - 53.
-    expect(panBy).toHaveBeenLastCalledWith([0, -(222 + 12 - 53)], { animate: false });
+    expect(panBy).toHaveBeenCalledWith([0, -(222 + 12 - 53)], { animate: false });
+    // A fixed DOM measurement still reports overlap: the final guard clears it.
+    expect(panBy).toHaveBeenLastCalledWith([-19, 0], { animate: false });
   });
 });
 

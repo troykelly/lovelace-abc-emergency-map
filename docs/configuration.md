@@ -108,7 +108,11 @@ missing types remain eligible. Maintain the list if upstream labels change.
 
 Excluded incidents keep their map layers, counts, list entries (when enabled) and
 details while their source is available. Unavailable incidents remain in the source
-status, but are omitted from the current count and list until the source recovers.
+status, but are omitted from the current count, list and map until the source recovers.
+The source status explains that unavailable data is hidden. This does not promise a
+retained camera when automatic fit is enabled and the displayed extent changes.
+The local control shows its excluded event types. On narrow maps, popups adapt their
+width and position to keep the actual control footprint clear.
 Selecting an incident from the list centres an offscreen location before it opens
 the details popup. **Fit local** (also the map's Home key) uses eligible incidents plus zones
 and trackers. **Fit all** includes every displayed incident regardless of `auto_fit`.

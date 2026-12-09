@@ -51,6 +51,29 @@ describe("issue #94 Gate 2 regressions", () => {
     internal._map = undefined as never;
   });
 
+  it("explains withheld data after a previously healthy source fails", async () => {
+    const card = await makeCard();
+    const internal = card as unknown as {
+      _map?: object; _markerManager?: object; _loadingState: string; _updateMapData: () => void;
+    };
+    internal._map = {};
+    internal._markerManager = { updateMarkers: vi.fn(), getMarkerPositions: () => [], markerCount: 0, destroy: vi.fn() };
+    internal._loadingState = "ready";
+    card.hass = hass("unknown") as never;
+    document.body.append(card);
+    internal._updateMapData();
+    await card.updateComplete;
+    expect(card.shadowRoot?.querySelector(".incident-row")).not.toBeNull();
+    card.hass = hass("unavailable") as never;
+    internal._updateMapData();
+    await card.updateComplete;
+    expect(card.shadowRoot?.querySelector(".incident-row")).toBeNull();
+    expect(card.shadowRoot?.querySelector('[data-testid="source-status"]')?.textContent)
+      .toContain("Unavailable incident data is hidden until the source recovers.");
+    internal._markerManager = undefined;
+    internal._map = undefined;
+  });
+
   it("centres an offscreen incident before opening its list popup", async () => {
     const card = await makeCard();
     const events: string[] = [];

@@ -313,6 +313,17 @@ export const styles = css`
     background: var(--card-background-color, white);
   }
 
+  .fit-control-explanation {
+    display: block;
+    max-width: 112px;
+    padding: 4px 6px;
+    font-size: 11px;
+    line-height: 1.3;
+    white-space: normal;
+    background: var(--card-background-color, white);
+    color: var(--secondary-text-color, #666);
+  }
+
   /* Leaflet tooltip styling */
   .leaflet-tooltip {
     background: var(--card-background-color, white);

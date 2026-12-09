@@ -76,6 +76,7 @@ function createFitControl(onClick: (all: boolean) => void, config: ABCEmergencyM
         button.title = all ? `${verb} all entities` :
           `${verb} local entities; excludes ${config.fit_excluded_event_types?.join(", ")}`;
         button.setAttribute("aria-label", button.title);
+        if (!all && hasPolicy) button.setAttribute("aria-describedby", "fit-local-explanation");
         button.dataset.fit = all ? "all" : "local";
         L.DomEvent.on(button, "click", (e: Event) => {
           L.DomEvent.preventDefault(e);
@@ -83,6 +84,9 @@ function createFitControl(onClick: (all: boolean) => void, config: ABCEmergencyM
         });
       }
       if (hasPolicy) {
+        const explanation = L.DomUtil.create("span", "fit-control-explanation", container);
+        explanation.id = "fit-local-explanation";
+        explanation.textContent = `Local view excludes ${config.fit_excluded_event_types?.join(", ")}.`;
         const status = L.DomUtil.create("span", "fit-control-status", container);
         status.hidden = true;
         status.textContent = "No local geometry";

@@ -49,10 +49,19 @@ export function popupAutoPanOptions(map: ClearanceMap): {
   autoPanPaddingTopLeft: [number, number];
   autoPanPaddingBottomRight: [number, number];
   autoPan?: false;
+  maxWidth?: number;
+  minWidth?: number;
 } {
   const narrow = isNarrowMap(map);
   const top = narrow ? POPUP_AUTOPAN_TOP_NARROW_PX : POPUP_AUTOPAN_TOP_PX;
+  const container = map.getContainer?.();
+  const control = container?.querySelector?.(".fit-control");
+  const available = narrow && container && control
+    ? container.getBoundingClientRect().right - control.getBoundingClientRect().right - CONTROL_CLEARANCE_PX - 8 - 26
+    : 260;
+  const width = Math.max(100, Math.min(260, Math.floor(available)));
   return {
+    ...(narrow && width < 260 ? { maxWidth: width, minWidth: Math.min(200, width) } : {}),
     autoPanPaddingTopLeft: [POPUP_AUTOPAN_PADDING_LEFT_PX, top],
     autoPanPaddingBottomRight: POPUP_AUTOPAN_PADDING_BOTTOM_RIGHT,
     ...(narrow ? { autoPan: false as const } : {}),
@@ -70,7 +79,10 @@ export function clearControlColumn(map: ClearanceMap, popup: ClearancePopup): vo
   const mapRect = container.getBoundingClientRect();
   const popupRect = popupEl.getBoundingClientRect();
   // Column right edge in container coordinates, from the open-time layout.
-  const columnRight = CONTROL_COLUMN_RIGHT_PX + CONTROL_CLEARANCE_PX;
+  const control = container.querySelector?.(".fit-control");
+  const measuredRight = control?.getBoundingClientRect().right;
+  const columnRight = Math.max(CONTROL_COLUMN_RIGHT_PX,
+    measuredRight === undefined ? 0 : measuredRight - mapRect.left) + CONTROL_CLEARANCE_PX;
   const popupLeftInMap = popupRect.left - mapRect.left;
   const shortfall = columnRight - popupLeftInMap;
   if (shortfall > 0) {
@@ -161,5 +173,21 @@ function panPopupBelowFitControl(map: ClearanceMap, popupEl: HTMLElement): void 
     // A negative y moves content up, so the view pans down and the popup
     // moves below the control.
     map.panBy([0, -delta], { animate: false });
+  }
+
+  // Re-measure after vertical clearance. If the popup still intersects the
+  // actual fit-control box (which can grow to show the exclusion explanation),
+  // shift it horizontally beyond the box as a final collision guard.
+  const settled = popupEl.getBoundingClientRect();
+  const horizontalOverlap = settled.left < controlRect.right && settled.right > controlRect.left;
+  const verticalOverlap = settled.top < controlRect.bottom && settled.bottom > controlRect.top;
+  if (horizontalOverlap && verticalOverlap) {
+    const mapRect = container.getBoundingClientRect();
+    const rightShift = controlRect.right + CONTROL_CLEARANCE_PX - settled.left;
+    const leftShift = settled.right - controlRect.left + CONTROL_CLEARANCE_PX;
+    const fitsRight = settled.right + rightShift <= mapRect.right - CONTROL_CLEARANCE_PX;
+    const fitsLeft = settled.left - leftShift >= mapRect.left + CONTROL_CLEARANCE_PX;
+    if (fitsRight) map.panBy([-rightShift, 0], { animate: false });
+    else if (fitsLeft) map.panBy([leftShift, 0], { animate: false });
   }
 }
