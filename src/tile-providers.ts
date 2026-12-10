@@ -129,6 +129,9 @@ export function resolveTileProvider(
 
   // Select light or dark variant
   const variant = darkMode && preset.dark ? preset.dark : preset.light;
+  if (providerId === "osm" && config.osm_send_origin_referer === true) {
+    return { ...variant, referrerPolicy: "strict-origin" };
+  }
 
   // Inject API key if provided
   if (config.api_key && variant.url.includes("{accessToken}")) {

@@ -11,9 +11,9 @@ describe("explicit OSM tile request fixture (#287)", () => {
   });
 
   it("uses one canonical URL per Leaflet tile and does not configure cache-bypass headers", () => {
-    const requests: string[] = [];
+    const requests: Array<{ url: string; referrerPolicy: string }> = [];
     const fixtureSetSrc = vi.fn(function (this: HTMLImageElement, value: string) {
-      requests.push(value);
+      requests.push({ url: value, referrerPolicy: this.referrerPolicy });
     });
     Object.defineProperty(HTMLImageElement.prototype, "src", {
       configurable: true,
@@ -28,6 +28,7 @@ describe("explicit OSM tile request fixture (#287)", () => {
     const layer = L.tileLayer(resolved.url, {
       attribution: resolved.attribution,
       maxZoom: resolved.maxZoom,
+      ...(resolved.referrerPolicy !== undefined ? { referrerPolicy: resolved.referrerPolicy } : {}),
       ...(resolved.subdomains !== undefined ? { subdomains: resolved.subdomains } : {}),
     });
     (layer as unknown as { _tileZoom: number })._tileZoom = 8;
@@ -37,9 +38,36 @@ describe("explicit OSM tile request fixture (#287)", () => {
     const tile = createTile({ x: 12, y: 34, z: 8 }, () => {});
 
     expect(tile).toBeInstanceOf(HTMLImageElement);
-    expect(requests).toEqual(["https://tile.openstreetmap.org/8/12/34.png"]);
-    expect(new URL(requests[0]).host).toBe("tile.openstreetmap.org");
+    expect(requests).toEqual([{ url: "https://tile.openstreetmap.org/8/12/34.png", referrerPolicy: "" }]);
+    expect(new URL(requests[0]!.url).host).toBe("tile.openstreetmap.org");
     expect(fixtureSetSrc).toHaveBeenCalledTimes(1);
+    expect(layer.options).not.toHaveProperty("headers");
+    expect(layer.options).not.toHaveProperty("cacheControl");
+    expect(layer.options).not.toHaveProperty("pragma");
+  });
+
+  it("sets strict-origin before the image URL only when explicitly opted in", () => {
+    const requests: Array<{ url: string; referrerPolicy: string }> = [];
+    Object.defineProperty(HTMLImageElement.prototype, "src", {
+      configurable: true,
+      get: originalSrc?.get,
+      set(this: HTMLImageElement, value: string) {
+        requests.push({ url: value, referrerPolicy: this.referrerPolicy });
+      },
+    });
+    const resolved = resolveTileProvider(
+      { type: "custom:abc-emergency-map-card", tile_provider: "osm", osm_send_origin_referer: true },
+      false,
+    );
+    const layer = L.tileLayer(resolved.url, {
+      attribution: resolved.attribution,
+      maxZoom: resolved.maxZoom,
+      ...(resolved.referrerPolicy !== undefined ? { referrerPolicy: resolved.referrerPolicy } : {}),
+    });
+    (layer as unknown as { _tileZoom: number })._tileZoom = 8;
+    (layer as unknown as { createTile: (coords: { x: number; y: number; z: number }, done: () => void) => HTMLElement })
+      .createTile({ x: 12, y: 34, z: 8 }, () => {});
+    expect(requests).toEqual([{ url: "https://tile.openstreetmap.org/8/12/34.png", referrerPolicy: "strict-origin" }]);
     expect(layer.options).not.toHaveProperty("headers");
     expect(layer.options).not.toHaveProperty("cacheControl");
     expect(layer.options).not.toHaveProperty("pragma");

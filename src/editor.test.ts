@@ -37,6 +37,32 @@ describe("explicit OSM request fixture (#287)", () => {
   });
 });
 
+describe("OSM origin Referer option (#290)", () => {
+  it("shows the origin-only opt-in only for OSM and defaults it off", async () => {
+    const el = await mountEditor();
+    const getOption = () => el.shadowRoot?.querySelector(".osm-referrer-option");
+    expect(getOption()).toBeNull();
+    (el as unknown as { _config: unknown })._config = {
+      type: "custom:abc-emergency-map-card",
+      tile_provider: "osm",
+    };
+    await el.requestUpdate();
+    await el.updateComplete;
+    const option = getOption();
+    expect(option?.textContent).toContain("Sends this Home Assistant site's origin");
+    expect(option?.textContent).toContain("OSM receives your IP address either way");
+    expect(option?.textContent).toContain("does not guarantee access");
+    const toggle = option?.querySelector("ha-switch");
+    expect(toggle?.hasAttribute("checked")).toBe(false);
+    const help = option?.querySelector(".toggle-description");
+    expect(help?.textContent).toContain("does not guarantee access");
+    expect(toggle?.getAttribute("aria-describedby")).toBeNull();
+    expect(option?.querySelector("ha-formfield")?.getAttribute("description")).toBeNull();
+    expect(help?.getAttribute("aria-hidden")).toBeNull();
+    el.remove();
+  });
+});
+
 describe("editor control names (#123)", () => {
   it("gives every switch an accessible name equal to its caption", async () => {
     const el = await mountEditor();
