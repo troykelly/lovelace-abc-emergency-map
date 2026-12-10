@@ -165,6 +165,34 @@ describe("ABCEmergencyMapCard tile config applies on setConfig (#124)", () => {
     expect(internals._currentTileConfig?.url).toBe(urls[0]);
   });
 
+  it("applies the OSM-only opt-in as a Leaflet layer option without extra layers", async () => {
+    const leaflet = await import("leaflet");
+    const L = (leaflet.default ?? leaflet) as typeof leaflet & { tileLayer: typeof leaflet.tileLayer };
+    const tileLayerSpy = vi.spyOn(L, "tileLayer");
+    (globalThis as unknown as { L: unknown }).L = L;
+    await mountCard({ tile_provider: "osm", osm_send_origin_referer: true });
+    expect(tileLayerCount(internals._map)).toBe(1);
+    expect(tileLayerSpy).toHaveBeenCalledOnce();
+    expect(tileLayerSpy.mock.calls[0]?.[1]).toMatchObject({ referrerPolicy: "strict-origin" });
+    expect(tileLayerSpy.mock.calls[0]?.[1]).not.toHaveProperty("headers");
+    expect(tileLayerSpy.mock.calls[0]?.[1]).not.toHaveProperty("cacheControl");
+    expect(tileLayerSpy.mock.calls[0]?.[1]).not.toHaveProperty("pragma");
+  });
+
+  it("replaces the OSM layer when the origin Referer opt-in changes both ways", async () => {
+    await mountCard({ tile_provider: "osm", osm_send_origin_referer: true });
+    const initialLayer = internals._tileLayer as { options: { referrerPolicy?: string } };
+    expect(initialLayer.options.referrerPolicy).toBe("strict-origin");
+    card.setConfig(baseConfig({ tile_provider: "osm", osm_send_origin_referer: false }) as never);
+    expect(tileLayerCount(internals._map)).toBe(1);
+    expect((internals._tileLayer as { options: { referrerPolicy?: string } }).options.referrerPolicy).not.toBe("strict-origin");
+    const privateLayer = internals._tileLayer;
+    card.setConfig(baseConfig({ tile_provider: "osm", osm_send_origin_referer: true }) as never);
+    expect(tileLayerCount(internals._map)).toBe(1);
+    expect((internals._tileLayer as { options: { referrerPolicy?: string } }).options.referrerPolicy).toBe("strict-origin");
+    expect(internals._tileLayer).not.toBe(privateLayer);
+  });
+
   it("does not add a second tile layer when setConfig repeats the same provider", async () => {
     await mountCard({ tile_provider: "cartodb" });
     expect(tileLayerCount(internals._map)).toBe(1);

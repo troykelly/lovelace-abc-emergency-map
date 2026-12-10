@@ -28,6 +28,8 @@ export interface TileProviderConfig {
   maxZoom: number;
   /** Subdomains for load balancing (e.g., ['a', 'b', 'c']) */
   subdomains?: string | string[];
+  /** Optional per-layer browser referrer policy. */
+  referrerPolicy?: "strict-origin";
   /** Optional API key placeholder in URL */
   accessToken?: string;
 }
@@ -127,6 +129,11 @@ export interface ABCEmergencyMapCardConfig extends LovelaceCardConfig {
   tile_attribution?: string;
   /** API key for providers that require authentication (e.g., Mapbox) */
   api_key?: string;
+  /**
+   * Send the HA origin (scheme + host + port only) as Referer for explicit OSM tiles.
+   * Defaults to false; opt-in discloses the origin to OSM and uses strict-origin.
+   */
+  osm_send_origin_referer?: boolean;
   /** Whether to show Home Assistant zones on the map (default: true) */
   show_zones?: boolean;
   /** Default zone fill color (default: #4285f4) */

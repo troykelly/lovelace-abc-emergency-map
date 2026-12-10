@@ -111,6 +111,23 @@ export class ABCEmergencyMapCardEditor extends LitElement {
       color: var(--primary-text-color);
     }
 
+    .osm-referrer-option {
+      padding: 8px 0;
+      color: var(--primary-text-color);
+    }
+
+    .osm-referrer-option ha-formfield {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .osm-referrer-option .toggle-description {
+      margin-top: 4px;
+      margin-left: 48px;
+      max-width: 52ch;
+    }
+
     .toggle-row {
       display: flex;
       justify-content: space-between;
@@ -394,6 +411,25 @@ export class ABCEmergencyMapCardEditor extends LitElement {
                     .configKey=${"api_key"}
                     type="password"
                   ></ha-textfield>
+                </div>
+              `
+            : nothing}
+
+          ${this._config.tile_provider === "osm"
+            ? html`
+                <div class="form-row osm-referrer-option">
+                  <ha-formfield
+                    label="Send origin-only Referer to OpenStreetMap"
+                  >
+                    <ha-switch
+                      .checked=${this._config.osm_send_origin_referer === true}
+                      aria-label="Send origin-only Referer to OpenStreetMap"
+                      @change=${(ev: Event) => this._toggleChanged(ev, "osm_send_origin_referer")}
+                    ></ha-switch>
+                  </ha-formfield>
+                  <div class="toggle-description">
+                    Sends this Home Assistant site's origin to OSM, which may identify your installation, but not the dashboard path or query. OSM receives your IP address either way; this does not guarantee access. Off by default.
+                  </div>
                 </div>
               `
             : nothing}
@@ -1085,6 +1121,7 @@ export class ABCEmergencyMapCardEditor extends LitElement {
 
     const newConfig = { ...this._config, ...update };
     this._config = newConfig;
+    this.requestUpdate();
 
     const event = new CustomEvent("config-changed", {
       detail: { config: newConfig },

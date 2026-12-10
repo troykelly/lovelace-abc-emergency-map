@@ -41,6 +41,25 @@ describe("resolveTileProvider", () => {
     expect(resolveTileProvider({ ...base, tile_provider: "custom" }, false)).toMatchObject({ url: "", issue: "missing-url" });
   });
 
+  it("keeps OSM referrer policy private by default and opts in to origin only", () => {
+    const base: ABCEmergencyMapCardConfig = {
+      type: "custom:abc-emergency-map-card",
+      tile_provider: "osm",
+    };
+    expect(resolveTileProvider(base, false).referrerPolicy).toBeUndefined();
+    expect(resolveTileProvider({ ...base, osm_send_origin_referer: false }, false).referrerPolicy).toBeUndefined();
+    expect(resolveTileProvider({ ...base, osm_send_origin_referer: true }, false).referrerPolicy).toBe("strict-origin");
+  });
+
+  it("does not apply the OSM referrer opt-in to other providers", () => {
+    const resolved = resolveTileProvider({
+      type: "custom:abc-emergency-map-card",
+      tile_provider: "cartodb",
+      osm_send_origin_referer: true,
+    }, false);
+    expect(resolved.referrerPolicy).toBeUndefined();
+  });
+
   it("resolves explicit OSM to the canonical host without subdomain rotation", () => {
     const config: ABCEmergencyMapCardConfig = {
       type: "custom:abc-emergency-map-card",
