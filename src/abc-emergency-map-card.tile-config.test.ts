@@ -180,17 +180,37 @@ describe("ABCEmergencyMapCard tile config applies on setConfig (#124)", () => {
   });
 
   it("replaces the OSM layer when the origin Referer opt-in changes both ways", async () => {
-    await mountCard({ tile_provider: "osm", osm_send_origin_referer: true });
+    await mountCard({ tile_provider: "osm", osm_send_origin_referer: false });
     const initialLayer = internals._tileLayer as { options: { referrerPolicy?: string } };
-    expect(initialLayer.options.referrerPolicy).toBe("strict-origin");
-    card.setConfig(baseConfig({ tile_provider: "osm", osm_send_origin_referer: false }) as never);
-    expect(tileLayerCount(internals._map)).toBe(1);
-    expect((internals._tileLayer as { options: { referrerPolicy?: string } }).options.referrerPolicy).not.toBe("strict-origin");
-    const privateLayer = internals._tileLayer;
+    expect(initialLayer.options.referrerPolicy).not.toBe("strict-origin");
     card.setConfig(baseConfig({ tile_provider: "osm", osm_send_origin_referer: true }) as never);
     expect(tileLayerCount(internals._map)).toBe(1);
     expect((internals._tileLayer as { options: { referrerPolicy?: string } }).options.referrerPolicy).toBe("strict-origin");
+    const privateLayer = internals._tileLayer;
+    card.setConfig(baseConfig({ tile_provider: "osm", osm_send_origin_referer: false }) as never);
+    expect(tileLayerCount(internals._map)).toBe(1);
+    expect((internals._tileLayer as { options: { referrerPolicy?: string } }).options.referrerPolicy).not.toBe("strict-origin");
     expect(internals._tileLayer).not.toBe(privateLayer);
+  });
+
+  it("retries a failed OSM layer when the origin Referer policy changes", async () => {
+    await mountCard({ tile_provider: "osm", osm_send_origin_referer: false });
+    const failedLayer = internals._tileLayer as { fire: (event: string) => void };
+    failedLayer.fire("tileerror");
+    failedLayer.fire("tileerror");
+    expect(tileLayerCount(internals._map)).toBe(0);
+
+    card.setConfig(baseConfig({ tile_provider: "osm", osm_send_origin_referer: true }) as never);
+    expect(tileLayerCount(internals._map)).toBe(1);
+    expect((internals._tileLayer as { options: { referrerPolicy?: string } }).options.referrerPolicy).toBe("strict-origin");
+    const optedInLayer = internals._tileLayer as { fire: (event: string) => void };
+    optedInLayer.fire("tileerror");
+    optedInLayer.fire("tileerror");
+    expect(tileLayerCount(internals._map)).toBe(0);
+
+    card.setConfig(baseConfig({ tile_provider: "osm", osm_send_origin_referer: false }) as never);
+    expect(tileLayerCount(internals._map)).toBe(1);
+    expect((internals._tileLayer as { options: { referrerPolicy?: string } }).options.referrerPolicy).not.toBe("strict-origin");
   });
 
   it("does not add a second tile layer when setConfig repeats the same provider", async () => {

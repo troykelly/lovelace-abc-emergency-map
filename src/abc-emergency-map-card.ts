@@ -940,7 +940,10 @@ export class ABCEmergencyMapCard extends LitElement {
 
     const darkMode = this._isDarkMode();
     const tileConfig = resolveTileProvider(this._config, darkMode);
-    if (tileConfig.url !== this._currentTileConfig?.url) {
+    const tilePolicyChanged =
+      tileConfig.url === this._currentTileConfig?.url &&
+      tileConfig.referrerPolicy !== this._currentTileConfig?.referrerPolicy;
+    if (tileConfig.url !== this._currentTileConfig?.url || tilePolicyChanged) {
       this._failedTileUrl = undefined;
       this._tileErrors = 0;
     }
