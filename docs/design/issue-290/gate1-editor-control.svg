@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="780" viewBox="0 0 1080 780" role="img" aria-labelledby="title desc">
+<title id="title">Issue 290 Gate 1: OSM origin-only referrer control</title>
+<desc id="desc">Visual direction, not specification. Home Assistant settings dialog at 448 pixels wide, with a provider-specific origin disclosure switch. Accessibility contract appears outside the mockup.</desc>
+<defs><style>
+text{font-family:Arial,Helvetica,sans-serif;fill:#202124}.h1{font-size:25px;font-weight:700}.h2{font-size:18px;font-weight:700}.body{font-size:14px}.small{font-size:12px}.muted{fill:#4b5563}.panel{fill:#fff;stroke:#c5cbd3;stroke-width:2}.focus{fill:none;stroke:#005fcc;stroke-width:4}.switch{fill:#fff;stroke:#56616b;stroke-width:2}
+</style></defs>
+<rect width="1080" height="780" fill="#eef1f4"/>
+<rect x="24" y="24" width="1032" height="732" rx="18" fill="#fff" stroke="#d8dde3" stroke-width="2"/>
+<text x="56" y="68" class="h1">Proposed Home Assistant settings</text>
+<text x="56" y="96" class="body muted">Map tiles · OpenStreetMap (OSM) selected</text>
+<rect x="56" y="118" width="448" height="570" rx="12" class="panel"/>
+<text x="80" y="151" class="h2" id="osm-origin-title">Send the Home Assistant origin<tspan x="80" dy="25">to OSM</tspan></text>
+<text x="80" y="208" class="body muted">For OpenStreetMap (OSM) tiles only.</text>
+<text x="80" y="231" class="body muted" id="osm-origin-help">Off by default. When on, shares only the origin.</text>
+<rect x="77" y="265" width="90" height="54" rx="15" class="focus"/>
+<rect x="85" y="273" width="74" height="38" rx="19" class="switch"/>
+<circle cx="106" cy="292" r="14" fill="#5e6872"/>
+<text x="180" y="298" class="body" font-weight="700">Off</text>
+<rect x="80" y="354" width="400" height="267" rx="8" fill="#f5f8fc" stroke="#b7c6d8" stroke-width="2"/>
+<g id="osm-origin-privacy">
+<text x="96" y="383" class="body" font-weight="700">What this switch shares with OSM</text>
+<text x="96" y="414" class="body">When enabled, each OSM tile request</text>
+<text x="96" y="434" class="body">includes this page's origin, such as</text>
+<text x="96" y="454" class="body">https://home.example/.</text>
+<text x="96" y="474" class="body">It excludes the path and query.</text>
+<text x="96" y="507" class="body">HTTPS-to-HTTP requests send no origin.</text>
+<text x="96" y="527" class="body">Other tile providers do not use this</text>
+<text x="96" y="547" class="body">setting.</text>
+<text x="96" y="580" class="body">OSM may still block tile requests.</text>
+<text x="96" y="600" class="body">This option does not guarantee access.</text>
+</g>
+<text x="548" y="120" class="small" font-weight="700">SPECIFICATION ANNOTATION · NOT UI</text>
+<text x="548" y="155" class="h2">Accessibility contract</text>
+<text x="548" y="190" class="body">Control name: visible label text.</text>
+<text x="548" y="220" class="body">role="switch" · aria-checked="false"</text>
+<text x="548" y="250" class="body">aria-labelledby="osm-origin-title"</text>
+<text x="548" y="280" class="body">aria-describedby="osm-origin-help</text>
+<text x="548" y="300" class="body">osm-origin-privacy" (one value)</text>
+<text x="548" y="340" class="body">Both IDs resolve to visible help and</text>
+<text x="548" y="360" class="body">disclosure text.</text>
+<text x="548" y="400" class="body">Keyboard: Tab moves focus. Space</text>
+<text x="548" y="420" class="body">toggles the switch; update checked</text>
+<text x="548" y="440" class="body">state and the Off / On label.</text>
+<text x="548" y="480" class="body">Focus ring: 4px #005fcc with offset.</text>
+<text x="548" y="510" class="body">Render only when provider = OpenStreetMap.</text>
+<text x="548" y="540" class="body">Target size: 44×44 CSS pixels minimum.</text>
+<rect x="70" y="259" width="104" height="68" rx="18" fill="none" stroke="#4d5966" stroke-width="1.5" stroke-dasharray="4 3"/>
+<text x="548" y="568" class="small muted">Dashed target outline: at least 44×44 CSS pixels.</text>
+<text x="548" y="592" class="small muted">Solid blue outline shows keyboard focus.</text>
+<rect x="548" y="615" width="456" height="46" rx="8" fill="#fff" stroke="#7c8794" stroke-width="2" stroke-dasharray="8 6"/>
+<text x="568" y="644" class="small muted">HA theme visuals; extend clickable area to ≥44×44.</text>
+<text x="56" y="724" class="small muted">Gate 1 design proposal · Not a running Home Assistant screen</text>
+</svg>
