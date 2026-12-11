@@ -1230,6 +1230,36 @@ function t(t,e){return e.forEach(function(e){e&&"string"!=typeof e&&!Array.isArr
       width: 100%;
     }
 
+    .native-control {
+      box-sizing: border-box;
+      width: 100%;
+      min-height: 40px;
+      padding: 8px 12px;
+      border: 1px solid var(--outline-color, #777);
+      border-radius: 4px;
+      color: var(--primary-text-color);
+      background: var(--card-background-color, #fff);
+      font: inherit;
+    }
+
+    .native-control:focus-visible {
+      outline: 2px solid var(--primary-color, #03a9f4);
+      outline-offset: 2px;
+    }
+
+    .native-control-label {
+      display: block;
+      margin-bottom: 6px;
+      color: var(--primary-text-color);
+      font-size: 14px;
+    }
+
+    .native-control-help {
+      margin-top: 4px;
+      color: var(--secondary-text-color);
+      font-size: 12px;
+    }
+
     ha-entity-picker {
       width: 100%;
     }
@@ -1473,18 +1503,12 @@ function t(t,e){return e.forEach(function(e){e&&"string"!=typeof e&&!Array.isArr
           ${this._renderSlider("Default Zoom","default_zoom",this._config.default_zoom??10,1,20)}
 
           <div class="form-row">
-            <ha-select
-              label="Tile Provider"
-              .value=${this._config.tile_provider||"none"}
-              @selected=${this._tileProviderChanged}
-              @closed=${t=>t.stopPropagation()}
-            >
-              ${on.map(t=>W`
-                  <mwc-list-item .value=${t.value}>
-                    ${t.label}
-                  </mwc-list-item>
-                `)}
-            </ha-select>
+            <label class="native-control-label" for="tile-provider">Tile Provider</label>
+            <select id="tile-provider" class="native-control" aria-describedby="tile-provider-help"
+              @change=${this._tileProviderChanged}>
+              ${on.map(t=>W`<option value=${t.value} ?selected=${(this._config?.tile_provider||"none")===t.value}>${"osm"===t.value?"OpenStreetMap":t.label}</option>`)}
+            </select>
+            <div class="native-control-help" id="tile-provider-help">Select a basemap explicitly. OpenStreetMap use is subject to its usage policy.</div>
           </div>
 
           ${"mapbox"===this._config.tile_provider?W`
@@ -1729,7 +1753,7 @@ function t(t,e){return e.forEach(function(e){e&&"string"!=typeof e&&!Array.isArr
           <span class="unit-label">${o}</span>
         </div>
       </div>
-    `}_numberInputChanged(t,e){const i=t.target.value.trim();if(""===i||"0"===i)this._updateConfig({[e]:void 0});else{const t=Number(i);!isNaN(t)&&t>0&&this._updateConfig({[e]:t})}}_valueChanged(t){const e=t.target,i=e.configKey,n=e.value;i&&this._updateConfig({[i]:n||void 0})}_entityChanged(t){this._updateConfig({entity:t.detail.value||void 0})}_tileProviderChanged(t){this._updateConfig({tile_provider:t.target.value})}_normalizeDarkMode(t){return void 0===t?"auto":"boolean"==typeof t?t?"dark":"light":t}_darkModeChanged(t){this._updateConfig({dark_mode:t.target.value})}_toggleChanged(t,e){const i=t.target;this._updateConfig({[e]:i.checked})}_sliderChanged(t,e){const i=t.target;this._updateConfig({[e]:Number(i.value)})}_ensureNativeSourceSubscription(){this.hass?.connection&&(this._nativeSourceIndex||(this._nativeSourceIndex=new Jt(this.hass.states)),this._nativeSourceSubscription.start(this.hass.connection,t=>{const e=t.data?.entity_id;e&&(this._nativeSourceIndex?.apply({entity_id:e,new_state:t.data?.new_state??null}),e.startsWith("geo_location.")&&this.requestUpdate())}))}_getMissingNativeSources(){const t=new Set(this._getNativeSourceOptions().map(({source:t})=>t));return(this._config?.native_geo_location_sources??[]).filter(e=>!t.has(e))}_getNativeSourceOptions(){if(!this.hass?.states)return[];this._ensureNativeSourceSubscription();const t=new Map;for(const e of this._nativeSourceIndex?.getSourceNames()??[])t.set(e,this._nativeSourceIndex?.getEntityIds([e]).length??0);return[...t.entries()].map(([t,e])=>({source:t,entityCount:e})).sort((t,e)=>t.source.localeCompare(e.source,this.hass?.locale?.language))}_nativeGeoLocationSourceChanged(t,e){const i=t.currentTarget.checked,n=new Set(this._config?.native_geo_location_sources??[]);i?n.add(e):n.delete(e),this._updateConfig({native_geo_location_sources:n.size?[...n]:void 0})}_geoLocationSourcesChanged(t){const e=t.target.value.trim();if(!e)return void this._updateConfig({geo_location_sources:void 0});const i=e.split(",").map(t=>t.trim()).filter(t=>t.length>0);this._updateConfig({geo_location_sources:i.length>0?i:void 0})}_getEffectivePreset(){return this._config?.alert_colors&&Object.keys(this._config.alert_colors).length>0?"custom":this._config?.alert_color_preset||"australian"}_getEffectiveColor(t){if(this._config?.alert_colors?.[t])return this._config.alert_colors[t];const e=this._config?.alert_color_preset||"australian";return xt[e]?.[t]||bt[t]}_getContrastColor(t){const e=t.replace("#","");return(.299*parseInt(e.substring(0,2),16)+.587*parseInt(e.substring(2,4),16)+.114*parseInt(e.substring(4,6),16))/255>.5?"#000000":"#ffffff"}_alertColorPresetChanged(t){const e=t.target.value;if("custom"===e){const t={};for(const{level:e}of an)t[e]=this._getEffectiveColor(e);this._updateConfig({alert_color_preset:void 0,alert_colors:t})}else this._updateConfig({alert_color_preset:e,alert_colors:void 0})}_renderCustomColors(){return W`
+    `}_numberInputChanged(t,e){const i=t.target.value.trim();if(""===i||"0"===i)this._updateConfig({[e]:void 0});else{const t=Number(i);!isNaN(t)&&t>0&&this._updateConfig({[e]:t})}}_valueChanged(t){const e=t.target,i=e.configKey,n=e.value;i&&this._updateConfig({[i]:n||void 0})}_entityChanged(t){this._updateConfig({entity:t.detail.value||void 0})}_tileProviderChanged(t){const e=t.currentTarget.value;on.some(t=>t.value===e)&&this._updateConfig({tile_provider:e})}_normalizeDarkMode(t){return void 0===t?"auto":"boolean"==typeof t?t?"dark":"light":t}_darkModeChanged(t){this._updateConfig({dark_mode:t.target.value})}_toggleChanged(t,e){const i=t.target;this._updateConfig({[e]:i.checked})}_sliderChanged(t,e){const i=t.target;this._updateConfig({[e]:Number(i.value)})}_ensureNativeSourceSubscription(){this.hass?.connection&&(this._nativeSourceIndex||(this._nativeSourceIndex=new Jt(this.hass.states)),this._nativeSourceSubscription.start(this.hass.connection,t=>{const e=t.data?.entity_id;e&&(this._nativeSourceIndex?.apply({entity_id:e,new_state:t.data?.new_state??null}),e.startsWith("geo_location.")&&this.requestUpdate())}))}_getMissingNativeSources(){const t=new Set(this._getNativeSourceOptions().map(({source:t})=>t));return(this._config?.native_geo_location_sources??[]).filter(e=>!t.has(e))}_getNativeSourceOptions(){if(!this.hass?.states)return[];this._ensureNativeSourceSubscription();const t=new Map;for(const e of this._nativeSourceIndex?.getSourceNames()??[])t.set(e,this._nativeSourceIndex?.getEntityIds([e]).length??0);return[...t.entries()].map(([t,e])=>({source:t,entityCount:e})).sort((t,e)=>t.source.localeCompare(e.source,this.hass?.locale?.language))}_nativeGeoLocationSourceChanged(t,e){const i=t.currentTarget.checked,n=new Set(this._config?.native_geo_location_sources??[]);i?n.add(e):n.delete(e),this._updateConfig({native_geo_location_sources:n.size?[...n]:void 0})}_geoLocationSourcesChanged(t){const e=t.target.value.trim();if(!e)return void this._updateConfig({geo_location_sources:void 0});const i=e.split(",").map(t=>t.trim()).filter(t=>t.length>0);this._updateConfig({geo_location_sources:i.length>0?i:void 0})}_getEffectivePreset(){return this._config?.alert_colors&&Object.keys(this._config.alert_colors).length>0?"custom":this._config?.alert_color_preset||"australian"}_getEffectiveColor(t){if(this._config?.alert_colors?.[t])return this._config.alert_colors[t];const e=this._config?.alert_color_preset||"australian";return xt[e]?.[t]||bt[t]}_getContrastColor(t){const e=t.replace("#","");return(.299*parseInt(e.substring(0,2),16)+.587*parseInt(e.substring(2,4),16)+.114*parseInt(e.substring(4,6),16))/255>.5?"#000000":"#ffffff"}_alertColorPresetChanged(t){const e=t.target.value;if("custom"===e){const t={};for(const{level:e}of an)t[e]=this._getEffectiveColor(e);this._updateConfig({alert_color_preset:void 0,alert_colors:t})}else this._updateConfig({alert_color_preset:e,alert_colors:void 0})}_renderCustomColors(){return W`
       <div class="form-row">
         ${an.map(({level:t,label:e})=>{const i=this._config?.alert_colors?.[t]||bt[t];return W`
             <div class="color-row">
