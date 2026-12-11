@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.38] - 2026-12-11
+
+### Added
+
+- Add opt-in exclusions of exact `event_type` values from local camera fit, so a distant heat advisory need not zoom out the map. Excluded incidents remain on the map and in the incident list while their source is available. Unavailable incidents are omitted from the map, list and current count until recovery; source status warns that coverage may be incomplete. Configure `Heat` explicitly for the current upstream label; use Fit local or Fit all to choose the camera extent (#94, #285; merge `038cf71656422d08d56b202d6582542975d5b1b6`).
+
+### Fixed
+
+- Keep narrow incident popups and badges clear of map controls (#94, #285).
+- Use a native tile-provider selector to restore selection across Home Assistant frontend versions (#131, #291). Live Home Assistant save/reopen compatibility remains unverified.
+
+## [1.2.37] - 2026-12-09
+
+### Fixed
+
+- Use the canonical OSM tile host for explicitly selected OSM tiles (#287, #288). This does not prove resolution of the reporter's deployment-specific block.
+
 ## [1.2.36] - 2026-12-09
 
 ### Fixed
