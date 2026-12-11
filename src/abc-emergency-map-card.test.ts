@@ -83,6 +83,56 @@ async function flushMacrotasks(times = 5): Promise<void> {
   }
 }
 
+describe("ABCEmergencyMapCard unavailable basemap (#279)", () => {
+  it("does not instantiate a remote tile layer for a default card", async () => {
+    await import("./abc-emergency-map-card");
+    const card = document.createElement("abc-emergency-map-card") as ABCEmergencyMapCard;
+    card.setConfig({ type: "custom:abc-emergency-map-card" });
+    const layer = vi.fn();
+    const internals = card as unknown as { _map: unknown; _updateTileLayer: () => void; _basemapMessage?: string };
+    internals._map = { removeLayer: vi.fn() };
+    const original = (globalThis as unknown as { L?: unknown }).L;
+    (globalThis as unknown as { L: unknown }).L = { tileLayer: layer };
+    try {
+      internals._updateTileLayer();
+      expect(layer).not.toHaveBeenCalled();
+      expect(internals._basemapMessage).toContain("card settings");
+    } finally {
+      (globalThis as unknown as { L?: unknown }).L = original;
+      card.remove();
+    }
+  });
+
+  it("removes a failed configured layer and preserves the overlay map", async () => {
+    await import("./abc-emergency-map-card");
+    const card = document.createElement("abc-emergency-map-card") as ABCEmergencyMapCard;
+    card.setConfig({ type: "custom:abc-emergency-map-card", tile_provider: "osm" });
+    const remove = vi.fn();
+    const on = vi.fn();
+    const map = { removeLayer: vi.fn() };
+    const internals = card as unknown as { _map: unknown; _updateTileLayer: () => void; _basemapMessage?: string };
+    internals._map = map;
+    const tileLayer = vi.fn(() => ({ on, remove, addTo: vi.fn().mockReturnThis() }));
+    const original = (globalThis as unknown as { L?: unknown }).L;
+    (globalThis as unknown as { L: unknown }).L = { tileLayer };
+    try {
+      internals._updateTileLayer();
+      expect(on).toHaveBeenCalledWith("tileerror", expect.any(Function));
+      on.mock.calls.find(([event]) => event === "tileerror")?.[1]();
+      expect(remove).not.toHaveBeenCalled();
+      on.mock.calls.find(([event]) => event === "tileerror")?.[1]();
+      expect(remove).toHaveBeenCalledOnce();
+      expect(internals._map).toBe(map);
+      expect(internals._basemapMessage).toContain("card settings");
+      internals._updateTileLayer();
+      expect(tileLayer).toHaveBeenCalledTimes(1);
+    } finally {
+      (globalThis as unknown as { L?: unknown }).L = original;
+      card.remove();
+    }
+  });
+});
+
 describe("ABCEmergencyMapCard French map loading announcement (#135)", () => {
   it("localizes the loading status and its accessible label", async () => {
     await import("./abc-emergency-map-card");

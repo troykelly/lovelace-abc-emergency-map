@@ -134,7 +134,7 @@ without promising that all geometry fits. With no explicit zoom, they fit bounds
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
-| `tile_provider` | string | `osm` | Tile provider: `osm`, `cartodb`, `mapbox`, `custom` |
+| `tile_provider` | string | `none` | Tile provider: `none`, `osm`, `cartodb`, `mapbox`, `custom` |
 | `tile_url` | string | - | Custom tile URL template (when `tile_provider: custom`) |
 | `tile_attribution` | string | - | Custom tile attribution text |
 | `api_key` | string | - | API key for providers requiring authentication (Mapbox) |
@@ -148,10 +148,13 @@ without promising that all geometry fits. With no explicit zoom, they fit bounds
 
 | Provider | Description | API Key Required | Dark Mode |
 |----------|-------------|------------------|-----------|
-| `osm` | OpenStreetMap (default) | No | No |
-| `cartodb` | CartoDB Voyager tiles | No | Yes |
+| `none` | No background imagery (default); incident locations and polygons remain | No | Both |
+| `osm` | OpenStreetMap (explicit legacy choice; OSMF policy applies) | No | No |
+| `cartodb` | CARTO Voyager (explicit choice; check current provider terms) | No | Yes |
 | `mapbox` | Mapbox Streets | Yes | Yes |
 | `custom` | Your own tile server | Depends | Depends |
+
+**Migration and outages (#279):** Cards without `tile_provider` no longer contact an external tile server. They show a plain background with incident overlays and a single basemap notice. Existing explicit `tile_provider: osm` stays OSM; the card does not silently switch a configured provider. Explicit OSM requests use the canonical `https://tile.openstreetmap.org/{z}/{x}/{y}.png` template without subdomain rotation. The card uses Leaflet image tile requests and configures no cache-bypass headers; the browser controls the `Referer` header according to its referrer policy. The automated happy-dom fixture verifies the URL assigned to Leaflet's image tile and request configuration, but cannot observe browser-generated request headers or server responses. OSMF's [tile policy](https://operations.osmfoundation.org/policies/tiles/) requires attribution, browser Referer and normal HTTP caching, and permits a block without notice. The canonical host does not guarantee access or remove a server-side block. If a configured tile layer fails, the card removes it, keeps incidents visible and shows a notice; change provider settings or reload the card after service recovery. Choose and configure a tile service only when its terms permit your use. The card does not prefetch or cache tiles for offline use; browser HTTP caching and each provider's rules apply. External tile services receive map tile coordinates and browser request details, including the Referer per browser policy; `none` sends no basemap requests. Invalid provider names, absent Mapbox keys and missing custom URLs do not fall back to OSM. Home Assistant's [map_tiles integration](https://www.home-assistant.io/integrations/map_tiles/) serves HA's own maps on HA 2026.9+, but its internal API is not assumed to be a supported custom-card raster endpoint.
 
 ### Example: Mapbox Tiles
 
@@ -504,9 +507,9 @@ badge_position: bottom-right
 
 Detailed configuration for each tile provider.
 
-### OpenStreetMap (Default)
+### OpenStreetMap (explicit only)
 
-Free, no API key required:
+No API key is required, but the OSMF tile policy limits this best-effort service. Verify it permits your usage:
 
 ```yaml
 type: custom:abc-emergency-map-card
@@ -515,7 +518,7 @@ tile_provider: osm
 
 ### CartoDB
 
-Free with dark mode support:
+An explicit provider with dark mode support. Verify current provider terms before use:
 
 ```yaml
 type: custom:abc-emergency-map-card

@@ -27,12 +27,29 @@ describe("resolveTileProvider", () => {
     expect(resolved.subdomains).toBeUndefined();
   });
 
-  it("preserves explicit OSM subdomains", () => {
+  it("makes an unconfigured card unavailable without a remote request", () => {
+    expect(resolveTileProvider({ type: "custom:abc-emergency-map-card" }, false)).toMatchObject({
+      url: "",
+      issue: "unconfigured",
+    });
+  });
+
+  it("never substitutes OSM for invalid providers or missing credentials", () => {
+    const base = { type: "custom:abc-emergency-map-card" } as const;
+    expect(resolveTileProvider({ ...base, tile_provider: "unsupported" as never }, false)).toMatchObject({ url: "", issue: "unknown" });
+    expect(resolveTileProvider({ ...base, tile_provider: "mapbox" }, false)).toMatchObject({ url: "", issue: "missing-key" });
+    expect(resolveTileProvider({ ...base, tile_provider: "custom" }, false)).toMatchObject({ url: "", issue: "missing-url" });
+  });
+
+  it("resolves explicit OSM to the canonical host without subdomain rotation", () => {
     const config: ABCEmergencyMapCardConfig = {
       type: "custom:abc-emergency-map-card",
       tile_provider: "osm",
     };
 
-    expect(resolveTileProvider(config, false).subdomains).toEqual(["a", "b", "c"]);
+    const resolved = resolveTileProvider(config, false);
+    expect(resolved.url).toBe("https://tile.openstreetmap.org/{z}/{x}/{y}.png");
+    expect(resolved.subdomains).toBeUndefined();
+    expect(new URL(resolved.url.replace("{z}/{x}/{y}", "10/512/512")).host).toBe("tile.openstreetmap.org");
   });
 });

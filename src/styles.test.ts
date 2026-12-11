@@ -30,6 +30,14 @@ describe("narrow card popup sizing (#94)", () => {
   });
 });
 
+describe("tileless map canvas (#279)", () => {
+  it("targets the map and Leaflet classes on the same element", () => {
+    const css = styles.cssText;
+    expect(declarationsFor(css, ".map-container.leaflet-container")).toMatch(/background:\s*var\(--secondary-background-color/);
+    expect(declarationsFor(css, ".map-container .leaflet-container")).toBeUndefined();
+  });
+});
+
 describe("map stacking context (#97)", () => {
   const css = styles.cssText;
 
