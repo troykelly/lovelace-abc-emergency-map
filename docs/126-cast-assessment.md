@@ -132,8 +132,19 @@ counts above used the worktree's `dist/` through request interception.
 
 ## 7. Isolated browser cold-start evidence (2026-12-08)
 
-Base: `origin/main` at `e48d8c4` (v1.2.31). This is a test-only slice of
-acceptance checks 1 and 2 in #126; it changes no runtime code or UI.
+PR base: `origin/main` at `cbbf388` (v1.2.37). Provenance of the fixture
+evidence: the 2026-12-08 browser run recorded below was taken on an earlier
+`origin/main` at `e48d8c4` (v1.2.31). That run is not a claim about the
+current base, and the current base has not been re-verified by this section.
+This is a test-only slice of acceptance checks 1 and 2 in #126; it changes no
+runtime code or UI.
+
+Scope of this evidence: the isolated, hermetic local tile fixture (the card
+bundle plus local PNG tiles, with external requests aborted) is partially
+verified. It proves only the card's local startup path in headless Chrome.
+Live Home Assistant and Cast-device behaviour remain unverified: no live HA
+offline cold start was run against this fixture, and no Cast receiver or Cast
+frontend session was established (see section 5).
 
 The existing `test/browser/local-tiles.browser.test.ts` fixture serves the built
 single-file bundle and local PNG tiles. It returns 404 for HA's Leaflet assets
