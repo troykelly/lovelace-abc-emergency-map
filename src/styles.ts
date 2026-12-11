@@ -81,11 +81,12 @@ export const styles = css`
     text-overflow: ellipsis;
   }
 
-  /* Leaflet zoom bar (top 10px, 60px tall) and Fit control (10px gap, 30px) sit
-     at the top-left. The badge starts below them (#128). */
+  /* Reserve the left control column even when local/all and empty-state
+     controls grow taller than a short map (#94). */
   .map-wrapper > .badge-top-left {
-    top: 120px;
-    left: 8px;
+    top: 8px;
+    left: 120px;
+    max-width: calc(100% - 128px);
   }
 
   .map-wrapper > .badge-top-right {
@@ -93,9 +94,14 @@ export const styles = css`
     right: 8px;
   }
 
+  .map-wrapper:has(.basemap-status:not(.is-visually-hidden)) > .badge-top-right {
+    top: 112px;
+  }
+
   .map-wrapper > .badge-bottom-left {
     bottom: 28px;
-    left: 8px;
+    left: 120px;
+    max-width: calc(100% - 128px);
   }
 
   .map-wrapper > .badge-bottom-right {
@@ -127,18 +133,15 @@ export const styles = css`
     isolation: isolate;
   }
 
-  .map-wrapper:has(.basemap-status) > .badge-top-right {
-    top: 112px;
-  }
-
+  /* Keep the notice above map layers and controls when no incident popup is open. */
   .basemap-status {
     position: absolute;
     z-index: 1100;
     top: 12px;
-    left: 58px;
+    left: 120px;
     right: 12px;
     width: max-content;
-    max-width: min(400px, calc(100% - 70px));
+    max-width: min(400px, calc(100% - 132px));
     box-sizing: border-box;
     display: grid;
     gap: 3px;
@@ -151,6 +154,19 @@ export const styles = css`
     font-size: 14px;
     line-height: 1.35;
     pointer-events: none;
+  }
+
+  .basemap-status.is-visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
   }
 
   .basemap-status span {
@@ -348,6 +364,17 @@ export const styles = css`
     background: var(--card-background-color, white);
   }
 
+  .fit-control-explanation {
+    display: block;
+    padding: 6px 12px;
+    overflow-wrap: anywhere;
+    font-size: 11px;
+    line-height: 1.3;
+    white-space: normal;
+    background: var(--card-background-color, white);
+    color: var(--secondary-text-color, #666);
+  }
+
   /* Leaflet tooltip styling */
   .leaflet-tooltip {
     background: var(--card-background-color, white);
@@ -391,12 +418,33 @@ export const styles = css`
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 30px;
-    height: 30px;
+    min-width: 84px;
+    min-height: 44px;
+    padding: 0 8px;
+    border: 0;
+    border-bottom: 1px solid var(--divider-color, #ccc);
+    font: inherit;
+    font-size: 13px;
+    white-space: nowrap;
     background: var(--card-background-color, white) !important;
     color: var(--primary-text-color, #333) !important;
     text-decoration: none;
     cursor: pointer;
+  }
+
+  .fit-control-status:not([hidden]) {
+    display: block;
+    max-width: 84px;
+    padding: 4px;
+    font-size: 11px;
+    line-height: 1.3;
+    background: var(--card-background-color, white);
+    color: var(--primary-text-color, #333);
+  }
+
+  .fit-control-button:disabled {
+    cursor: default;
+    opacity: 0.6;
   }
 
   .fit-control-button:hover {
@@ -413,7 +461,8 @@ export const styles = css`
   .incident-popup {
     font-size: 13px;
     line-height: 1.5;
-    min-width: 180px;
+    min-width: 0;
+    overflow-wrap: anywhere;
     max-width: 300px;
   }
 
@@ -451,7 +500,8 @@ export const styles = css`
 
   .incident-popup-details {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, auto) minmax(0, 1fr);
+    overflow-wrap: anywhere;
     column-gap: 8px;
     margin: 4px 0;
   }
@@ -727,7 +777,7 @@ export const styles = css`
     }
 
     .incident-popup {
-      min-width: 150px;
+      min-width: 0;
       max-width: 250px;
     }
 
@@ -782,10 +832,6 @@ export const styles = css`
 
   /* Ensure minimum 44x44px touch targets for mobile */
   @media (pointer: coarse) {
-    .map-wrapper > .badge-top-left {
-      top: 160px; /* 44px controls: zoom bar plus Fit control end near 152px */
-    }
-
     .leaflet-control-zoom a {
       width: 44px !important;
       height: 44px !important;

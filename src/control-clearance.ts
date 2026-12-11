@@ -32,7 +32,20 @@ export type ClearanceMap = {
 const pendingSettledClear = new WeakMap<object, () => void>();
 
 /** Minimal popup surface the helpers need. */
-export type ClearancePopup = { getElement?: () => HTMLElement | undefined };
+export type ClearancePopup = {
+  getElement?: () => HTMLElement | undefined;
+  options?: { maxWidth?: number; minWidth?: number };
+  update?: () => unknown;
+};
+
+/** Re-measure on open and resize, not only when a layer is first bound. */
+export function refreshPopupSize(map: ClearanceMap, popup: ClearancePopup): void {
+  if (!popup.options || !popup.update) return;
+  const options = popupAutoPanOptions(map);
+  popup.options.maxWidth = options.maxWidth ?? 260;
+  popup.options.minWidth = options.minWidth ?? 200;
+  popup.update();
+}
 
 /** True when the map width is at or below NARROW_MAP_WIDTH_PX (#98, #208, #209). */
 export function isNarrowMap(map: ClearanceMap): boolean {
@@ -49,10 +62,19 @@ export function popupAutoPanOptions(map: ClearanceMap): {
   autoPanPaddingTopLeft: [number, number];
   autoPanPaddingBottomRight: [number, number];
   autoPan?: false;
+  maxWidth?: number;
+  minWidth?: number;
 } {
   const narrow = isNarrowMap(map);
   const top = narrow ? POPUP_AUTOPAN_TOP_NARROW_PX : POPUP_AUTOPAN_TOP_PX;
+  const container = map.getContainer?.();
+  const control = container?.querySelector?.(".fit-control");
+  const available = narrow && container && control
+    ? container.getBoundingClientRect().right - control.getBoundingClientRect().right - CONTROL_CLEARANCE_PX - 8 - 26
+    : 260;
+  const width = Math.max(100, Math.min(260, Math.floor(available)));
   return {
+    ...(narrow && width < 260 ? { maxWidth: width, minWidth: Math.min(200, width) } : {}),
     autoPanPaddingTopLeft: [POPUP_AUTOPAN_PADDING_LEFT_PX, top],
     autoPanPaddingBottomRight: POPUP_AUTOPAN_PADDING_BOTTOM_RIGHT,
     ...(narrow ? { autoPan: false as const } : {}),
@@ -64,13 +86,17 @@ export function popupAutoPanOptions(map: ClearanceMap): {
  * column horizontally (#98 r3), then vertically at narrow width (#208).
  */
 export function clearControlColumn(map: ClearanceMap, popup: ClearancePopup): void {
+  refreshPopupSize(map, popup);
   const popupEl = popup.getElement?.();
   const container = map.getContainer?.();
   if (!popupEl || !container) return;
   const mapRect = container.getBoundingClientRect();
   const popupRect = popupEl.getBoundingClientRect();
   // Column right edge in container coordinates, from the open-time layout.
-  const columnRight = CONTROL_COLUMN_RIGHT_PX + CONTROL_CLEARANCE_PX;
+  const control = container.querySelector?.(".fit-control");
+  const measuredRight = control?.getBoundingClientRect().right;
+  const columnRight = Math.max(CONTROL_COLUMN_RIGHT_PX,
+    measuredRight === undefined ? 0 : measuredRight - mapRect.left) + CONTROL_CLEARANCE_PX;
   const popupLeftInMap = popupRect.left - mapRect.left;
   const shortfall = columnRight - popupLeftInMap;
   if (shortfall > 0) {
@@ -162,4 +188,5 @@ function panPopupBelowFitControl(map: ClearanceMap, popupEl: HTMLElement): void 
     // moves below the control.
     map.panBy([0, -delta], { animate: false });
   }
+
 }

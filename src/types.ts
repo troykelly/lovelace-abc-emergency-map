@@ -137,6 +137,8 @@ export interface ABCEmergencyMapCardConfig extends LovelaceCardConfig {
   zone_border_opacity?: number;
   /** Whether to auto-fit bounds to show all entities/zones on load (default: true) */
   auto_fit?: boolean;
+  /** Exact event_type values excluded from automatic/local camera fit only (opt-in). */
+  fit_excluded_event_types?: string[];
   /** Padding for fit bounds in pixels [vertical, horizontal] or single value (default: 50) */
   fit_padding?: number | [number, number];
   /** Maximum zoom level when auto-fitting bounds (default: 17) */
