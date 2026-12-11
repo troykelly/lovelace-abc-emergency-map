@@ -81,6 +81,7 @@ export class ABCEmergencyMapCard extends LitElement {
   /** Current tile provider configuration for change detection */
   private _currentTileConfig?: TileProviderConfig;
   @state() private _basemapMessage?: string;
+  @state() private _popupOpen = false;
   private _failedTileUrl?: string;
   private _tileErrors = 0;
 
@@ -283,7 +284,7 @@ export class ABCEmergencyMapCard extends LitElement {
         >
           ${this._renderMapContent()}
           ${this._basemapMessage && this._loadingState === "ready"
-            ? html`<div class="basemap-status" role="status" aria-live="polite" data-testid="basemap-status">
+            ? html`<div class="basemap-status ${this._popupOpen ? "is-visually-hidden" : ""}" role="status" aria-live="polite" data-testid="basemap-status">
                 <strong>Basemap unavailable</strong>
                 <span>${this._basemapMessage}</span>
               </div>`
@@ -339,6 +340,13 @@ export class ABCEmergencyMapCard extends LitElement {
     this._listOpenerId = id;
     if (this._markerManager?.openMarkerPopup(id)) return;
     this._incidentManager?.openPolygonPopup(id);
+  }
+
+  /** Keeps basemap announcements in the accessibility tree while giving popups visual priority. */
+  private _bindPopupLifecycle(): void {
+    if (!this._map) return;
+    this._map.on("popupopen", () => { this._popupOpen = true; });
+    this._map.on("popupclose", () => { this._popupOpen = false; this._restoreListFocus(); });
   }
 
   /** Returns focus to the list row that opened the popup, if it is still rendered. */
@@ -828,8 +836,7 @@ export class ABCEmergencyMapCard extends LitElement {
       // Initialize incident polygon manager for ABC Emergency
       this._incidentManager = new IncidentPolygonManager(this._map, this._config!);
 
-      // Return focus to the list row when its popup closes (#122)
-      this._map.on("popupclose", () => this._restoreListFocus());
+      this._bindPopupLifecycle();
 
       // Set up zoom event listener for marker visibility control
       if (this._config?.marker_min_zoom !== undefined) {

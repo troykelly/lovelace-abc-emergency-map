@@ -46,6 +46,18 @@ describe("map stacking context (#97)", () => {
     expect(block).toBeDefined();
     expect(block).toMatch(/isolation:\s*isolate/);
   });
+
+  it("keeps the visible notice above map layers and clips it visually without removing it from AT (#94)", () => {
+    const notice = declarationsFor(css, ".basemap-status");
+    const clipped = declarationsFor(css, ".basemap-status.is-visually-hidden");
+    const badge = declarationsFor(css, ".map-wrapper:has(.basemap-status:not(.is-visually-hidden)) > .badge-top-right");
+    expect(notice).toMatch(/z-index:\s*1100/);
+    expect(notice).toMatch(/pointer-events:\s*none/);
+    expect(clipped).toMatch(/clip-path:\s*inset\(50%\)/);
+    expect(clipped).toMatch(/position:\s*absolute/);
+    expect(css).not.toMatch(/basemap-status[^}]*display:\s*none/);
+    expect(badge).toMatch(/top:\s*112px/);
+  });
 });
 
 /** Declarations for a selector inside the first @media block matching `media`. */

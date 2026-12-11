@@ -94,6 +94,10 @@ export const styles = css`
     right: 8px;
   }
 
+  .map-wrapper:has(.basemap-status:not(.is-visually-hidden)) > .badge-top-right {
+    top: 112px;
+  }
+
   .map-wrapper > .badge-bottom-left {
     bottom: 28px;
     left: 120px;
@@ -129,18 +133,15 @@ export const styles = css`
     isolation: isolate;
   }
 
-  .map-wrapper:has(.basemap-status) > .badge-top-right {
-    top: 112px;
-  }
-
+  /* Keep the notice above map layers and controls when no incident popup is open. */
   .basemap-status {
     position: absolute;
     z-index: 1100;
     top: 12px;
-    left: 58px;
+    left: 120px;
     right: 12px;
     width: max-content;
-    max-width: min(400px, calc(100% - 70px));
+    max-width: min(400px, calc(100% - 132px));
     box-sizing: border-box;
     display: grid;
     gap: 3px;
@@ -153,6 +154,19 @@ export const styles = css`
     font-size: 14px;
     line-height: 1.35;
     pointer-events: none;
+  }
+
+  .basemap-status.is-visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
   }
 
   .basemap-status span {

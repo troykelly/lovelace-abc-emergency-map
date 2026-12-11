@@ -89,6 +89,30 @@ describe("issue #94 Gate 2 regressions", () => {
     expect(explanation?.closest(".map-wrapper")).toBeNull();
   });
 
+  it("toggles the announcement's visual suppression with Leaflet popup lifecycle", async () => {
+    const card = await makeCard();
+    const handlers: Record<string, () => void> = {};
+    const internal = card as unknown as {
+      _map: { on: (event: string, callback: () => void) => void };
+      _popupOpen: boolean;
+      _basemapMessage?: string;
+      _loadingState: string;
+      _restoreListFocus: () => void;
+      _bindPopupLifecycle: () => void;
+    };
+    internal._map = { on: (event, callback) => { handlers[event] = callback; } };
+    internal._restoreListFocus = vi.fn();
+    internal._basemapMessage = "Tiles unavailable";
+    internal._loadingState = "ready";
+    internal._bindPopupLifecycle();
+    handlers.popupopen();
+    expect(internal._popupOpen).toBe(true);
+    handlers.popupclose();
+    expect(internal._popupOpen).toBe(false);
+    expect(internal._restoreListFocus).toHaveBeenCalledOnce();
+    (internal as unknown as { _map?: object })._map = undefined;
+  });
+
   it("centres an offscreen incident before opening its list popup", async () => {
     const card = await makeCard();
     const events: string[] = [];
