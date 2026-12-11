@@ -29,6 +29,7 @@ import { IncidentPolygonManager } from "./incident-polygons";
 import { IncidentBadgeTracker, badgeLabel, resolveBadgePosition, type IncidentBadgeState } from "./incident-badge";
 import { DEFAULT_SHOW_BADGE, DEFAULT_SHOW_NEW_INDICATOR } from "./types";
 import { buildIncidentRows, isIncidentListEnabled, renderIncidentList, type IncidentListRow } from "./incident-list";
+import { cardNumber, french } from "./ha-locale";
 import { StateUpdateTracker, type StateChangedEventLike } from "./state-update-tracker";
 import { StateEventSubscription } from "./state-event-subscription";
 import { VisibilityGate } from "./visibility-gate";
@@ -41,6 +42,7 @@ import type { Map as LeafletMap, TileLayer } from "leaflet";
 
 // The editor loads on demand through the loader (#137).
 import "./editor-loader";
+import "./emergency-overview";
 import { EDITOR_LOADER_TAG } from "./editor-loader";
 
 // Note: The global L declaration is in leaflet-types.d.ts
@@ -68,12 +70,17 @@ export class ABCEmergencyMapCard extends LitElement {
 
   /** Leaflet map instance */
   private _map?: LeafletMap;
+  /** HA can move a card between columns without destroying the card (#203). */
+  private _disconnectTimer?: number;
 
   /** Tile layer instance */
   private _tileLayer?: TileLayer;
 
   /** Current tile provider configuration for change detection */
   private _currentTileConfig?: TileProviderConfig;
+  @state() private _basemapMessage?: string;
+  private _failedTileUrl?: string;
+  private _tileErrors = 0;
 
   /** Entity marker manager */
   private _markerManager?: EntityMarkerManager;
@@ -232,7 +239,7 @@ export class ABCEmergencyMapCard extends LitElement {
     }
 
     const themeClass = this._currentDarkMode ? "theme-dark" : "theme-light";
-    const cardTitle = this._config.title || "Map";
+    const cardTitle = this._config.title || (french(this.hass?.locale) ? "Carte" : "Map");
 
     return html`
       <ha-card class="${themeClass}">
@@ -242,7 +249,7 @@ export class ABCEmergencyMapCard extends LitElement {
           class="skip-link"
           @click=${this._handleSkipLink}
         >
-          Skip map content
+          ${french(this.hass?.locale) ? "Ignorer le contenu de la carte" : "Skip map content"}
         </a>
 
         ${this._config.title
@@ -253,7 +260,7 @@ export class ABCEmergencyMapCard extends LitElement {
           `
           : ""}
         ${this._sourceStatusMessage
-          ? html`<div class="source-status" role="status" data-testid="source-status" data-state="${this._sourceStatusState ?? ""}">
+          ? html`<div class="source-status" part="source-status source-status-${this._sourceStatusState ?? "none"}" role="status" data-testid="source-status" data-state="${this._sourceStatusState ?? ""}">
               <ha-icon aria-hidden="true" icon="${sourceStatusIcon(this._sourceStatusState)}"></ha-icon>
               <span>${this._sourceStatusMessage}</span>
             </div>`
@@ -261,12 +268,18 @@ export class ABCEmergencyMapCard extends LitElement {
         <div
           class="map-wrapper"
           role="region"
-          aria-label="${cardTitle}"
+          aria-label=${cardTitle}
         >
           ${this._renderMapContent()}
+          ${this._basemapMessage && this._loadingState === "ready"
+            ? html`<div class="basemap-status" role="status" aria-live="polite" data-testid="basemap-status">
+                <strong>Basemap unavailable</strong>
+                <span>${this._basemapMessage}</span>
+              </div>`
+            : ""}
           ${this._renderBadge()}
         </div>
-        ${renderIncidentList(this._config, this._incidentRows, (id) => this._selectIncident(id), this._incidentOverflow)}
+        ${renderIncidentList(this._config, this._incidentRows, (id) => this._selectIncident(id), this._incidentOverflow, this.hass?.locale, this.hass?.config?.time_zone)}
 
         <!-- Live region for screen reader announcements -->
         <div
@@ -325,9 +338,12 @@ export class ABCEmergencyMapCard extends LitElement {
     const showNew = this._config?.show_new_indicator ?? DEFAULT_SHOW_NEW_INDICATOR;
     const position = resolveBadgePosition(this._config?.badge_position);
     const label = badgeLabel(this._badgeState, showNew);
-    const accessibleName = label.newText
-      ? `${label.count} incidents, ${label.newText}`
-      : `${label.count} incidents`;
+    const isFrench = french(this.hass?.locale);
+    const count = cardNumber(this._badgeState.count, this.hass?.locale);
+    const newText = label.newText && isFrench ? `+${cardNumber(this._badgeState.newCount, this.hass?.locale)} nouveau${this._badgeState.newCount === 1 ? "" : "x"}` : label.newText;
+    const accessibleName = isFrench
+      ? `${count} incident${this._badgeState.count === 1 ? "" : "s"}${newText ? `, ${newText}` : ""}`
+      : label.newText ? `${label.count} incidents, ${label.newText}` : `${label.count} incidents`;
 
     return html`
       <div
@@ -335,9 +351,9 @@ export class ABCEmergencyMapCard extends LitElement {
         role="status"
         aria-label="${accessibleName}"
       >
-        <span class="badge-count" aria-hidden="true">${label.count}</span>
-        ${label.newText
-          ? html`<span class="badge-new" aria-hidden="true">${label.newText}</span>`
+        <span class="badge-count" aria-hidden="true">${count}</span>
+        ${newText
+          ? html`<span class="badge-new" aria-hidden="true">${newText}</span>`
           : ""}
       </div>
     `;
@@ -352,10 +368,10 @@ export class ABCEmergencyMapCard extends LitElement {
     switch (this._loadingState) {
       case "loading":
         return html`
-          <div class="loading-container" role="status" aria-label="Loading map">
+          <div class="loading-container" role="status" aria-label=${french(this.hass?.locale) ? "Chargement de la carte" : "Loading map"}>
             <ha-circular-progress indeterminate></ha-circular-progress>
             <div class="loading-text">
-              Loading map${inCast ? " (Cast mode)" : ""}...
+              ${french(this.hass?.locale) ? `Chargement de la carte${inCast ? " (mode Cast)" : ""}…` : `Loading map${inCast ? " (Cast mode)" : ""}...`}
             </div>
           </div>
         `;
@@ -364,16 +380,16 @@ export class ABCEmergencyMapCard extends LitElement {
           <div class="error-container" role="alert">
             <ha-icon icon="mdi:alert-circle" aria-hidden="true"></ha-icon>
             <div class="error-text">
-              ${this._errorMessage || "Failed to load map"}
+              ${this._errorMessage || (french(this.hass?.locale) ? "Échec du chargement de la carte" : "Failed to load map")}
             </div>
             ${inCast
               ? html`
                   <div class="error-hint">
-                    For Cast devices, consider using the built-in map card.
+                    ${french(this.hass?.locale) ? "Sur les appareils Cast, utilisez la carte intégrée." : "For Cast devices, consider using the built-in map card."}
                   </div>
                 `
               : ""}
-            <mwc-button @click=${this._retryLoad}>Retry</mwc-button>
+            <mwc-button @click=${this._retryLoad}>${french(this.hass?.locale) ? "Réessayer" : "Retry"}</mwc-button>
           </div>
         `;
       case "ready":
@@ -383,7 +399,7 @@ export class ABCEmergencyMapCard extends LitElement {
             class="map-container"
             id="map"
             role="application"
-            aria-label="Interactive emergency map. Use arrow keys to pan, plus and minus to zoom."
+            aria-label=${french(this.hass?.locale) ? "Carte d’urgence interactive. Utilisez les flèches pour déplacer la carte, plus et moins pour zoomer." : "Interactive emergency map. Use arrow keys to pan, plus and minus to zoom."}
             tabindex="0"
             @keydown=${this._handleMapKeydown}
           ></div>
@@ -523,13 +539,23 @@ export class ABCEmergencyMapCard extends LitElement {
       }
       this._ensureNativeSourceSubscription();
       const stateChanged = this._stateTracker?.consume() ?? !previousHass;
+      const localeChanged = previousHass && (
+        previousHass.formatEntityName !== this.hass.formatEntityName ||
+        previousHass.locale?.language !== this.hass.locale?.language ||
+        previousHass.locale?.number_format !== this.hass.locale?.number_format ||
+        previousHass.locale?.date_format !== this.hass.locale?.date_format ||
+        previousHass.locale?.time_format !== this.hass.locale?.time_format ||
+        previousHass.locale?.time_zone !== this.hass.locale?.time_zone ||
+        previousHass.config?.time_zone !== this.hass.config?.time_zone
+      );
       const themeChanged = this._isDarkMode() !== this._currentDarkMode;
 
       if (themeChanged) {
         this._checkThemeChange();
         this._updateTileLayer();
       }
-      if (stateChanged) {
+      if (localeChanged) this._zoneManager?.updateLocale(this.hass.locale);
+      if (stateChanged || localeChanged) {
         // Skip the redraw while hidden; a deferred refresh runs on show (#93).
         if (this._visibilityGate.request()) {
           this._updateMapData();
@@ -627,11 +653,20 @@ export class ABCEmergencyMapCard extends LitElement {
   public disconnectedCallback(): void {
     super.disconnectedCallback();
     this._removeThemeListener();
-    this._stateEventSubscription.stop();
-    this._stateEventConnection = undefined;
-    this._stateTracker = undefined;
     this._unobserveVisibility();
-    this._cleanup();
+    if (this._disconnectTimer !== undefined) window.clearTimeout(this._disconnectTimer);
+    // HA rebuilds dashboard columns on state changes. A card moved between
+    // columns disconnects and reconnects in the same turn: keep its Leaflet
+    // layers and open popup instead of tearing down an unchanged incident.
+    this._disconnectTimer = window.setTimeout(() => {
+      this._disconnectTimer = undefined;
+      if (!this.isConnected) {
+        this._stateEventSubscription.stop();
+        this._stateEventConnection = undefined;
+        this._stateTracker = undefined;
+        this._cleanup();
+      }
+    }, 0);
   }
 
   /**
@@ -640,6 +675,19 @@ export class ABCEmergencyMapCard extends LitElement {
    */
   public connectedCallback(): void {
     super.connectedCallback();
+    if (this._disconnectTimer !== undefined) {
+      window.clearTimeout(this._disconnectTimer);
+      this._disconnectTimer = undefined;
+      // A buffered state event can arrive while HA moves the card. Its current
+      // hass snapshot is the source of truth after the card reconnects (#203).
+      if (this._map && this.hass && this._config) {
+        if (this._stateEventConnection !== this.hass.connection) this._configureStateTracker(this.hass);
+        this._ensureNativeSourceSubscription();
+        // Do not consume pending events here: HA can publish the new hass
+        // snapshot after reconnect, and updated() must still see that event.
+        this._updateMapData();
+      }
+    }
 
     // Add theme change listener
     this._addThemeListener();
@@ -748,7 +796,7 @@ export class ABCEmergencyMapCard extends LitElement {
       this._markerManager = new EntityMarkerManager(this._map);
 
       // Initialize zone renderer (zones render below markers)
-      this._zoneManager = new ZoneManager(this._map, this._config!);
+      this._zoneManager = new ZoneManager(this._map, this._config!, this.hass?.locale);
 
       // Initialize bounds manager for auto-fit functionality
       this._boundsManager = new BoundsManager(this._map, this._config!);
@@ -892,6 +940,23 @@ export class ABCEmergencyMapCard extends LitElement {
 
     const darkMode = this._isDarkMode();
     const tileConfig = resolveTileProvider(this._config, darkMode);
+    if (tileConfig.url !== this._currentTileConfig?.url) {
+      this._failedTileUrl = undefined;
+      this._tileErrors = 0;
+    }
+
+    if (!tileConfig.url || this._failedTileUrl === tileConfig.url) {
+      this._tileLayer?.remove();
+      this._tileLayer = undefined;
+      this._currentTileConfig = tileConfig;
+      const reason = tileConfig.issue === "missing-key" ? "The selected provider needs an API key. Add it in card settings."
+        : tileConfig.issue === "missing-url" ? "The custom provider needs a valid tile URL in card settings."
+        : tileConfig.issue === "unknown" ? "The tile provider is not recognized. Choose a supported provider in card settings."
+        : this._failedTileUrl ? "The selected tile provider did not respond. Check its access and card settings."
+        : "No streets are shown. Choose a supported tile provider in card settings.";
+      this._basemapMessage = reason;
+      return;
+    }
 
     // Skip update if tile config hasn't changed
     if (
@@ -908,14 +973,26 @@ export class ABCEmergencyMapCard extends LitElement {
     }
 
     // Create new tile layer with resolved configuration
-    this._tileLayer = L.tileLayer(tileConfig.url, {
+    const layer = L.tileLayer(tileConfig.url, {
       attribution: tileConfig.attribution,
       maxZoom: tileConfig.maxZoom,
       // Omit undefined so Leaflet can apply its default subdomain list.
       ...(tileConfig.subdomains !== undefined
         ? { subdomains: tileConfig.subdomains }
         : {}),
-    }).addTo(this._map);
+    });
+    layer.on("tileload", () => { this._tileErrors = 0; });
+    layer.on("tileerror", () => {
+      // One missing regional tile or transient connection error must not
+      // remove a usable provider. Repeated failures stop further requests.
+      if (this._tileLayer !== layer || ++this._tileErrors < 2) return;
+      this._failedTileUrl = tileConfig.url;
+      layer.remove();
+      this._tileLayer = undefined;
+      this._basemapMessage = "The selected tile provider did not respond. Check its access and card settings.";
+    });
+    this._tileLayer = layer.addTo(this._map);
+    this._basemapMessage = undefined;
 
     // Store current config for change detection
     this._currentTileConfig = tileConfig;
@@ -1194,7 +1271,7 @@ export class ABCEmergencyMapCard extends LitElement {
     }
 
     if (this._markerManager) {
-      this._markerManager.updateMarkers(entitiesForMarkers);
+      this._markerManager.updateMarkers(entitiesForMarkers, this._config, this.hass.locale, this.hass.config?.time_zone);
       // Apply zoom-based visibility to newly created markers
       this._updateMarkerZoomVisibility();
 
@@ -1203,8 +1280,11 @@ export class ABCEmergencyMapCard extends LitElement {
       if (newCount !== this._previousMarkerCount) {
         this._previousMarkerCount = newCount;
         if (newCount > 0) {
+          const isFrench = french(this.hass.locale);
           const plural = newCount === 1 ? "marker" : "markers";
-          this._announceChange(`${newCount} entity ${plural} displayed`);
+          this._announceChange(isFrench
+            ? `${cardNumber(newCount, this.hass.locale)} repère${newCount === 1 ? "" : "s"} affiché${newCount === 1 ? "" : "s"}`
+            : `${newCount} entity ${plural} displayed`);
         }
       }
     }

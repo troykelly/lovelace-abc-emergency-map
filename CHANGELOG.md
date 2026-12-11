@@ -7,6 +7,56 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.36] - 2026-12-09
+
+### Fixed
+
+- Avoid blank maps when public tiles are blocked or unavailable by defaulting to a themed background without remote tiles; incident overlays remain visible (#279).
+
+## [1.2.35] - 2026-12-09
+
+### Fixed
+
+- Use Home Assistant display names for tracked entities and source choices, while keeping explicit names and compatibility with older Home Assistant versions (#135, #274).
+- Format card-owned labels, numbers, units and dates with Home Assistant language and number/date preferences, including system number formatting and date-field order. Preserve agency-provided warning text unchanged (#135, #274).
+
+### Changed
+
+- Recommend the Home Assistant Marketplace Add from link path and clarify legacy HACS, automatic migration, manual installation and duplicate-resource cleanup (#137, #276).
+
+## [1.2.34] - 2026-12-08
+
+### Fixed
+
+- Preserve pending incident updates when the card moves (#273).
+
+### Changed
+
+- Correct the Marketplace ZIP size baseline (#272).
+- Update GitHub Actions checkout from v6 to v7 and setup-node from v6 to v7 (#263, #264).
+- Update development dependencies (#265).
+
+## [1.2.33] - 2026-12-08
+
+### Added
+
+- **Document and test the Marketplace ZIP and legacy layouts** - Add migration and size notes (`docs/marketplace-zip.md`) and a browser test that simulates a chunk-name update; existing tests already serve both layouts at non-root URLs (#137, #268). The ZIP and lazy editor shipped in v1.2.30 and v1.2.31.
+  - Sizes measured on the v1.2.31 and v1.2.32 releases, not v1.2.33: the ZIP editor chunk is 21.7 KB raw / 5.3 KB gzip; ZIP first-paint transfer grew by 16.4 KB raw / 5.2 KB gzip from v1.2.31 to v1.2.32.
+  - Partial: after a chunk-name change, an old tab that has not yet opened its editor may request a chunk the new release may not serve (not reproduced or fixed). An actual Marketplace install, live Home Assistant checks of both layouts and the Marketplace minimum version are unverified; lazy local map assets remain open in #126.
+
+### Changed
+
+- **Upgrade production dependencies** - Update `home-assistant-js-websocket` to 9.9.0 and Lit to 3.3.3 (#266).
+
+## [1.2.32] - 2026-12-08
+
+### Added
+
+- **Show incident source details in map popups** - Display the issuing agency, warning level and source time for point and polygon incidents. Unknown severity uses neutral grey; incident point markers use severity colours. On narrow maps, pan without zooming so polygon lower and side edges stay visible beneath the popup, when the polygon fits (#116, #260).
+  - Partial: the popup can cover part of the polygon's top edge, and unknown distance/severity wording needs follow-up (#116).
+- **Add an Emergency overview dashboard section** - Show tracked-location containment and map health with diagnostics, safe unknown states and manual-section conversion. Automatic sections require Home Assistant 2026.11+ (#138, #259).
+  - Partial: HA 2026.11.x, HA OS/container, screen-reader output, unavailable-list runtime behavior and real source-problem states on incomplete maps remain unverified; one incident-ID mismatch is unexplained. #138 remains open until production.
+
 ## [1.2.31] - 2026-12-08
 
 ### Added

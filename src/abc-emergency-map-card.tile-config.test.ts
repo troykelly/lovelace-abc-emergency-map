@@ -103,7 +103,7 @@ function tileLayerUrls(map: unknown): string[] {
     .map((layer) => (layer as { _url: string })._url);
 }
 
-const OSM_URL = "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
+const OSM_URL = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 const CARTO_HINT = "cartocdn";
 
 describe("ABCEmergencyMapCard tile config applies on setConfig (#124)", () => {

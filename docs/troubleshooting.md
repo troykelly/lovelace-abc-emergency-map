@@ -38,12 +38,13 @@ Common issues and their solutions for the ABC Emergency Map Card.
 2. **Verify resource is loaded**
    - Go to **Settings** > **Dashboards** > **Resources**
    - Check that `abc-emergency-map-card.js` is listed
-   - Verify the URL is correct
+   - Check that there is only one resource for the card, of type **JavaScript module**.
+   - If you manage resources in YAML, check the entry under `lovelace.resources` instead.
 
-3. **Check HACS installation**
-   - Open HACS > Frontend
-   - Verify "ABC Emergency Map Card" shows as installed
-   - Try reinstalling if issues persist
+3. **Check the installation method**
+   - Marketplace: Open **Settings** > **Marketplace** and confirm that **ABC Emergency Map Card** shows as installed. For a new install, use **Add from link**; the card is not in the catalog.
+   - Legacy HACS: Open **HACS** and confirm that **ABC Emergency Map Card** shows as downloaded.
+   - Manual: Check that the standalone JavaScript file exists under `www` in your Home Assistant configuration directory.
 
 4. **Check browser console**
    - Press `F12` to open Developer Tools
@@ -58,19 +59,14 @@ Common issues and their solutions for the ABC Emergency Map Card.
 
 **Solutions:**
 
-1. **Check resource URL:**
-   ```yaml
-   # Correct format
-   resources:
-     - url: /hacsfiles/abc-emergency-map-card/abc-emergency-map-card.js
-       type: module
-   ```
+1. **Check the resource URL for your installation:**
+   - Marketplace: Use the URL registered by Marketplace or shown in the install dialog. It starts with `/local/community/lovelace-abc-emergency-map/abc-emergency-map-card.js`.
+   - Legacy HACS: Use the `/hacsfiles/` URL shown by HACS. On a migrated system, follow the Home Assistant repair if it asks you to update an old YAML resource URL.
+   - Manual: Use the URL that matches your file under `www`. The [manual installation guide](getting-started.md#manual-installation) uses `/local/abc-emergency-map-card.js`.
 
-2. **Clear browser cache completely:**
-   - Chrome: Settings > Privacy > Clear browsing data > Cached images and files
+2. **Reload the dashboard tab.** If the error occurs after you update, reload before you open the card editor again.
 
-3. **Restart Home Assistant:**
-   - Sometimes required after HACS installations
+3. **Check for a Home Assistant repair.** Restart if Home Assistant could not serve resources because the `www` directory was created after startup.
 
 ---
 
@@ -186,7 +182,7 @@ Common issues and their solutions for the ABC Emergency Map Card.
 4. **Custom tile URL incorrect**
    ```yaml
    # Verify URL format
-   tile_url: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+   tile_url: "https://tiles.example.org/{z}/{x}/{y}.png"  # Replace with your permitted server
    ```
 
 ### Wrong Location Displayed
@@ -531,7 +527,7 @@ With no network, a card that is configured with a local tile URL starts and draw
 
 ### Map tiles (the map background)
 
-The basemap tiles are fetched from a network tile provider (OpenStreetMap, or CARTO for the light and dark basemaps). Without the network, the map shows incidents and polygons over a blank background. The card does not serve tiles itself.
+The default card sends no tile requests and shows incidents and polygons over a blank background. An explicitly configured tile provider can fetch network tiles. If a configured provider refuses access or fails, the card removes its tiles and shows a basemap notice; it does not switch to OSM. The card does not serve tiles itself.
 
 To keep a basemap offline, run a local tile server and configure the card's tile provider to point at it. The card does not ship tiles.
 

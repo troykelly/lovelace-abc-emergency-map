@@ -21,6 +21,50 @@ Complete reference for all ABC Emergency Map Card configuration options.
 
 ---
 
+## Emergency overview automatic section (HA 2026.11+)
+
+Load the card resource, reload the browser, then add a section in a **Sections** view.
+Select **Automatic section → Community sections → Emergency overview**. Select exactly
+one ABC Emergency instance. No instance is selected automatically, including in previews.
+Duplicate titles end with “ID …” and the last characters of the entry ID. The selected identity persists when
+the entry title changes; a removed entry never falls back to another instance.
+
+The section uses a native total-incident tile and the existing map. Total incidents and
+the map badge can differ (containment-only incidents, visibility, or missing entities).
+The map only uses visible entities linked to the selected entry in the entity registry;
+it never uses source-name matching. Registry access, an enabled visible count sensor,
+and current state access are required. Missing registry permissions show setup guidance.
+Hidden or unresolved incidents are not named; an incomplete-map diagnostic explains omissions.
+
+Containment uses **Yes**, **No**, or **Unknown**, never “Safe”. State instances show
+**Not applicable (state instance)**. Unknown or inconsistent location/containment data
+withholds the map and count to prevent stale location snapshots. Count sensor failure
+also withholds both. A valid zero remains a valid empty state. Follow official advice;
+“No” is not a safety guarantee.
+
+HA manages add, reload, removal and convert-to-manual. Manual conversion preserves a
+live overview card with the selected registry identity; it does not freeze incident data.
+The converted card has no visual instance picker. To change the instance, edit
+`config_entry_id` in the card YAML, or delete the section and add the automatic section again.
+The standalone map remains available on older HA. The automatic-section lifecycle needs
+HA 2026.11+; the repository's HA 2026.2.3 test sidecar cannot exercise it.
+
+Advanced YAML in a sections view:
+
+```yaml
+sections:
+  - strategy:
+      type: custom:abc-emergency-overview
+      config_entry_id: YOUR_CONFIG_ENTRY_ID
+      last_known_title: Home # optional historical label if the entry disappears
+```
+
+## Display names and locale
+
+Device tracker and person marker titles use Home Assistant's contextual display name when its helper is available. Older Home Assistant versions use the entity's `friendly_name`, then its entity ID. Incident headlines remain the agency's original `friendly_name`; a registry rename never replaces an agency warning. Entity IDs remain visible in marker popups to distinguish identical names.
+
+The card uses Home Assistant user locale for French popup and incident-list labels, numeric details and timestamps. It respects the 12/24-hour preference and the server timezone when selected; local timezone mode follows the browser. If no user locale is available, source timestamps retain their original explicit UTC display. The original agency headline, warning text, status and source name remain unchanged. Other languages currently use English card-owned labels, while numeric and timestamp formats follow the user locale. Native source choices keep their raw source names as stable configuration values.
+
 ## Core Settings
 
 Basic configuration options for the card.
@@ -55,7 +99,7 @@ Configure the map appearance and behavior.
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
-| `tile_provider` | string | `osm` | Tile provider: `osm`, `cartodb`, `mapbox`, `custom` |
+| `tile_provider` | string | `none` | Tile provider: `none`, `osm`, `cartodb`, `mapbox`, `custom` |
 | `tile_url` | string | - | Custom tile URL template (when `tile_provider: custom`) |
 | `tile_attribution` | string | - | Custom tile attribution text |
 | `api_key` | string | - | API key for providers requiring authentication (Mapbox) |
@@ -68,10 +112,13 @@ Configure the map appearance and behavior.
 
 | Provider | Description | API Key Required | Dark Mode |
 |----------|-------------|------------------|-----------|
-| `osm` | OpenStreetMap (default) | No | No |
-| `cartodb` | CartoDB Voyager tiles | No | Yes |
+| `none` | No background imagery (default); incident locations and polygons remain | No | Both |
+| `osm` | OpenStreetMap (explicit legacy choice; OSMF policy applies) | No | No |
+| `cartodb` | CARTO Voyager (explicit choice; check current provider terms) | No | Yes |
 | `mapbox` | Mapbox Streets | Yes | Yes |
 | `custom` | Your own tile server | Depends | Depends |
+
+**Migration and outages (#279):** Cards without `tile_provider` no longer contact an external tile server. They show a plain background with incident overlays and a single basemap notice. Existing explicit `tile_provider: osm` stays OSM; the card does not silently switch a configured provider. Explicit OSM requests use the canonical `https://tile.openstreetmap.org/{z}/{x}/{y}.png` template without subdomain rotation. The card uses Leaflet image tile requests and configures no cache-bypass headers; the browser controls the `Referer` header according to its referrer policy. The automated happy-dom fixture verifies the URL assigned to Leaflet's image tile and request configuration, but cannot observe browser-generated request headers or server responses. OSMF's [tile policy](https://operations.osmfoundation.org/policies/tiles/) requires attribution, browser Referer and normal HTTP caching, and permits a block without notice. The canonical host does not guarantee access or remove a server-side block. If a configured tile layer fails, the card removes it, keeps incidents visible and shows a notice; change provider settings or reload the card after service recovery. Choose and configure a tile service only when its terms permit your use. The card does not prefetch or cache tiles for offline use; browser HTTP caching and each provider's rules apply. External tile services receive map tile coordinates and browser request details, including the Referer per browser policy; `none` sends no basemap requests. Invalid provider names, absent Mapbox keys and missing custom URLs do not fall back to OSM. Home Assistant's [map_tiles integration](https://www.home-assistant.io/integrations/map_tiles/) serves HA's own maps on HA 2026.9+, but its internal API is not assumed to be a supported custom-card raster endpoint.
 
 ### Example: Mapbox Tiles
 
@@ -424,9 +471,9 @@ badge_position: bottom-right
 
 Detailed configuration for each tile provider.
 
-### OpenStreetMap (Default)
+### OpenStreetMap (explicit only)
 
-Free, no API key required:
+No API key is required, but the OSMF tile policy limits this best-effort service. Verify it permits your usage:
 
 ```yaml
 type: custom:abc-emergency-map-card
@@ -435,7 +482,7 @@ tile_provider: osm
 
 ### CartoDB
 
-Free with dark mode support:
+An explicit provider with dark mode support. Verify current provider terms before use:
 
 ```yaml
 type: custom:abc-emergency-map-card

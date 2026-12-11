@@ -127,6 +127,36 @@ export const styles = css`
     isolation: isolate;
   }
 
+  .map-wrapper:has(.basemap-status) > .badge-top-right {
+    top: 112px;
+  }
+
+  .basemap-status {
+    position: absolute;
+    z-index: 1100;
+    top: 12px;
+    left: 58px;
+    right: 12px;
+    width: max-content;
+    max-width: min(400px, calc(100% - 70px));
+    box-sizing: border-box;
+    display: grid;
+    gap: 3px;
+    padding: 8px 10px;
+    border-left: 4px solid var(--warning-color, #a45600);
+    border-radius: 4px;
+    background: var(--card-background-color, #fff);
+    color: var(--primary-text-color, #182630);
+    box-shadow: 0 1px 6px rgba(0, 0, 0, 0.25);
+    font-size: 14px;
+    line-height: 1.35;
+    pointer-events: none;
+  }
+
+  .basemap-status span {
+    color: var(--secondary-text-color, #334b59);
+  }
+
   .map-container {
     position: absolute;
     top: 0;
@@ -137,12 +167,17 @@ export const styles = css`
     width: 100%;
   }
 
-  /* Ensure Leaflet container fills the map-container */
-  .map-container .leaflet-container {
+  /* Leaflet adds leaflet-container to the existing #map element. */
+  .map-container.leaflet-container {
+    background: var(--secondary-background-color, #e2e2e2);
     height: 100% !important;
     width: 100% !important;
     border-radius: 0 0 var(--ha-card-border-radius, 12px)
       var(--ha-card-border-radius, 12px);
+  }
+
+  ha-card.theme-dark .map-container.leaflet-container {
+    background: var(--secondary-background-color, #33424c) !important;
   }
 
   /* Loading state */
@@ -414,6 +449,17 @@ export const styles = css`
     margin-bottom: 8px;
   }
 
+  .incident-popup-details {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 8px;
+    margin: 4px 0;
+  }
+
+  .incident-popup-details dd {
+    margin: 0 0 4px;
+  }
+
   .incident-popup-row {
     margin: 4px 0;
     font-size: 12px;
@@ -459,6 +505,8 @@ export const styles = css`
 
   .incident-popup-container .leaflet-popup-content-wrapper {
     padding: 0;
+    /* Keep the content margin inside the surface, so it reaches its tip (#116). */
+    display: flow-root;
   }
 
   /* Close control: a 24x24 target placed fully inside the popup white surface
@@ -487,18 +535,20 @@ export const styles = css`
   }
 
   /* Dark theme close glyph (#202): #757575 on the #1c1c1c popup surface was
-     3.70:1. #e0e0e0 on #1c1c1c is 12.91:1 (WCAG AA 4.5:1). Scoped to the dark card
-     so the light theme rule above is unchanged. */
+     3.70:1. The glyph follows the popup text colour, because the popup surface is
+     var(--card-background-color): a fixed #e0e0e0 was near invisible (1.3:1) when a
+     dark card class sat on a light surface (#116 Gate 2). #e0e0e0 stays the
+     fallback, 12.91:1 on #1c1c1c (WCAG AA 4.5:1). */
   ha-card.theme-dark .leaflet-container .incident-popup-container a.leaflet-popup-close-button {
-    color: #e0e0e0;
+    color: var(--primary-text-color, #e0e0e0);
   }
 
   ha-card.theme-dark .leaflet-container .incident-popup-container a.leaflet-popup-close-button:hover {
-    color: #e0e0e0;
+    color: var(--primary-text-color, #e0e0e0);
   }
 
   ha-card.theme-dark .leaflet-container .incident-popup-container a.leaflet-popup-close-button:focus {
-    color: #e0e0e0;
+    color: var(--primary-text-color, #e0e0e0);
   }
 
   /* Marker popup close control (#202): entity-markers.ts binds its popup with the
@@ -520,15 +570,46 @@ export const styles = css`
 
   /* Marker popup close glyph dark theme (#202). */
   ha-card.theme-dark .leaflet-container .leaflet-popup a.leaflet-popup-close-button {
-    color: #e0e0e0;
+    color: var(--primary-text-color, #e0e0e0);
   }
 
   ha-card.theme-dark .leaflet-container .leaflet-popup a.leaflet-popup-close-button:hover {
-    color: #e0e0e0;
+    color: var(--primary-text-color, #e0e0e0);
   }
 
   ha-card.theme-dark .leaflet-container .leaflet-popup a.leaflet-popup-close-button:focus {
-    color: #e0e0e0;
+    color: var(--primary-text-color, #e0e0e0);
+  }
+
+  /* Compact narrow incident popup (#116): less spacing, no field hidden, so a
+     polygon boundary stays visible below it on a phone. */
+  @media (max-width: 480px) {
+    .incident-popup {
+      font-size: 12px;
+      line-height: 1.3;
+    }
+
+    .incident-popup-header {
+      margin-bottom: 4px;
+      padding-bottom: 3px;
+    }
+
+    .incident-popup .incident-alert-badge {
+      margin-bottom: 2px;
+    }
+
+    .incident-popup-details {
+      column-gap: 6px;
+      margin: 2px 0 0;
+    }
+
+    .incident-popup-details dd {
+      margin: 0 0 1px;
+    }
+
+    .incident-popup-container .leaflet-popup-content {
+      margin: 8px;
+    }
   }
 
   /* Incident animation keyframes */

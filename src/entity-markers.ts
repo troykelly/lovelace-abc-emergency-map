@@ -13,9 +13,11 @@ import type {
   MarkerEntityDomain,
   ABCEmergencyMapCardConfig,
 } from "./types";
-import { DOMAIN_COLORS, DOMAIN_ICONS } from "./types";
+import { DOMAIN_COLORS, DOMAIN_ICONS, getSeverityColor } from "./types";
 import { createElement as createSafeElement, finiteNumber, safeUrl } from "./safe-content";
 import { clearControlColumn, popupAutoPanOptions } from "./control-clearance";
+import { createIncidentPopup, extractIncidentDetails } from "./incident-popup";
+import { cardNumber, french, localizeLeafletPopupClose, type CardLocale } from "./ha-locale";
 
 /** Domains that support location tracking */
 const LOCATION_DOMAINS: MarkerEntityDomain[] = [
@@ -61,7 +63,8 @@ export function hasValidCoordinates(entity: HassEntity): boolean {
  */
 export function extractEntityMarkerData(
   entityId: string,
-  entity: HassEntity
+  entity: HassEntity,
+  hass?: HomeAssistant
 ): EntityMarkerData | null {
   const domain = getDomain(entityId);
 
@@ -83,11 +86,21 @@ export function extractEntityMarkerData(
   }
 
   const attrs = entity.attributes;
+  // Incident headlines belong to their issuing authority, not the HA registry.
+  const fallbackName = typeof attrs.friendly_name === "string" && attrs.friendly_name ? attrs.friendly_name : entityId;
+  let name = fallbackName;
+  if (domain !== "geo_location" && typeof hass?.formatEntityName === "function") {
+    try {
+      name = hass.formatEntityName(entity) || fallbackName;
+    } catch {
+      // Older hosts can expose an incompatible helper signature.
+    }
+  }
 
   return {
     entityId,
     domain,
-    name: attrs.friendly_name || entityId,
+    name,
     latitude: attrs.latitude as number,
     longitude: attrs.longitude as number,
     picture: attrs.entity_picture as string | undefined,
@@ -95,6 +108,7 @@ export function extractEntityMarkerData(
     gpsAccuracy: attrs.gps_accuracy as number | undefined,
     battery: attrs.battery as number | undefined,
     lastUpdated: entity.last_updated,
+    ...(domain === "geo_location" ? { incidentDetails: extractIncidentDetails(entity) } : {}),
   };
 }
 
@@ -238,7 +252,7 @@ export function getConfiguredEntities(
     const entity = hass.states[entityId];
     if (!entity) continue;
 
-    const data = extractEntityMarkerData(entityId, entity);
+    const data = extractEntityMarkerData(entityId, entity, hass);
     if (data) {
       entities.push(data);
     }
@@ -290,7 +304,7 @@ export function getAllEntities(
         continue;
       }
 
-      const data = extractEntityMarkerData(entityId, entity);
+      const data = extractEntityMarkerData(entityId, entity, hass);
       if (data) {
         entities.push(data);
       } else {
@@ -306,7 +320,7 @@ export function getAllEntities(
       if (processedIds.has(entityId)) continue;
       processedIds.add(entityId);
       const entity = hass.states[entityId];
-      const data = entity && extractEntityMarkerData(entityId, entity);
+      const data = entity && extractEntityMarkerData(entityId, entity, hass);
       if (data) entities.push(data);
     }
   }
@@ -408,8 +422,17 @@ export function getBadgeEntityIds(
  * a DOM style property; it is never interpolated into CSS text (#127). An
  * invalid picture falls back to the domain-coloured icon.
  */
-export function createMarkerIconElement(data: EntityMarkerData, size: number): HTMLElement {
-  const color = DOMAIN_COLORS[data.domain];
+export function createMarkerIconElement(
+  data: EntityMarkerData,
+  size: number,
+  config?: Parameters<typeof getSeverityColor>[1]
+): HTMLElement {
+  // An incident point uses its severity colour, neutral when unknown, so it matches
+  // its popup and a polygon of the same level (#116 Gate 2). Trackers keep the
+  // domain colour.
+  const color = data.incidentDetails
+    ? getSeverityColor(data.incidentDetails.alert_level, config)
+    : DOMAIN_COLORS[data.domain];
   const picture = safeUrl(data.picture);
 
   const root = document.createElement("div");
@@ -448,7 +471,15 @@ export function createMarkerIconElement(data: EntityMarkerData, size: number): H
  * (name, state, entity ID) is set with textContent. Numeric telemetry is shown
  * only when it is a finite number.
  */
-export function createPopupContent(data: EntityMarkerData): HTMLElement {
+export function createPopupContent(
+  data: EntityMarkerData,
+  config?: Parameters<typeof createIncidentPopup>[3],
+  locale?: CardLocale,
+  serverTimeZone?: string
+): HTMLElement {
+  if (data.domain === "geo_location" && data.incidentDetails) {
+    return createIncidentPopup(data.entityId, data.name, data.incidentDetails, config, locale, serverTimeZone);
+  }
   const uniqueId = `popup-${data.entityId.replace(/\./g, "-")}`;
 
   const article = document.createElement("article");
@@ -476,16 +507,17 @@ export function createPopupContent(data: EntityMarkerData): HTMLElement {
     list.appendChild(dd);
   };
 
-  addRow("State", data.state, "sr-only");
+  const isFrench = french(locale);
+  addRow(isFrench ? "État" : "State", data.state, "sr-only");
 
   const battery = finiteNumber(data.battery);
   if (battery !== undefined) {
-    addRow("Battery", `${battery}%`);
+    addRow(isFrench ? "Batterie" : "Battery", isFrench ? `${cardNumber(battery, locale)}\u00a0%` : `${cardNumber(battery, locale)}%`);
   }
 
   const accuracy = finiteNumber(data.gpsAccuracy);
   if (accuracy !== undefined) {
-    addRow("GPS Accuracy", `${accuracy}m`);
+    addRow(isFrench ? "Précision GPS" : "GPS Accuracy", isFrench ? `${cardNumber(accuracy, locale)}\u00a0m` : `${cardNumber(accuracy, locale)}m`);
   }
 
   article.appendChild(list);
@@ -499,6 +531,10 @@ export class EntityMarkerManager {
   private _map: LeafletMap;
   private _markers: Map<string, Marker> = new Map();
   private _markerSize = 40;
+  /** Card config for incident severity colours (#116 Gate 2). */
+  private _colorConfig?: Parameters<typeof createIncidentPopup>[3];
+  private _locale?: CardLocale;
+  private _serverTimeZone?: string;
 
   constructor(map: LeafletMap) {
     this._map = map;
@@ -507,7 +543,15 @@ export class EntityMarkerManager {
   /**
    * Updates all markers based on current entity data.
    */
-  public updateMarkers(entities: EntityMarkerData[]): void {
+  public updateMarkers(
+    entities: EntityMarkerData[],
+    config?: Parameters<typeof createIncidentPopup>[3],
+    locale?: CardLocale,
+    serverTimeZone?: string
+  ): void {
+    this._colorConfig = config;
+    this._locale = locale;
+    this._serverTimeZone = serverTimeZone;
     const currentIds = new Set(entities.map((e) => e.entityId));
 
     // Remove markers for entities that are no longer present
@@ -543,13 +587,17 @@ export class EntityMarkerManager {
       const iconElement = existingMarker.getElement();
       if (iconElement) syncMarkerFocus(iconElement);
 
+      // Refresh tooltip content as HA registry names can change without changing
+      // the entity ID (for example, after a user rename).
+      existingMarker.setTooltipContent?.(data.name);
+
       // Update popup content
-      existingMarker.setPopupContent(createPopupContent(data));
+      existingMarker.setPopupContent(createPopupContent(data, this._colorConfig, this._locale, this._serverTimeZone));
     } else {
       // Create new marker
       const icon = this._createIcon(data);
       const marker = L.marker(position, { icon })
-        .bindPopup(createPopupContent(data), {
+        .bindPopup(createPopupContent(data, this._colorConfig, this._locale, this._serverTimeZone), {
           // Same width cap and minimum as the polygon popup (incident-polygons.ts
           // POPUP_MAX_WIDTH / minWidth), so the marker popup stays inside a 390px map (#202).
           maxWidth: MARKER_POPUP_MAX_WIDTH,
@@ -562,9 +610,10 @@ export class EntityMarkerManager {
         .addTo(this._map);
 
       // Same post-open control clear as polygon popups (#202).
-      marker.on("popupopen", (e: { popup: { getElement?: () => HTMLElement | undefined } }) =>
-        clearControlColumn(this._map, e.popup)
-      );
+      marker.on("popupopen", (e: { popup: { getElement?: () => HTMLElement | undefined } }) => {
+        localizeLeafletPopupClose(e.popup.getElement?.(), this._locale);
+        clearControlColumn(this._map, e.popup);
+      });
 
       // Add tooltip with entity name on hover
       marker.bindTooltip(data.name, {
@@ -583,7 +632,7 @@ export class EntityMarkerManager {
   private _createIcon(data: EntityMarkerData): DivIcon {
     return L.divIcon({
       className: "entity-marker",
-      html: createMarkerIconElement(data, this._markerSize),
+      html: createMarkerIconElement(data, this._markerSize, this._colorConfig),
       iconSize: [this._markerSize, this._markerSize],
       iconAnchor: [this._markerSize / 2, this._markerSize / 2],
       popupAnchor: [0, -this._markerSize / 2],

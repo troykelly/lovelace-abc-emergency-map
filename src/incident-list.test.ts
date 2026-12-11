@@ -139,6 +139,19 @@ describe("buildIncidentRows", () => {
 });
 
 describe("renderIncidentList", () => {
+  it("uses French severity, agency headline language, time and accessible empty state (#135)", () => {
+    const container = document.createElement("div");
+    const locale = { language: "fr-FR", time_format: "24", time_zone: "server" } as unknown as import("./ha-locale").CardLocale;
+    const incident = { ...row("geo_location.fire", "severe"), headline: "Bushfire warning", updated: "2026-12-07T14:30:00Z" };
+    render(renderIncidentList({ show_incident_list: true } as ABCEmergencyMapCardConfig, [incident], () => {}, true, locale, "Australia/Sydney"), container);
+    expect(container.querySelector(".incident-row-severity")?.textContent).toBe("Grave");
+    expect(container.querySelector(".incident-row-headline")?.getAttribute("lang")).toBe("en");
+    expect(container.querySelector(".incident-row-headline")?.textContent).toBe("Bushfire warning");
+    expect(container.querySelector(".incident-row-time")?.textContent).toMatch(/8 déc\. 2026/);
+    expect(container.querySelector(".incident-list-more")?.textContent).toBe("Autres incidents ci-dessous");
+    render(renderIncidentList({ show_incident_list: true } as ABCEmergencyMapCardConfig, [], () => {}, false, locale), container);
+    expect(container.textContent).toContain("Aucun incident à afficher.");
+  });
   it("renders nothing when the option is off (default)", () => {
     const container = document.createElement("div");
     render(renderIncidentList({} as ABCEmergencyMapCardConfig, [row("geo_location.a", "minor")], () => {}), container);

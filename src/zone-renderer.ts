@@ -14,6 +14,7 @@ import {
   DEFAULT_ZONE_OPACITY,
   DEFAULT_ZONE_BORDER_OPACITY,
 } from "./types";
+import { cardNumber, french, type CardLocale } from "./ha-locale";
 
 /** Default zone radius in meters when not specified */
 const DEFAULT_ZONE_RADIUS = 100;
@@ -82,7 +83,7 @@ export function getAllZones(hass: HomeAssistant, entityIds?: Iterable<string>): 
 /**
  * Creates popup content for a zone.
  */
-export function createZonePopup(zone: ZoneData): HTMLElement {
+export function createZonePopup(zone: ZoneData, locale?: CardLocale): HTMLElement {
   // Untrusted name and entity ID are set with textContent, never as markup (#127).
   const root = document.createElement("div");
   root.className = "zone-popup";
@@ -97,12 +98,13 @@ export function createZonePopup(zone: ZoneData): HTMLElement {
   root.appendChild(id);
 
   root.appendChild(document.createElement("br"));
-  root.appendChild(document.createTextNode(`Radius: ${zone.radius}m`));
+  const isFrench = french(locale);
+  root.appendChild(document.createTextNode(`${isFrench ? "Rayon :" : "Radius:"} ${cardNumber(zone.radius, locale)}${isFrench ? "\u00a0m" : "m"}`));
 
   if (zone.passive) {
     root.appendChild(document.createElement("br"));
     const passive = document.createElement("em");
-    passive.textContent = "Passive zone";
+    passive.textContent = isFrench ? "Zone passive" : "Passive zone";
     root.appendChild(passive);
   }
 
@@ -116,10 +118,19 @@ export class ZoneManager {
   private _map: LeafletMap;
   private _circles: Map<string, Circle> = new Map();
   private _config: ABCEmergencyMapCardConfig;
+  private _locale?: CardLocale;
 
-  constructor(map: LeafletMap, config: ABCEmergencyMapCardConfig) {
+  constructor(map: LeafletMap, config: ABCEmergencyMapCardConfig, locale?: CardLocale) {
     this._map = map;
     this._config = config;
+    this._locale = locale;
+  }
+
+  /**
+   * Updates locale-specific popup labels without replacing the map layers.
+   */
+  public updateLocale(locale?: CardLocale): void {
+    this._locale = locale;
   }
 
   /**
@@ -181,14 +192,14 @@ export class ZoneManager {
       existingCircle.setLatLng(center);
       existingCircle.setRadius(zone.radius);
       existingCircle.setStyle(style);
-      existingCircle.setPopupContent(createZonePopup(zone));
+      existingCircle.setPopupContent(createZonePopup(zone, this._locale));
     } else {
       // Create new circle
       const circle = L.circle(center, {
         radius: zone.radius,
         ...style,
       })
-        .bindPopup(createZonePopup(zone))
+        .bindPopup(createZonePopup(zone, this._locale))
         .bindTooltip(zone.name, {
           permanent: false,
           direction: "center",

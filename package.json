@@ -1,6 +1,6 @@
 {
   "name": "lovelace-abc-emergency-map",
-  "version": "1.2.31",
+  "version": "1.2.37",
   "description": "Custom Lovelace card for Home Assistant displaying ABC Emergency incident polygons on a Leaflet map",
   "author": "Troy Kelly <troy@aperim.com>",
   "license": "MIT",
@@ -36,7 +36,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.39.2",
-    "@rollup/plugin-commonjs": "^29.0.3",
+    "@rollup/plugin-commonjs": "^29.1.0",
     "@rollup/plugin-node-resolve": "^16.0.0",
     "@rollup/plugin-terser": "^0.4.4",
     "@rollup/plugin-typescript": "^12.3.1",
@@ -48,18 +48,18 @@
     "eslint": "^9.0.0",
     "eslint-config-prettier": "^10.1.9",
     "happy-dom": "^21.0.4",
-    "prettier": "^3.10.1",
+    "prettier": "^3.10.2",
     "puppeteer-core": "^26.0.0",
-    "rollup": "^4.69.3",
-    "tslib": "^2.8.0",
+    "rollup": "^4.70.0",
+    "tslib": "^2.9.1",
     "typescript": "^5.7.0",
     "typescript-eslint": "^8.51.0",
     "vitest": "^4.1.11"
   },
   "dependencies": {
     "custom-card-helpers": "^2.2.1",
-    "home-assistant-js-websocket": "^9.4.0",
+    "home-assistant-js-websocket": "^9.9.0",
     "leaflet": "^1.9.4",
-    "lit": "^3.2.0"
+    "lit": "^3.3.3"
   }
 }

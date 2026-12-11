@@ -1,76 +1,73 @@
 # Getting Started
 
-Get the ABC Emergency Map Card up and running in under 5 minutes.
-
 ## Prerequisites
 
-Before installing this card, ensure you have:
-
-1. **Home Assistant 2024.1 or newer**
-2. **ABC Emergency Integration** - provides the incident data
-3. **HACS** (Home Assistant Community Store) - recommended for easy installation
-
-### Install ABC Emergency Integration First
-
-The ABC Emergency Integration provides the incident data that this card displays. Install it first:
-
-[![Add ABC Emergency to HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=troykelly&repository=homeassistant-abcemergency&category=integration)
-
-After adding to HACS, configure the integration:
-
-[![Add ABC Emergency Integration](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=abcemergency)
-
----
+1. Sign in to Home Assistant as an administrator to install the card and manage dashboard resources.
+2. Install the separate [ABC Emergency integration](https://github.com/troykelly/homeassistant-abcemergency#readme) to get incident data. Follow its installation instructions, then set it up under **Settings** > **Devices & services** > **Add integration** > **ABC Emergency**. The map card does not install this integration.
 
 ## Installation
 
-### Option 1: HACS Quick Install (Recommended)
+Choose **one** method. Do not register the card twice.
 
-Click the button below to add this card to HACS:
+| Method | When to use it |
+| --- | --- |
+| [Home Assistant Marketplace](#home-assistant-marketplace-recommended) | Recommended on Home Assistant **2026.11 or later**. Home Assistant **2026.12 or later** can use the ZIP; 2026.11 uses the standalone JavaScript file. |
+| [HACS](#hacs-legacy) | Use on older Home Assistant installations that already run HACS. No separate Marketplace add-on is needed on newer versions. |
+| [Manual installation](#manual-installation) | Use if you prefer to install and update the standalone JavaScript file yourself. |
 
-[![Add to HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=troykelly&repository=lovelace-abc-emergency-map&category=plugin)
+The project declares `2024.1.0` as the minimum for the legacy build in its release metadata. This is not a verified compatibility range. It does not make Marketplace available before 2026.11.
 
-After clicking, HACS will open. Click **Download** to install the card, then refresh your browser.
+### Home Assistant Marketplace (recommended)
 
-### Option 1b: HACS Manual Steps
+[![Open ABC Emergency Map Card in Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=troykelly&repository=lovelace-abc-emergency-map&category=plugin)
 
-If the button above doesn't work:
+1. Open **Settings** > **Marketplace**. Read and accept the community software warning if prompted.
+2. Select **Add from link** in the upper-right corner. The card is a custom repository and is not in the Marketplace catalog.
+3. Enter `https://github.com/troykelly/lovelace-abc-emergency-map` and select **Add**. If prompted, [connect your GitHub account](https://www.home-assistant.io/integrations/marketplace/#connecting-github). Select **Dashboard** if asked for the repository type.
+4. Open **ABC Emergency Map Card**, select **Install**, review the release, and select **Install** again.
+5. Let Marketplace register the dashboard resource. If you manage resources in YAML, add the JavaScript module URL shown in the install dialog to your `lovelace.resources` instead. The URL starts with `/local/community/lovelace-abc-emergency-map/abc-emergency-map-card.js`.
+6. Restart Home Assistant if a repair asks for it. Reload your browser, then [add the card to your dashboard](#adding-the-card-to-your-dashboard).
 
-1. Open **HACS** in your Home Assistant sidebar
-2. Click on **Frontend**
-3. Click the **three dots** menu (top right) and select **Custom repositories**
-4. Add the repository:
-   - **Repository:** `https://github.com/troykelly/lovelace-abc-emergency-map`
-   - **Category:** `Lovelace`
-5. Click **Add**
-6. Search for **ABC Emergency Map Card** in HACS
-7. Click **Install**
-8. **Refresh your browser** (Ctrl+F5 or Cmd+Shift+R)
+Use **Settings** > **Updates** for Marketplace updates. Reload the browser after an update. If an editor tab was open during the update, reload that tab before you open the editor again.
 
-### Option 2: Manual Installation
+### HACS (legacy)
 
-1. Download `abc-emergency-map-card.js` from the [latest release](https://github.com/troykelly/lovelace-abc-emergency-map/releases)
-2. Copy the file to your Home Assistant config directory:
-   ```
-   config/www/community/abc-emergency-map-card/abc-emergency-map-card.js
-   ```
-3. Add the resource to your Lovelace configuration:
+[![Open ABC Emergency Map Card in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=troykelly&repository=lovelace-abc-emergency-map&category=plugin)
 
-   **Via UI:**
-   - Go to **Settings** > **Dashboards**
-   - Click **three dots** menu > **Resources**
-   - Click **Add Resource**
-   - URL: `/local/community/abc-emergency-map-card/abc-emergency-map-card.js`
-   - Type: `JavaScript Module`
+1. Open **HACS** from the sidebar.
+2. Open the three-dot menu and select **Custom repositories**.
+3. Enter `https://github.com/troykelly/lovelace-abc-emergency-map`. Select **Dashboard** (called **Lovelace** in older HACS versions) and select **Add**.
+4. Search for **ABC Emergency Map Card**, open the repository, then select **Download** and confirm.
+5. Check that HACS registered the `abc-emergency-map-card.js` resource. If you manage resources in YAML, add the `/hacsfiles/` URL shown by HACS to your `lovelace.resources` as `type: module`.
+6. Reload the browser, then [add the card to your dashboard](#adding-the-card-to-your-dashboard).
 
-   **Via YAML:**
+Use HACS to update the card until you upgrade to Marketplace. The legacy download remains a single file.
+
+### Move an existing HACS install to Marketplace
+
+1. Back up Home Assistant before you upgrade.
+2. Upgrade to Home Assistant **2026.11 or later**. Home Assistant [migrates HACS installations automatically](https://www.home-assistant.io/integrations/marketplace/#coming-from-hacs). Do not uninstall or install the card again first.
+3. Open **Settings** > **Marketplace** and confirm that **ABC Emergency Map Card** shows as installed. Keep your existing card configuration, including `type: custom:abc-emergency-map-card`.
+4. If you manage resources in YAML, replace the old `/hacsfiles/` URL as described in the migration repair. Do not keep both resource entries.
+5. Reload the browser and open your existing dashboard. Use **Settings** > **Updates** for future card updates.
+
+### Manual installation
+
+1. Download the standalone `abc-emergency-map-card.js` from the [latest release](https://github.com/troykelly/lovelace-abc-emergency-map/releases/latest), not the ZIP or the source archive.
+2. Copy it to `www/abc-emergency-map-card.js` inside your Home Assistant configuration directory. Restart Home Assistant if you just created the `www` directory.
+3. Register `/local/abc-emergency-map-card.js` as a **JavaScript module** in **Settings** > **Dashboards** > three-dot menu > **Resources**. Enable Advanced Mode in your profile if you do not see **Resources**.
+4. If you manage resources in YAML, use this entry instead. Merge it into your existing `lovelace` section; do not add a second section:
+
    ```yaml
-   resources:
-     - url: /local/community/abc-emergency-map-card/abc-emergency-map-card.js
-       type: module
+   lovelace:
+     resources:
+       - url: /local/abc-emergency-map-card.js
+         type: module
    ```
 
-4. **Refresh your browser** (Ctrl+F5 or Cmd+Shift+R)
+5. Reload the browser, then [add the card to your dashboard](#adding-the-card-to-your-dashboard).
+
+To update manually, replace the JavaScript file with the new release asset. Change a version query string on the existing URL (for example, `?v=2`) to avoid a cached copy, then reload the browser. If you already use a different manual resource path, keep it unless you also move the file.
 
 ---
 

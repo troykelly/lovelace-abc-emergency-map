@@ -9,6 +9,7 @@
 import { describe, it, expect } from "vitest";
 import "./editor";
 import type { ABCEmergencyMapCardEditor } from "./editor";
+import { resolveTileProvider } from "./tile-providers";
 
 async function mountEditor(): Promise<ABCEmergencyMapCardEditor> {
   const el = document.createElement("abc-emergency-map-card-editor") as ABCEmergencyMapCardEditor;
@@ -22,6 +23,19 @@ async function mountEditor(): Promise<ABCEmergencyMapCardEditor> {
   await el.updateComplete;
   return el;
 }
+
+describe("explicit OSM request fixture (#287)", () => {
+  it("constructs the canonical tile request host without contacting public tiles", () => {
+    const config = { type: "custom:abc-emergency-map-card" as const, tile_provider: "osm" as const };
+    const resolved = resolveTileProvider(config, false);
+    const requestedUrls: string[] = [];
+    const fixtureRequest = (url: string) => requestedUrls.push(url);
+
+    fixtureRequest(resolved.url.replace("{z}/{x}/{y}", "10/512/512"));
+
+    expect(requestedUrls).toEqual(["https://tile.openstreetmap.org/10/512/512.png"]);
+  });
+});
 
 describe("editor control names (#123)", () => {
   it("gives every switch an accessible name equal to its caption", async () => {
@@ -51,6 +65,25 @@ describe("editor control names (#123)", () => {
 });
 
 describe("editor native source health (#121)", () => {
+  it("uses French zero, one and many counts and keeps upstream source names (#135)", async () => {
+    const el = document.createElement("abc-emergency-map-card-editor") as ABCEmergencyMapCardEditor;
+    const source = "ABC Emergency (New South Wales)";
+    (el as unknown as { hass: unknown }).hass = { locale: { language: "fr-FR" }, states: {
+      "geo_location.a": { attributes: { source } },
+      "geo_location.b": { attributes: { source } },
+    } };
+    (el as unknown as { _config: unknown })._config = {
+      type: "custom:abc-emergency-map-card", native_geo_location_sources: [source, "Source absente"],
+    };
+    const { NativeGeoLocationSourceIndex } = await import("./entity-markers");
+    (el as unknown as { _nativeSourceIndex: unknown })._nativeSourceIndex = new NativeGeoLocationSourceIndex((el.hass as unknown as { states: Record<string, never> }).states);
+    document.body.appendChild(el);
+    await el.updateComplete;
+    const text = el.shadowRoot?.querySelector(".source-options")?.textContent ?? "";
+    expect(text).toContain(`${source} (2 entités)`);
+    expect(text).toContain("Source absente (Introuvable dans Home Assistant. Décochez pour retirer cette source de la sélection.)");
+    el.remove();
+  });
   it("shows a configured native source that matches no entity, with a not-found note", async () => {
     const el = document.createElement("abc-emergency-map-card-editor") as ABCEmergencyMapCardEditor;
     (el as unknown as { hass: unknown }).hass = { states: {} };

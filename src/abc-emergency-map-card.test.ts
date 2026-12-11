@@ -66,10 +66,12 @@ vi.mock("./incident-polygons", () => ({
 }));
 
 import type { ABCEmergencyMapCard } from "./abc-emergency-map-card";
+import { StateUpdateTracker } from "./state-update-tracker";
 
 type Internals = {
   performUpdate: () => void;
   _loadingState: string;
+  _renderMapContent: () => { strings?: string[]; values?: unknown[] };
   _map: unknown;
   _errorMessage?: string;
 };
@@ -80,6 +82,204 @@ async function flushMacrotasks(times = 5): Promise<void> {
     await new Promise<void>((resolve) => setTimeout(resolve, 0));
   }
 }
+
+describe("ABCEmergencyMapCard unavailable basemap (#279)", () => {
+  it("does not instantiate a remote tile layer for a default card", async () => {
+    await import("./abc-emergency-map-card");
+    const card = document.createElement("abc-emergency-map-card") as ABCEmergencyMapCard;
+    card.setConfig({ type: "custom:abc-emergency-map-card" });
+    const layer = vi.fn();
+    const internals = card as unknown as { _map: unknown; _updateTileLayer: () => void; _basemapMessage?: string };
+    internals._map = { removeLayer: vi.fn() };
+    const original = (globalThis as unknown as { L?: unknown }).L;
+    (globalThis as unknown as { L: unknown }).L = { tileLayer: layer };
+    try {
+      internals._updateTileLayer();
+      expect(layer).not.toHaveBeenCalled();
+      expect(internals._basemapMessage).toContain("card settings");
+    } finally {
+      (globalThis as unknown as { L?: unknown }).L = original;
+      card.remove();
+    }
+  });
+
+  it("removes a failed configured layer and preserves the overlay map", async () => {
+    await import("./abc-emergency-map-card");
+    const card = document.createElement("abc-emergency-map-card") as ABCEmergencyMapCard;
+    card.setConfig({ type: "custom:abc-emergency-map-card", tile_provider: "osm" });
+    const remove = vi.fn();
+    const on = vi.fn();
+    const map = { removeLayer: vi.fn() };
+    const internals = card as unknown as { _map: unknown; _updateTileLayer: () => void; _basemapMessage?: string };
+    internals._map = map;
+    const tileLayer = vi.fn(() => ({ on, remove, addTo: vi.fn().mockReturnThis() }));
+    const original = (globalThis as unknown as { L?: unknown }).L;
+    (globalThis as unknown as { L: unknown }).L = { tileLayer };
+    try {
+      internals._updateTileLayer();
+      expect(on).toHaveBeenCalledWith("tileerror", expect.any(Function));
+      on.mock.calls.find(([event]) => event === "tileerror")?.[1]();
+      expect(remove).not.toHaveBeenCalled();
+      on.mock.calls.find(([event]) => event === "tileerror")?.[1]();
+      expect(remove).toHaveBeenCalledOnce();
+      expect(internals._map).toBe(map);
+      expect(internals._basemapMessage).toContain("card settings");
+      internals._updateTileLayer();
+      expect(tileLayer).toHaveBeenCalledTimes(1);
+    } finally {
+      (globalThis as unknown as { L?: unknown }).L = original;
+      card.remove();
+    }
+  });
+});
+
+describe("ABCEmergencyMapCard French map loading announcement (#135)", () => {
+  it("localizes the loading status and its accessible label", async () => {
+    await import("./abc-emergency-map-card");
+    const card = document.createElement("abc-emergency-map-card") as ABCEmergencyMapCard;
+    const internals = card as unknown as Internals;
+    (card as unknown as { hass: unknown }).hass = { locale: { language: "fr-FR" } };
+    internals._loadingState = "loading";
+    const template = internals._renderMapContent();
+    expect(template.strings?.join(" ")).toContain("loading-container");
+    expect(template.values).toContain("Chargement de la carte");
+    expect(template.values).toContain("Chargement de la carte…");
+    internals._loadingState = "error";
+    const error = internals._renderMapContent();
+    expect(error.values).toContain("Échec du chargement de la carte");
+    expect(error.values).toContain("Réessayer");
+    internals._loadingState = "ready";
+    expect(internals._renderMapContent().values).toContain("Carte d’urgence interactive. Utilisez les flèches pour déplacer la carte, plus et moins pour zoomer.");
+
+    card.remove();
+  });
+});
+
+describe("ABCEmergencyMapCard retains an open incident on HA column moves (#203)", () => {
+  it("keeps subscriptions and redraws pending state on a real DOM move; cleans a true detach", async () => {
+    await import("./abc-emergency-map-card");
+    const card = document.createElement("abc-emergency-map-card") as ABCEmergencyMapCard;
+    const map = { remove: vi.fn() };
+    const incidentManager = { destroy: vi.fn() };
+    let onStateChanged: ((event: unknown) => void) | undefined;
+    const unsubscribe = vi.fn();
+    const connection = { subscribeEvents: vi.fn(async (callback: (event: unknown) => void) => {
+      onStateChanged = callback;
+      return unsubscribe;
+    }) };
+    const tracker = new StateUpdateTracker(["geo_location.x"], [], false);
+    const internals = card as unknown as {
+      _map?: typeof map; _incidentManager?: typeof incidentManager;
+      _loadingState: string; _stateTracker?: typeof tracker;
+      _stateEventConnection?: typeof connection;
+      _stateEventSubscription: { stop: () => void; start: (subscribe: (fn: (event: unknown) => void) => Promise<() => void>, fn: (event: unknown) => void) => void };
+      _nativeSourceSubscription: { stop: () => void };
+      _initializeMap: () => Promise<void>; _updateMapData: () => void;
+      _ensureNativeSourceSubscription: () => void;
+    };
+    internals._initializeMap = vi.fn(async () => {});
+    const observedStates: string[] = [];
+    const redraw = vi.fn(() => observedStates.push(card.hass.states["geo_location.x"].state));
+    internals._updateMapData = redraw;
+    internals._ensureNativeSourceSubscription = vi.fn();
+    const stopStates = vi.spyOn(internals._stateEventSubscription, "stop");
+    const stopSources = vi.spyOn(internals._nativeSourceSubscription, "stop");
+    card.setConfig({ type: "custom:abc-emergency-map-card" } as never);
+    const first = document.createElement("div");
+    const second = document.createElement("div");
+    document.body.append(first, second);
+    first.append(card);
+    await card.updateComplete;
+    internals._loadingState = "ready";
+    internals._map = map;
+    internals._incidentManager = incidentManager;
+    internals._stateTracker = tracker;
+    internals._stateEventConnection = connection;
+    internals._stateEventSubscription.start(
+      (fn) => connection.subscribeEvents(fn),
+      (event) => tracker.handle(event as never)
+    );
+    await Promise.resolve();
+    expect(connection.subscribeEvents).toHaveBeenCalledTimes(1);
+    card.hass = { connection, states: { "geo_location.x": { state: "old", attributes: { latitude: -33, longitude: 151 } } } } as never;
+    await card.updateComplete;
+    redraw.mockClear();
+
+    const nextHass = { connection, states: { "geo_location.x": { state: "new", attributes: { latitude: -34, longitude: 151 } } } };
+    // HA can move the card before it delivers the new hass snapshot. The event
+    // must stay pending until updated() sees that snapshot.
+    onStateChanged?.({ data: { entity_id: "geo_location.x", new_state: nextHass.states["geo_location.x"] } });
+    first.removeChild(card);
+    second.append(card);
+    await flushMacrotasks();
+    expect(card.isConnected).toBe(true);
+    expect(internals._map).toBe(map);
+    expect(internals._stateTracker).toBe(tracker);
+    expect(stopStates).not.toHaveBeenCalled();
+    expect(stopSources).not.toHaveBeenCalled();
+    expect(unsubscribe).not.toHaveBeenCalled();
+    const beforeHass = redraw.mock.calls.length;
+    card.hass = nextHass as never;
+    await card.updateComplete;
+    expect(redraw.mock.calls.length).toBeGreaterThan(beforeHass);
+    expect(observedStates.at(-1)).toBe("new");
+    expect(incidentManager.destroy).not.toHaveBeenCalled();
+
+    second.removeChild(card);
+    await flushMacrotasks();
+    expect(stopStates).toHaveBeenCalledTimes(1);
+    expect(unsubscribe).toHaveBeenCalledTimes(1);
+    expect(stopSources).toHaveBeenCalledTimes(1);
+    expect(incidentManager.destroy).toHaveBeenCalledTimes(1);
+    expect(map.remove).toHaveBeenCalledTimes(1);
+    first.remove();
+    second.remove();
+  });
+
+  it("redraws the current snapshot when HA sets hass before the same-turn move", async () => {
+    await import("./abc-emergency-map-card");
+    const card = document.createElement("abc-emergency-map-card") as ABCEmergencyMapCard;
+    const first = document.createElement("div");
+    const second = document.createElement("div");
+    document.body.append(first, second);
+    const connection = { subscribeEvents: vi.fn(async () => vi.fn()) };
+    const tracker = new StateUpdateTracker(["geo_location.x"], [], false);
+    const map = { remove: vi.fn() };
+    const observed: string[] = [];
+    const internals = card as unknown as {
+      _loadingState: string; _map?: typeof map; _stateTracker?: StateUpdateTracker;
+      _stateEventConnection?: typeof connection; _initializeMap: () => Promise<void>;
+      _updateMapData: () => void; _ensureNativeSourceSubscription: () => void;
+    };
+    internals._initializeMap = vi.fn(async () => {});
+    internals._ensureNativeSourceSubscription = vi.fn();
+    internals._updateMapData = vi.fn(() => observed.push(card.hass.states["geo_location.x"].state));
+    card.setConfig({ type: "custom:abc-emergency-map-card" } as never);
+    first.append(card);
+    await card.updateComplete;
+    internals._loadingState = "ready";
+    internals._map = map;
+    internals._stateEventConnection = connection;
+    internals._stateTracker = tracker;
+    card.hass = { connection, states: { "geo_location.x": { state: "old", attributes: { latitude: -33, longitude: 151 } } } } as never;
+    await card.updateComplete;
+    observed.length = 0;
+
+    // No event is pending when HA sets hass first. The reconnect itself must
+    // refresh the retained map rather than wait for another state event.
+    card.hass = { connection, states: { "geo_location.x": { state: "new", attributes: { latitude: -34, longitude: 151 } } } } as never;
+    first.removeChild(card);
+    second.append(card);
+    await card.updateComplete;
+    expect(observed).toContain("new");
+    expect(internals._map).toBe(map);
+    second.removeChild(card);
+    await flushMacrotasks();
+    expect(map.remove).toHaveBeenCalledTimes(1);
+    first.remove();
+    second.remove();
+  });
+});
 
 describe("ABCEmergencyMapCard map initialization (#155)", () => {
   let card: ABCEmergencyMapCard;

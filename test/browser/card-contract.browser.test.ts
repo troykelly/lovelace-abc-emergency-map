@@ -258,7 +258,11 @@ describe("browser contract: Leaflet popup, camera and provider paths (#246)", ()
 
       const text = await popupText(page);
       expect(text).toContain("Fire A");
-      expect(text).toContain("geo_location.fire_a");
+      // An incident point shows the shared source-details popup (#116), not the
+      // generic tracker popup with the entity id and HA state.
+      expect(text).toContain("Emergency Warning");
+      expect(text).toContain("Source updated:");
+      expect(text).not.toContain("geo_location.fire_a");
       expect(external).toEqual([]);
     } finally {
       await page.close();
