@@ -17,6 +17,7 @@ Complete reference for all ABC Emergency Map Card configuration options.
 - [Badge Settings](#badge-settings)
 - [Tile Providers](#tile-providers)
 - [Dynamic Entity Discovery](#dynamic-entity-discovery)
+- [Entity picker suggestions](#entity-picker-suggestions)
 - [Full Configuration Example](#full-configuration-example)
 
 ---
@@ -64,6 +65,22 @@ sections:
 Device tracker and person marker titles use Home Assistant's contextual display name when its helper is available. Older Home Assistant versions use the entity's `friendly_name`, then its entity ID. Incident headlines remain the agency's original `friendly_name`; a registry rename never replaces an agency warning. Entity IDs remain visible in marker popups to distinguish identical names.
 
 The card uses Home Assistant user locale for French popup and incident-list labels, numeric details and timestamps. It respects the 12/24-hour preference and the server timezone when selected; local timezone mode follows the browser. If no user locale is available, source timestamps retain their original explicit UTC display. The original agency headline, warning text, status and source name remain unchanged. Other languages currently use English card-owned labels, while numeric and timestamp formats follow the user locale. Native source choices keep their raw source names as stable configuration values.
+
+## Entity picker suggestions (HA 2026.6+)
+
+Home Assistant can suggest this card from the **By entity** picker for compatible entities.
+A `geo_location.*` incident needs finite, in-range latitude and longitude attributes. Its
+suggestion configures `entities` with that incident. A `sensor.*` or `binary_sensor.*`
+source needs an `entity_ids` or `containing_entity_ids` list. Every value in each present
+list must be a valid `geo_location.*` ID; empty lists are valid. The source suggestion
+configures `geo_location_sources`, so it tracks later list changes.
+
+The picker checks only the selected candidate and its listed values. It does not scan all
+Home Assistant states. Unknown or unavailable states do not make structurally valid
+entities ineligible. The card's normal rendering and source-health rules still apply.
+
+Use **By card** or manual YAML on older Home Assistant versions. This suggestion does not
+replace the existing card editor or stub configuration.
 
 ## Core Settings
 

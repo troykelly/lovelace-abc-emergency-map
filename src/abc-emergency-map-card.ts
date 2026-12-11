@@ -8,7 +8,9 @@
 import { LitElement, html, PropertyValues, TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import type { HomeAssistant } from "custom-card-helpers";
+import type { EntitySuggestionHass } from "./entity-suggestion";
 import { styles } from "./styles";
+import { getEntitySuggestion } from "./entity-suggestion";
 import { describeSourceHealth, sourceStatusIcon } from "./source-health";
 import type { ABCEmergencyMapCardConfig, TileProviderConfig } from "./types";
 import {
@@ -1366,4 +1368,6 @@ declare global {
   description:
     "Display ABC Emergency incident polygons on a Leaflet map with Australian Warning System colors",
   preview: true,
+  getEntitySuggestion: (hass: HomeAssistant, entityId: string) =>
+    getEntitySuggestion(hass as unknown as EntitySuggestionHass, entityId),
 });
