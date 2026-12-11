@@ -146,6 +146,8 @@ without promising that all geometry fits. With no explicit zoom, they fit bounds
 
 ### Tile Providers
 
+The provider selector uses the browser's native select control rather than a Home Assistant-version-specific `ha-select` option/event API. Select a provider explicitly; keyboard and pointer changes use the standard `config-changed` event. No remote basemap remains the default, and the card does not silently fall back to another tile provider. The OSM entry includes its existing usage-policy disclosure. This is a cross-version compatibility measure, not proof of saved-card behavior in every supported Home Assistant release; live save/reopen validation remains necessary.
+
 | Provider | Description | API Key Required | Dark Mode |
 |----------|-------------|------------------|-----------|
 | `none` | No background imagery (default); incident locations and polygons remain | No | Both |
