@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.39] - 2026-12-12
+
+### Fixed
+
+- Stop OpenStreetMap returning "Access blocked" tiles. Home Assistant's `Referrer-Policy: no-referrer` stripped the Referer that OSM's tile policy requires; OSM tiles now send only the Home Assistant origin via `referrerpolicy="strict-origin"`. Other providers are unchanged (#294).
+
 ## [1.2.38] - 2026-12-11
 
 ### Added

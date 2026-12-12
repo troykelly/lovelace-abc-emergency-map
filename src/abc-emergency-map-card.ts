@@ -989,7 +989,8 @@ export class ABCEmergencyMapCard extends LitElement {
     if (
       this._currentTileConfig &&
       this._currentTileConfig.url === tileConfig.url &&
-      this._currentTileConfig.attribution === tileConfig.attribution
+      this._currentTileConfig.attribution === tileConfig.attribution &&
+      this._currentTileConfig.referrerPolicy === tileConfig.referrerPolicy
     ) {
       return;
     }
@@ -1003,6 +1004,9 @@ export class ABCEmergencyMapCard extends LitElement {
     const layer = L.tileLayer(tileConfig.url, {
       attribution: tileConfig.attribution,
       maxZoom: tileConfig.maxZoom,
+      ...(tileConfig.referrerPolicy !== undefined
+        ? { referrerPolicy: tileConfig.referrerPolicy }
+        : {}),
       // Omit undefined so Leaflet can apply its default subdomain list.
       ...(tileConfig.subdomains !== undefined
         ? { subdomains: tileConfig.subdomains }
