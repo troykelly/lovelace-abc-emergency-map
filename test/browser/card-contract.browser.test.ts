@@ -479,8 +479,13 @@ describe("browser contract: handoff survives a timestamp-only refresh (#139)", (
   });
 });
 
-describe("browser contract: first open on a 320x320 card (#298)", () => {
-  it.each(["pointer", "keyboard"])("keeps the first %s-opened device popup inside the map and above the attribution", async (how) => {
+describe("browser contract: first open on a short card (#298)", () => {
+  it.each([
+    ["pointer", 320, 320],
+    ["keyboard", 320, 320],
+    ["pointer", 390, 400],
+    ["keyboard", 390, 400],
+  ] as const)("keeps the first %s-opened device popup at %ix%i inside the map, same as a later open", async (how, width, height) => {
     const { page, external } = await openCard(
       {
         type: "custom:abc-emergency-map-card",
@@ -490,7 +495,7 @@ describe("browser contract: first open on a 320x320 card (#298)", () => {
         default_zoom: 10,
       },
       2,
-      { width: 320, height: 320 },
+      { width, height },
     );
     try {
       const geometry = () =>

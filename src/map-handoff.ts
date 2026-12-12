@@ -76,15 +76,12 @@ export function fitHandoffPopup(map: FitMap, popupEl: HTMLElement): void {
   }
   const reserved = floor - mapRect.top - FIT_TOP_PX;
   if (reserved > 0) content.style.maxHeight = `${Math.max(120, Math.round(mapRect.height) - FIT_CHROME_PX - reserved)}px`;
-  const placed = popupEl.getBoundingClientRect();
-  const overflow = placed.top - floor;
-  // The height cap shrinks a popup from its top, because Leaflet anchors its
-  // bottom. On a first open this can leave it below the map or under the
-  // attribution, so lift it back to the floor (#298).
-  const attribution = container.querySelector<HTMLElement>(".leaflet-control-attribution");
-  const limit = attribution?.getBoundingClientRect().top ?? mapRect.bottom;
-  if (overflow < 0) map.panBy([0, Math.floor(overflow)], { animate: false });
-  else if (overflow >= 1 && placed.bottom > limit) map.panBy([0, Math.floor(overflow)], { animate: false });
+  const overflow = popupEl.getBoundingClientRect().top - floor;
+  // Leaflet anchors the popup bottom, so the height cap shrinks a popup from its
+  // top. A first open can then stop lower than a later open, or below the map.
+  // A capped popup uses all the room, so its top belongs on the floor (#298).
+  const capped = content.scrollHeight > content.clientHeight;
+  if (overflow < 0 || (overflow >= 1 && capped)) map.panBy([0, Math.floor(overflow)], { animate: false });
   syncCue(content);
 }
 
