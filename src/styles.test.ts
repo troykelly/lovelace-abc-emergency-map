@@ -477,3 +477,15 @@ describe("narrow popup is compact without hiding fields (#116 Gate 2 round 4)", 
     expect(block.slice(0, 900)).not.toMatch(/display:\s*none/);
   });
 });
+
+describe("neutral no-basemap label placement (#133)", () => {
+  const css = styles.cssText;
+  it("sits bottom-left below the controls, non-interactive, clear of attribution and the badge", () => {
+    const note = declarationsFor(css, ".basemap-neutral");
+    expect(note).toMatch(/pointer-events:\s*none/);
+    expect(note).toMatch(/bottom:\s*8px/);
+    expect(note).toMatch(/max-width:\s*calc\(100% - 110px\)/);
+    expect(declarationsFor(css, ".map-wrapper:has(.basemap-neutral:not(.is-visually-hidden)) > .badge-bottom-left")).toMatch(/bottom:\s*52px/);
+    expect(declarationsFor(css, ".basemap-neutral.is-visually-hidden")).toMatch(/clip-path/);
+  });
+});

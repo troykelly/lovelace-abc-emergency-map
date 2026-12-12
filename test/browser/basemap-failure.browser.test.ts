@@ -104,7 +104,8 @@ describe("basemap access failure (#279)", () => {
     const { page, external } = await cardPage();
     try {
       expect(await state(page)).toMatchObject({ markers: 1, polygons: 1, tiles: 0 });
-      expect((await state(page)).notice).toContain("Basemap unavailable");
+      expect((await state(page)).notice).toBe("");
+      expect(await page.evaluate(() => document.querySelector("abc-emergency-map-card")?.shadowRoot?.querySelector("[data-testid=basemap-neutral]")?.textContent?.trim())).toBe("No basemap · incidents only");
       expect(external).toEqual([]);
       expect(requests).toBe(0);
       if (captureDir) {
