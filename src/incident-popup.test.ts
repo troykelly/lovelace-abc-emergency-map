@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { HassEntity } from "home-assistant-js-websocket";
 import { createPopupContent, extractEntityMarkerData } from "./entity-markers";
 import { extractIncidentDetails, createIncidentPopup } from "./incident-popup";
@@ -196,5 +196,31 @@ describe("single native scroll region with accurate cue (#135 Gate 2 delta)", ()
     const event = new Event("wheel", { cancelable: true });
     region.dispatchEvent(event);
     expect(event.defaultPrevented).toBe(false);
+  });
+
+  it.each(["ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown", " ", "+", "-"])(
+    "keeps %s inside the region so it scrolls the text and never pans the map", (key) => {
+      const popup = build();
+      const outer = vi.fn();
+      popup.addEventListener("keydown", outer);
+      const spy = vi.fn();
+      const wrapper = document.createElement("div");
+      wrapper.addEventListener("keydown", spy);
+      wrapper.appendChild(popup);
+      const region = popup.querySelector(".incident-popup-scroll") as HTMLElement;
+      const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+      region.dispatchEvent(event);
+      expect(spy).not.toHaveBeenCalled();
+      expect(event.defaultPrevented).toBe(false);
+    });
+
+  it.each(["Tab", "Escape"])("still lets %s reach the map", (key) => {
+    const popup = build();
+    const wrapper = document.createElement("div");
+    const spy = vi.fn();
+    wrapper.addEventListener("keydown", spy);
+    wrapper.appendChild(popup);
+    popup.querySelector(".incident-popup-scroll")!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+    expect(spy).toHaveBeenCalledTimes(1);
   });
 });

@@ -84,6 +84,11 @@ export function createIncidentPopup(
   region.tabIndex = 0;
   region.setAttribute("role", "region");
   region.setAttribute("aria-label", french(locale) ? "Détails de l’alerte, zone défilable" : "Alert details, scrollable region");
+  // Scroll keys act on the text only: the map must not pan or zoom beneath an open popup.
+  const SCROLL_KEYS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", "PageUp", "PageDown", " ", "+", "-", "=", "_"]);
+  region.addEventListener("keydown", (event) => {
+    if (event.target === region && SCROLL_KEYS.has(event.key)) event.stopPropagation();
+  });
   region.appendChild(header);
   const body = createElement("div", "incident-popup-body");
   const labels = { extreme: "Emergency Warning", severe: "Watch and Act", moderate: "Advice", minor: "Information", unknown: "Unknown" };
