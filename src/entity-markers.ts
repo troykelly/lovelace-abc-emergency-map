@@ -16,7 +16,7 @@ import type {
 import { DOMAIN_COLORS, DOMAIN_ICONS, getSeverityColor } from "./types";
 import { createElement as createSafeElement, finiteNumber, safeUrl } from "./safe-content";
 import { clearControlColumn, popupAutoPanOptions } from "./control-clearance";
-import { createIncidentPopup, extractIncidentDetails } from "./incident-popup";
+import { createIncidentPopup, extractIncidentDetails, refreshPopupCue } from "./incident-popup";
 import { cardNumber, french, localizeLeafletPopupClose, type CardLocale } from "./ha-locale";
 import { bindHandoffFit, createMapHandoff } from "./map-handoff";
 
@@ -663,6 +663,7 @@ export class EntityMarkerManager {
       marker.on("popupopen", (e: { popup: { getElement?: () => HTMLElement | undefined } }) => {
         localizeLeafletPopupClose(e.popup.getElement?.(), this._locale);
         clearControlColumn(this._map, e.popup);
+        refreshPopupCue(e.popup.getElement?.());
         bindHandoffFit(this._map, e.popup.getElement?.());
       });
 

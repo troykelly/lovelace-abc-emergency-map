@@ -617,3 +617,25 @@ describe("popup readable metadata and wrapping (#135 repair)", () => {
     expect(narrow?.[1]).toMatch(/overflow-y:\s*auto/);
   });
 });
+
+describe("popup single scroll region (#135 Gate 2 delta)", () => {
+  const css = styles.cssText;
+  it("scrolls natively with default chaining, a 3px inset focus ring and a Close gutter", () => {
+    const block = declarationsFor(css, ".incident-popup-scroll") ?? "";
+    expect(block).toMatch(/overflow-y:\s*auto/);
+    expect(block).toMatch(/overscroll-behavior:\s*auto/);
+    expect(block).toMatch(/margin-right:\s*2[4-9]px|margin-right:\s*3\dpx/);
+    const focus = declarationsFor(css, ".incident-popup-scroll:focus-visible") ?? "";
+    expect(focus).toMatch(/outline:\s*3px solid/);
+    expect(focus).toMatch(/outline-offset:\s*-3px/);
+  });
+  it("keeps the cue in flow, never overlaid", () => {
+    const cue = declarationsFor(css, ".incident-popup-cue") ?? "";
+    expect(cue).not.toMatch(/position:\s*(absolute|fixed|sticky)/);
+  });
+  it("removes the nested advice scroller and the outer popup scroller for incident popups", () => {
+    expect(declarationsFor(css, ".incident-popup-advice")).not.toMatch(/max-height|overflow/);
+    expect(css).not.toMatch(/\.incident-popup-advice\s*\{[^}]*max-height/);
+    expect(css).toMatch(/\.leaflet-popup-content:has\(> \.incident-popup\)\s*\{[^}]*overflow:\s*visible/);
+  });
+});

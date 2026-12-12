@@ -129,3 +129,72 @@ describe("Gate 2 round 2 repairs (#116)", () => {
     expect(time.title).toBe("2026-12-07T14:30:00.000Z");
   });
 });
+
+describe("single native scroll region with accurate cue (#135 Gate 2 delta)", () => {
+  const fr = { language: "fr-FR", time_format: "24", time_zone: "server" } as unknown as import("./ha-locale").CardLocale;
+  const build = (locale?: import("./ha-locale").CardLocale) => createIncidentPopup("geo_location.x", "Headline", {
+    alert_level: "severe", agency: "NSW RFS", updated: "2026-12-07T14:30:00Z", alert_text: "Leave now. Exact agency text.",
+    external_link: "https://example.com/i",
+  }, undefined, locale);
+
+  it("wraps header, details, advice and link in one focusable labelled region", () => {
+    const popup = build();
+    const regions = popup.querySelectorAll("[tabindex='0']");
+    expect(regions).toHaveLength(1);
+    const region = regions[0] as HTMLElement;
+    expect(region.getAttribute("role")).toBe("region");
+    expect(region.getAttribute("aria-label")).toBe("Alert details, scrollable region");
+    for (const sel of [".incident-popup-header", ".incident-alert-badge", "time", ".incident-popup-advice", ".incident-popup-link a"]) {
+      expect(region.querySelector(sel), sel).not.toBeNull();
+    }
+    expect(region.querySelector(".incident-popup-advice")?.textContent).toBe("Leave now. Exact agency text.");
+    expect(region.querySelector("time")?.dateTime).toBe("2026-12-07T14:30:00.000Z");
+  });
+
+  it("places an aria-hidden cue after the region, not inside it, and hides it without overflow", () => {
+    const popup = build();
+    const region = popup.querySelector(".incident-popup-scroll") as HTMLElement;
+    const cue = popup.querySelector(".incident-popup-cue") as HTMLElement;
+    expect(region.contains(cue)).toBe(false);
+    expect(region.nextElementSibling).toBe(cue);
+    expect(cue.getAttribute("aria-hidden")).toBe("true");
+    expect(cue.hidden).toBe(true);
+  });
+
+  it("localizes region label and cue to French and falls back to English", () => {
+    expect(build(fr).querySelector(".incident-popup-scroll")?.getAttribute("aria-label")).toBe("Détails de l’alerte, zone défilable");
+    expect(build({ language: "de" } as never).querySelector(".incident-popup-scroll")?.getAttribute("aria-label")).toBe("Alert details, scrollable region");
+  });
+
+  it.each([
+    [fr, "Suite ci-dessous : faites défiler", "Fin des détails"],
+    [undefined, "More below: scroll for details", "End of details"],
+  ])("reports more/end state from real scroll metrics", (locale, more, end) => {
+    const popup = build(locale);
+    const region = popup.querySelector(".incident-popup-scroll") as HTMLElement;
+    const cue = popup.querySelector(".incident-popup-cue") as HTMLElement;
+    let top = 0;
+    Object.defineProperty(region, "clientHeight", { value: 100, configurable: true });
+    Object.defineProperty(region, "scrollHeight", { value: 300, configurable: true });
+    Object.defineProperty(region, "scrollTop", { get: () => top, configurable: true });
+    region.dispatchEvent(new Event("scroll"));
+    expect(cue.hidden).toBe(false);
+    expect(cue.dataset.state).toBe("more");
+    expect(cue.textContent).toContain(more);
+    top = 200;
+    region.dispatchEvent(new Event("scroll"));
+    expect(cue.dataset.state).toBe("end");
+    expect(cue.textContent).toContain(end);
+    Object.defineProperty(region, "scrollHeight", { value: 100, configurable: true });
+    region.dispatchEvent(new Event("scroll"));
+    expect(cue.hidden).toBe(true);
+  });
+
+  it("registers no wheel handler that consumes scrolling", () => {
+    const popup = build();
+    const region = popup.querySelector(".incident-popup-scroll") as HTMLElement;
+    const event = new Event("wheel", { cancelable: true });
+    region.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(false);
+  });
+});

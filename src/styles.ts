@@ -748,8 +748,43 @@ export const styles = css`
     border-radius: 4px;
     font-size: 12px;
     line-height: 1.4;
-    max-height: 100px;
+  }
+
+  /* One native scrolling region (#135): default chaining at both ends, no wheel handler,
+     separate gutter so the scrollbar never sits under the Close control. */
+  .incident-popup-scroll {
+    max-height: 264px;
+    margin: 0;
+    margin-right: 30px;
     overflow-y: auto;
+    overscroll-behavior: auto;
+    scrollbar-width: auto;
+  }
+
+  .incident-popup-scroll:focus-visible {
+    outline: 3px solid var(--primary-text-color, #212121);
+    outline-offset: -3px;
+  }
+
+  /* The cue sits below the region in normal flow, never over text. */
+  .incident-popup-cue {
+    min-height: 24px;
+    margin-top: 4px;
+    padding: 4px 8px;
+    box-sizing: border-box;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 16px;
+    color: var(--primary-text-color, #212121);
+    border-top: 1px solid var(--divider-color, #e0e0e0);
+  }
+
+  .incident-popup-cue[hidden] {
+    display: none;
+  }
+
+  .incident-popup-cue[data-state="end"] {
+    font-weight: 400;
   }
 
   .incident-popup-link {
@@ -887,6 +922,12 @@ export const styles = css`
     }
   }
 
+  /* Incident popups scroll only in their one inner region, not in the popup content. */
+  .incident-popup-container .leaflet-popup-content:has(> .incident-popup) {
+    max-height: none;
+    overflow: visible;
+  }
+
   /* Incident animation keyframes */
   @keyframes incident-appear {
     0% {
@@ -1006,9 +1047,6 @@ export const styles = css`
       max-width: 250px;
     }
 
-    .incident-popup-advice {
-      max-height: 80px;
-    }
   }
 
   /* Tablet adjustments */

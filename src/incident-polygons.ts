@@ -24,7 +24,7 @@ import {
   popupAutoPanOptions,
   type ClearanceMap,
 } from "./control-clearance";
-import { createIncidentPopup, extractIncidentDetails } from "./incident-popup";
+import { createIncidentPopup, extractIncidentDetails, refreshPopupCue } from "./incident-popup";
 import { localizeLeafletPopupClose } from "./ha-locale";
 import { keepPolygonContext, type PolygonBounds } from "./polygon-context";
 import {
@@ -832,6 +832,7 @@ export class IncidentPolygonManager {
       "popupopen",
       (e) => {
         localizeLeafletPopupClose(e.popup.getElement?.(), this._hass?.locale);
+        refreshPopupCue(e.popup.getElement?.());
         // Narrow maps: a user open keeps the perimeter in view under the popup
         // (#116). A data-refresh reopen must not move the view there.
         const map = this._map as unknown as ClearanceMap;
