@@ -89,6 +89,43 @@ describe("issue #94 Gate 2 regressions", () => {
     expect(explanation?.closest(".map-wrapper")).toBeNull();
   });
 
+  it("suppresses Fit all only for a narrow-map handoff popup and restores it on actual close (#139)", async () => {
+    const card = await makeCard();
+    const handlers: Record<string, (e?: unknown) => void> = {};
+    const container = document.createElement("div");
+    let width = 320;
+    const internal = card as unknown as {
+      _map: object; _restoreListFocus: () => void; _bindPopupLifecycle: () => void;
+    };
+    internal._map = {
+      on: (event: string, callback: () => void) => { handlers[event] = callback; },
+      getContainer: () => container,
+      getSize: () => ({ x: width }),
+    };
+    internal._restoreListFocus = vi.fn();
+    internal._bindPopupLifecycle();
+    const popup = (withHandoff: boolean) => {
+      const el = document.createElement("div");
+      if (withHandoff) el.innerHTML = '<div class="map-handoff"></div>';
+      return { popup: { getElement: () => el } };
+    };
+    // Warning popup without a handoff: never suppressed.
+    handlers.popupopen(popup(false));
+    expect(container.classList.contains("fit-control-suppressed")).toBe(false);
+    handlers.popupclose();
+    // Eligible popup at 320: suppressed until close.
+    handlers.popupopen(popup(true));
+    expect(container.classList.contains("fit-control-suppressed")).toBe(true);
+    handlers.popupclose();
+    expect(container.classList.contains("fit-control-suppressed")).toBe(false);
+    // Wide map: not suppressed by this rule.
+    width = 900;
+    handlers.popupopen(popup(true));
+    expect(container.classList.contains("fit-control-suppressed")).toBe(false);
+    handlers.popupclose();
+    (internal as unknown as { _map?: object })._map = undefined;
+  });
+
   it("toggles the announcement's visual suppression with Leaflet popup lifecycle", async () => {
     const card = await makeCard();
     const handlers: Record<string, () => void> = {};

@@ -590,6 +590,12 @@ export const styles = css`
     display: none;
   }
 
+  /* Narrow maps: no Fit all beside a collapsed or expanded place popup (#139). */
+  /* visibility keeps the control geometry, so popup width and clearance maths do not change. */
+  .leaflet-container.fit-control-suppressed .fit-control {
+    visibility: hidden;
+  }
+
   .map-handoff-cancel {
     display: flex;
     align-items: center;

@@ -576,6 +576,9 @@ describe("one scrolling handoff flow (#139 rework)", () => {
     expect(declarationsFor(css, ".leaflet-container:has(.map-handoff-panel) .fit-control")).toMatch(/display:\s*none/);
     expect(declarationsFor(css, ".leaflet-popup-content:has(.map-handoff-panel)")).toMatch(/scroll-padding-bottom:\s*\d+px/);
   });
+  it("hides Fit all on narrow maps while a handoff popup, collapsed or expanded, is open", () => {
+    expect(declarationsFor(css, ".leaflet-container.fit-control-suppressed .fit-control")).toMatch(/visibility:\s*hidden/);
+  });
   it("wraps a long device label in full", () => {
     expect(declarationsFor(css, ".entity-popup-title")).toMatch(/overflow-wrap:\s*anywhere/);
     expect(declarationsFor(css, ".zone-popup strong")).toMatch(/overflow-wrap:\s*anywhere/);

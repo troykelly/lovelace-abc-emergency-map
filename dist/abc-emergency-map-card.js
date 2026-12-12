@@ -584,6 +584,12 @@ function t(t,e){return e.forEach(function(e){e&&"string"!=typeof e&&!Array.isArr
     display: none;
   }
 
+  /* Narrow maps: no Fit all beside a collapsed or expanded place popup (#139). */
+  /* visibility keeps the control geometry, so popup width and clearance maths do not change. */
+  .leaflet-container.fit-control-suppressed .fit-control {
+    visibility: hidden;
+  }
+
   .map-handoff-cancel {
     display: flex;
     align-items: center;
@@ -1423,7 +1429,7 @@ function t(t,e){return e.forEach(function(e){e&&"string"!=typeof e&&!Array.isArr
         <!-- End marker for skip link -->
         <div id="map-content-end" tabindex="-1"></div>
       </ha-card>
-    `}_handleSkipLink(t){t.preventDefault();const e=this.shadowRoot?.getElementById("map-content-end");e&&e.focus()}_selectIncident(t){const e=this.hass?.states[t],i=e?.attributes.latitude,n=e?.attributes.longitude;this._map&&"number"==typeof i&&"number"==typeof n&&Number.isFinite(i)&&Number.isFinite(n)&&!this._map.getBounds().contains([i,n])&&this._map.panTo([i,n],{animate:!1}),this._listOpenerId=t,this._markerManager?.openMarkerPopup(t)||this._incidentManager?.openPolygonPopup(t)}_bindPopupLifecycle(){this._map&&(this._map.on("popupopen",()=>{this._popupOpen=!0}),this._map.on("popupclose",()=>{this._popupOpen=!1,this._restoreListFocus()}))}_restoreListFocus(){const t=this._listOpenerId;if(this._listOpenerId=void 0,!t)return;const e=this.shadowRoot?.querySelector(`[data-incident-id="${CSS.escape(t)}"]`);e?.focus()}_renderBadge(){if(!(this._config?.show_badge??true)||0===this._badgeState.count)return"";const t=this._config?.show_new_indicator??true,e=(i=this._config?.badge_position,Ii.includes(i)?i:"top-right");var i;const n=function(t,e){const i=e&&t.newCount>0?`+${t.newCount} new`:null;return{count:String(t.count),newText:i}}(this._badgeState,t),o=Ht(this.hass?.locale),s=jt(this._badgeState.count,this.hass?.locale),r=n.newText&&o?`+${jt(this._badgeState.newCount,this.hass?.locale)} nouveau${1===this._badgeState.newCount?"":"x"}`:n.newText;return W`
+    `}_handleSkipLink(t){t.preventDefault();const e=this.shadowRoot?.getElementById("map-content-end");e&&e.focus()}_selectIncident(t){const e=this.hass?.states[t],i=e?.attributes.latitude,n=e?.attributes.longitude;this._map&&"number"==typeof i&&"number"==typeof n&&Number.isFinite(i)&&Number.isFinite(n)&&!this._map.getBounds().contains([i,n])&&this._map.panTo([i,n],{animate:!1}),this._listOpenerId=t,this._markerManager?.openMarkerPopup(t)||this._incidentManager?.openPolygonPopup(t)}_bindPopupLifecycle(){this._map&&(this._map.on("popupopen",t=>{this._popupOpen=!0;const e=this._map?.getContainer?.(),i=!!t?.popup?.getElement?.()?.querySelector?.(".map-handoff");e?.classList.toggle("fit-control-suppressed",i&&!!this._map&&It(this._map))}),this._map.on("popupclose",()=>{this._popupOpen=!1,this._map?.getContainer?.()?.classList.remove("fit-control-suppressed"),this._restoreListFocus()}))}_restoreListFocus(){const t=this._listOpenerId;if(this._listOpenerId=void 0,!t)return;const e=this.shadowRoot?.querySelector(`[data-incident-id="${CSS.escape(t)}"]`);e?.focus()}_renderBadge(){if(!(this._config?.show_badge??true)||0===this._badgeState.count)return"";const t=this._config?.show_new_indicator??true,e=(i=this._config?.badge_position,Ii.includes(i)?i:"top-right");var i;const n=function(t,e){const i=e&&t.newCount>0?`+${t.newCount} new`:null;return{count:String(t.count),newText:i}}(this._badgeState,t),o=Ht(this.hass?.locale),s=jt(this._badgeState.count,this.hass?.locale),r=n.newText&&o?`+${jt(this._badgeState.newCount,this.hass?.locale)} nouveau${1===this._badgeState.newCount?"":"x"}`:n.newText;return W`
       <div
         class="incident-badge badge-${e}"
         role="status"
