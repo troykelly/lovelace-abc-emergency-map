@@ -77,16 +77,17 @@ describe("ABCEmergencyMapCard incident list cue on resize (#122)", () => {
   let internals: Internals;
   let resizeCallback: (() => void) | undefined;
   /** Controlled layout: width of every element, and whether the list overflows. */
-  let layout: { width: number; overflowing: boolean };
+  let layout: { width: number; overflowing: boolean; scrollTop: number };
 
   const originals = {
     clientWidth: Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth"),
     clientHeight: Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientHeight"),
     scrollHeight: Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollHeight"),
+    scrollTop: Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollTop"),
   };
 
   beforeEach(async () => {
-    layout = { width: 800, overflowing: false };
+    layout = { width: 800, overflowing: false, scrollTop: 0 };
     resizeCallback = undefined;
 
     Object.defineProperty(HTMLElement.prototype, "clientWidth", {
@@ -109,6 +110,14 @@ describe("ABCEmergencyMapCard incident list cue on resize (#122)", () => {
         }
         return 600;
       },
+    });
+
+    Object.defineProperty(HTMLElement.prototype, "scrollTop", {
+      configurable: true,
+      get() {
+        return layout.scrollTop;
+      },
+      set() {},
     });
 
     class FakeResizeObserver {
@@ -190,5 +199,33 @@ describe("ABCEmergencyMapCard incident list cue on resize (#122)", () => {
     layout.width = 500;
     await resizeAndSettle();
     expect(cue()).toBeNull();
+  });
+
+  it("clears the cue at the bottom of the scroll and restores it above (#297)", async () => {
+    layout.overflowing = true; // scrollHeight 400, clientHeight 200: max 200
+    layout.width = 650;
+    await resizeAndSettle();
+    expect(cue()).not.toBeNull();
+
+    const list = card.shadowRoot!.querySelector("ul.incident-list")!;
+    layout.scrollTop = 200;
+    list.dispatchEvent(new Event("scroll"));
+    await card.updateComplete;
+    expect(cue()).toBeNull();
+
+    layout.scrollTop = 100;
+    list.dispatchEvent(new Event("scroll"));
+    await card.updateComplete;
+    expect(cue()).not.toBeNull();
+  });
+
+  it("never lets the list max-height drop below the tallest row (#297)", async () => {
+    const list = card.shadowRoot!.querySelector<HTMLElement>("ul.incident-list")!;
+    const li = list.querySelector("li")!;
+    Object.defineProperty(li, "offsetHeight", { configurable: true, get: () => 300 });
+    layout.overflowing = true;
+    layout.width = 640;
+    await resizeAndSettle();
+    expect(list.style.maxHeight).toBe("308px");
   });
 });

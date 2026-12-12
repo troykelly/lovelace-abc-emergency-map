@@ -340,16 +340,13 @@ describe("incident list layout (#122)", () => {
     expect(block).toMatch(/padding-bottom:\s*[1-9]\d*px|padding:\s*0\s+0\s+[1-9]\d*px/);
   });
 
-  it("snaps the list scroll to row boundaries (scroll-snap-type y mandatory)", () => {
-    const block = declarationsFor(css, ".incident-list");
-    expect(block).toBeDefined();
-    expect(block).toMatch(/scroll-snap-type:\s*y\s+mandatory/);
+  it("does not use scroll-snap on the list or rows (keyboard reachability, #297)", () => {
+    expect(declarationsFor(css, ".incident-list")).not.toMatch(/scroll-snap/);
+    expect(declarationsFor(css, ".incident-row")).not.toMatch(/scroll-snap/);
   });
 
-  it("aligns each incident row to the snap start (scroll-snap-align start)", () => {
-    const block = declarationsFor(css, ".incident-row");
-    expect(block).toBeDefined();
-    expect(block).toMatch(/scroll-snap-align:\s*start/);
+  it("sets scroll-padding so native focus scrolling reveals the whole row (#297)", () => {
+    expect(declarationsFor(css, ".incident-list")).toMatch(/scroll-padding:\s*[1-9]/);
   });
 
   it("styles .incident-row-time as its own smaller, muted line", () => {
