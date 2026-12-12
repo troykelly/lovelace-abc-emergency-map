@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { HassEntity } from "home-assistant-js-websocket";
 import { createPopupContent, extractEntityMarkerData } from "./entity-markers";
-import { extractIncidentDetails, createIncidentPopup } from "./incident-popup";
+import { extractIncidentDetails, createIncidentPopup, refreshPopupCue } from "./incident-popup";
 
 function entity(attributes: Record<string, unknown> = {}, state = "12.4"): HassEntity {
   return { entity_id: "geo_location.synthetic", state, last_updated: "2026-12-08T09:00:00Z", attributes: {
@@ -188,6 +188,23 @@ describe("single native scroll region with accurate cue (#135 Gate 2 delta)", ()
     Object.defineProperty(region, "scrollHeight", { value: 100, configurable: true });
     region.dispatchEvent(new Event("scroll"));
     expect(cue.hidden).toBe(true);
+  });
+
+  it("adds no global resize listener, so detached or replaced popups retain nothing (#135)", () => {
+    const add = vi.spyOn(window, "addEventListener");
+    const popup = build();
+    const replaced = build(fr);
+    expect(add.mock.calls.filter(([type]) => type === "resize")).toHaveLength(0);
+    add.mockRestore();
+    const region = popup.querySelector(".incident-popup-scroll") as HTMLElement;
+    const cue = popup.querySelector(".incident-popup-cue") as HTMLElement;
+    Object.defineProperty(region, "clientHeight", { value: 100, configurable: true });
+    Object.defineProperty(region, "scrollHeight", { value: 300, configurable: true });
+    // Lifecycle refresh (popupopen / card resize) re-measures an attached popup.
+    refreshPopupCue(popup);
+    expect(cue.dataset.state).toBe("more");
+    window.dispatchEvent(new Event("resize"));
+    expect(replaced.isConnected).toBe(false);
   });
 
   it("registers no wheel handler that consumes scrolling", () => {

@@ -175,15 +175,8 @@ function createScrollCue(region: HTMLElement, isFrench: boolean): HTMLElement {
       : `■ ${isFrench ? "Fin des détails" : "End of details"}`;
   };
   region.addEventListener("scroll", update, { passive: true });
-  // Measure after layout, and again on viewport resize; a detached popup drops its listener.
-  const onResize = () => {
-    if (!region.isConnected) {
-      window.removeEventListener("resize", onResize);
-      return;
-    }
-    update();
-  };
-  window.addEventListener("resize", onResize);
+  // No global listener: the popup lifecycle (popupopen) and the card resize path call
+  // refreshPopupCue, so a detached or replaced popup is never retained by window.
   if (typeof requestAnimationFrame === "function") {
     requestAnimationFrame(() => requestAnimationFrame(update));
   }

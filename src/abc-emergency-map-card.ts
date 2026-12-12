@@ -32,6 +32,7 @@ import { IncidentPolygonManager } from "./incident-polygons";
 import { IncidentBadgeTracker, badgeLabel, resolveBadgePosition, type IncidentBadgeState } from "./incident-badge";
 import { DEFAULT_SHOW_BADGE, DEFAULT_SHOW_NEW_INDICATOR } from "./types";
 import { clearControlColumn, fitControlCrowdsPopup, isNarrowMap } from "./control-clearance";
+import { refreshPopupCue } from "./incident-popup";
 import { buildIncidentRows, isIncidentListEnabled, renderIncidentList, type IncidentListRow } from "./incident-list";
 import { cardNumber, french, localizeLeafletZoom } from "./ha-locale";
 import { StateUpdateTracker, type StateChangedEventLike } from "./state-update-tracker";
@@ -1157,12 +1158,16 @@ export class ABCEmergencyMapCard extends LitElement {
 
     // invalidateSize tells Leaflet to recalculate its size
     this._map.invalidateSize({ animate: false });
+    this._lastInvalidatedSize = key;
+    // Fit all suppression first: the clearance maths read the suppressed state (#135).
+    this._syncFitSuppression();
     this._map.eachLayer?.((layer) => {
       const popup = layer.getPopup?.();
-      if (popup?.isOpen()) clearControlColumn(this._map!, popup);
+      if (popup?.isOpen()) {
+        clearControlColumn(this._map!, popup);
+        refreshPopupCue(popup.getElement?.());
+      }
     });
-    this._lastInvalidatedSize = key;
-    this._syncFitSuppression();
     // A size change can flip list overflow without a card update (#122).
     this._measureListOverflow();
   }
