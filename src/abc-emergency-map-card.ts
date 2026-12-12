@@ -11,7 +11,7 @@ import type { HomeAssistant } from "custom-card-helpers";
 import type { EntitySuggestionHass } from "./entity-suggestion";
 import { styles } from "./styles";
 import { getEntitySuggestion } from "./entity-suggestion";
-import { describeSourceHealth, sourceStatusIcon } from "./source-health";
+import { describeSourceHealth, localizedSourceHealth, sourceStatusIcon } from "./source-health";
 import type { ABCEmergencyMapCardConfig, TileProviderConfig } from "./types";
 import {
   DEFAULT_DARK_MODE,
@@ -31,9 +31,10 @@ import { HistoryTrailManager } from "./history-trails";
 import { IncidentPolygonManager } from "./incident-polygons";
 import { IncidentBadgeTracker, badgeLabel, resolveBadgePosition, type IncidentBadgeState } from "./incident-badge";
 import { DEFAULT_SHOW_BADGE, DEFAULT_SHOW_NEW_INDICATOR } from "./types";
-import { clearControlColumn, isNarrowMap } from "./control-clearance";
+import { clearControlColumn, fitControlCrowdsPopup, isNarrowMap } from "./control-clearance";
+import { refreshPopupCue } from "./incident-popup";
 import { buildIncidentRows, isIncidentListEnabled, renderIncidentList, type IncidentListRow } from "./incident-list";
-import { cardNumber, french } from "./ha-locale";
+import { cardNumber, french, localizeLeafletZoom } from "./ha-locale";
 import { StateUpdateTracker, type StateChangedEventLike } from "./state-update-tracker";
 import { StateEventSubscription } from "./state-event-subscription";
 import { VisibilityGate } from "./visibility-gate";
@@ -278,7 +279,7 @@ export class ABCEmergencyMapCard extends LitElement {
           ? html`<div class="source-status" part="source-status source-status-${this._sourceStatusState ?? "none"}" role="status" data-testid="source-status" data-state="${this._sourceStatusState ?? ""}">
               <ha-icon aria-hidden="true" icon="${sourceStatusIcon(this._sourceStatusState)}"></ha-icon>
               <span>${this._sourceStatusMessage}${this._sourceStatusState === "unavailable" || this._sourceStatusState === "partial"
-                ? " Incident coverage may be incomplete." : ""}</span>
+                ? french(this.hass?.locale) ? " La couverture des incidents peut être incomplète." : " Incident coverage may be incomplete." : ""}</span>
             </div>`
           : ""}
         ${this._config.fit_excluded_event_types?.length
@@ -380,7 +381,8 @@ export class ABCEmergencyMapCard extends LitElement {
     if (!container) return;
     const popup = this._fitPopup;
     const live = !!popup && popup.isOpen?.() !== false;
-    const eligible = live && !!popup?.getElement?.()?.querySelector?.(".map-handoff");
+    const eligible = live && (!!popup?.getElement?.()?.querySelector?.(".map-handoff") ||
+      fitControlCrowdsPopup(this._map as never));
     container.classList.toggle("fit-control-suppressed",
       eligible && isNarrowMap(this._map as never));
   }
@@ -411,7 +413,7 @@ export class ABCEmergencyMapCard extends LitElement {
     const newText = label.newText && isFrench ? `+${cardNumber(this._badgeState.newCount, this.hass?.locale)} nouveau${this._badgeState.newCount === 1 ? "" : "x"}` : label.newText;
     const accessibleName = isFrench
       ? `${count} incident${this._badgeState.count === 1 ? "" : "s"}${newText ? `, ${newText}` : ""}`
-      : label.newText ? `${label.count} incidents, ${label.newText}` : `${label.count} incidents`;
+      : label.newText ? `${count} incident${this._badgeState.count === 1 ? "" : "s"}, ${label.newText}` : `${count} incident${this._badgeState.count === 1 ? "" : "s"}`;
 
     return html`
       <div
@@ -617,8 +619,9 @@ export class ABCEmergencyMapCard extends LitElement {
       entity.entityId.startsWith("geo_location.")
     ).length;
     const health = describeSourceHealth(this.hass, this._config, shown);
-    if (this._sourceStatusMessage !== health.message) {
-      this._sourceStatusMessage = health.message;
+    const message = localizedSourceHealth(health, this.hass.locale);
+    if (this._sourceStatusMessage !== message) {
+      this._sourceStatusMessage = message;
     }
     if (this._sourceStatusState !== health.state) {
       this._sourceStatusState = health.state;
@@ -654,7 +657,11 @@ export class ABCEmergencyMapCard extends LitElement {
         this._checkThemeChange();
         this._updateTileLayer();
       }
-      if (localeChanged) this._zoneManager?.updateLocale(this.hass.locale);
+      if (localeChanged) {
+        this._zoneManager?.updateLocale(this.hass.locale);
+        localizeLeafletZoom(this.shadowRoot, this.hass.locale);
+        this._boundsManager?.updateLocale(this.hass.locale);
+      }
       if (stateChanged || localeChanged) {
         // Skip the redraw while hidden; a deferred refresh runs on show (#93).
         if (this._visibilityGate.request()) {
@@ -899,7 +906,7 @@ export class ABCEmergencyMapCard extends LitElement {
       this._zoneManager = new ZoneManager(this._map, this._config!, this.hass?.locale);
 
       // Initialize bounds manager for auto-fit functionality
-      this._boundsManager = new BoundsManager(this._map, this._config!);
+      this._boundsManager = new BoundsManager(this._map, this._config!, this.hass?.locale);
       this._boundsManager.addFitControl();
 
       // Initialize history trail manager (renders below markers)
@@ -909,6 +916,7 @@ export class ABCEmergencyMapCard extends LitElement {
       this._incidentManager = new IncidentPolygonManager(this._map, this._config!);
 
       this._bindPopupLifecycle();
+      localizeLeafletZoom(this.shadowRoot, this.hass?.locale);
 
       // Set up zoom event listener for marker visibility control
       if (this._config?.marker_min_zoom !== undefined) {
@@ -1150,12 +1158,16 @@ export class ABCEmergencyMapCard extends LitElement {
 
     // invalidateSize tells Leaflet to recalculate its size
     this._map.invalidateSize({ animate: false });
+    this._lastInvalidatedSize = key;
+    // Fit all suppression first: the clearance maths read the suppressed state (#135).
+    this._syncFitSuppression();
     this._map.eachLayer?.((layer) => {
       const popup = layer.getPopup?.();
-      if (popup?.isOpen()) clearControlColumn(this._map!, popup);
+      if (popup?.isOpen()) {
+        clearControlColumn(this._map!, popup);
+        refreshPopupCue(popup.getElement?.());
+      }
     });
-    this._lastInvalidatedSize = key;
-    this._syncFitSuppression();
     // A size change can flip list overflow without a card update (#122).
     this._measureListOverflow();
   }

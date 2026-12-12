@@ -16,7 +16,7 @@ import type {
 import { DOMAIN_COLORS, DOMAIN_ICONS, getSeverityColor } from "./types";
 import { createElement as createSafeElement, finiteNumber, safeUrl } from "./safe-content";
 import { clearControlColumn, popupAutoPanOptions } from "./control-clearance";
-import { createIncidentPopup, extractIncidentDetails } from "./incident-popup";
+import { createIncidentPopup, extractIncidentDetails, refreshPopupCue } from "./incident-popup";
 import { cardNumber, french, localizeLeafletPopupClose, type CardLocale } from "./ha-locale";
 import { bindHandoffFit, createMapHandoff } from "./map-handoff";
 
@@ -512,7 +512,9 @@ export function createPopupContent(
   };
 
   const isFrench = french(locale);
-  addRow(isFrench ? "État" : "State", data.state, "sr-only");
+  const state = isFrench ? ({ home: "À la maison", not_home: "Absent", unknown: "Inconnu", unavailable: "Indisponible" } as Record<string, string>)[data.state] ?? data.state
+    : ({ home: "Home", not_home: "Away", unknown: "Unknown", unavailable: "Unavailable" } as Record<string, string>)[data.state] ?? data.state;
+  addRow(isFrench ? "État" : "State", state, "sr-only");
 
   const battery = finiteNumber(data.battery);
   if (battery !== undefined) {
@@ -661,6 +663,7 @@ export class EntityMarkerManager {
       marker.on("popupopen", (e: { popup: { getElement?: () => HTMLElement | undefined } }) => {
         localizeLeafletPopupClose(e.popup.getElement?.(), this._locale);
         clearControlColumn(this._map, e.popup);
+        refreshPopupCue(e.popup.getElement?.());
         bindHandoffFit(this._map, e.popup.getElement?.());
       });
 

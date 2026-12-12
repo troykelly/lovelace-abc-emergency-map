@@ -18,6 +18,12 @@ function declarationsFor(css: string, selector: string): string | undefined {
   return match?.[2];
 }
 
+describe("tracker popup detail alignment (#135)", () => {
+  it("keeps the value in column two when the state label is visually hidden", () => {
+    expect(declarationsFor(styles.cssText, ".entity-popup-details dt.sr-only + dd")).toMatch(/grid-column:\s*2/);
+  });
+});
+
 describe("narrow card popup sizing (#94)", () => {
   it("does not impose a viewport-dependent minimum wider than Leaflet content", () => {
     expect(declarationsFor(styles.cssText, ".incident-popup")).toMatch(/min-width:\s*0/);
@@ -118,16 +124,16 @@ describe("incident popup close control placement (#98 r3, finding 3)", () => {
     if (right) expect(Number(right[1])).toBeGreaterThanOrEqual(0);
   });
 
-  it("reserves 28px of right padding in the header for a fine pointer", () => {
+  it("leaves header padding to the Close gutter beside the scroll region (#135), fine pointer", () => {
     const block = declarationsFor(css, ".incident-popup-header");
     expect(block).toBeDefined();
-    expect(block).toMatch(/padding-right:\s*28px/);
+    expect(block).toMatch(/padding-right:\s*0/);
   });
 
-  it("reserves 48px of right padding in the header for a coarse pointer", () => {
+  it("leaves header padding to the Close gutter beside the scroll region (#135), coarse pointer", () => {
     const block = declarationsInMedia(css, "@media (pointer: coarse)", ".incident-popup-header");
     expect(block).toBeDefined();
-    expect(block).toMatch(/padding-right:\s*48px/);
+    expect(block).toMatch(/padding-right:\s*0/);
   });
 });
 
@@ -582,5 +588,54 @@ describe("one scrolling handoff flow (#139 rework)", () => {
   it("wraps a long device label in full", () => {
     expect(declarationsFor(css, ".entity-popup-title")).toMatch(/overflow-wrap:\s*anywhere/);
     expect(declarationsFor(css, ".zone-popup strong")).toMatch(/overflow-wrap:\s*anywhere/);
+  });
+});
+
+describe("popup readable metadata and wrapping (#135 repair)", () => {
+  const css = styles.cssText;
+  it("derives muted popup text from the primary text and surface pair, not a bare secondary colour", () => {
+    for (const selector of [".incident-popup-label", ".incident-popup-body", ".entity-popup-id", ".entity-popup-details dt"]) {
+      const block = declarationsFor(css, selector);
+      expect(block, selector).toMatch(/color:\s*color-mix\(in srgb,\s*var\(--primary-text-color[^)]*\)\s*\d+%,\s*var\(--card-background-color/);
+      expect(block, selector).not.toMatch(/opacity/);
+    }
+  });
+  it("gives popup values a real column and stacks label over value on narrow maps", () => {
+    const block = declarationsFor(css, ".incident-popup-details");
+    expect(block).toMatch(/grid-template-columns:\s*minmax\(min-content,\s*40%\)\s+minmax\(0,\s*1fr\)/);
+    const narrow = css.match(/@media \(max-width: 480px\) \{[\s\S]*?\.incident-popup-details \{([^}]*)\}/);
+    expect(narrow?.[1]).toMatch(/grid-template-columns:\s*minmax\(0,\s*1fr\)/);
+  });
+  it("keeps advice text on a surface derived from the card pair, so a theme without a secondary background stays readable", () => {
+    const block = declarationsFor(css, ".incident-popup-advice");
+    expect(block).toMatch(/background:\s*color-mix\(in srgb,\s*var\(--primary-text-color[^)]*\)\s*\d+%,\s*var\(--card-background-color/);
+    expect(block).toMatch(/color:\s*var\(--primary-text-color/);
+  });
+  it("scrolls a long narrow popup inside the map instead of growing past it", () => {
+    const narrow = css.match(/@media \(max-width: 480px\) \{[\s\S]*?\.incident-popup-container \.leaflet-popup-content \{([^}]*)\}/);
+    expect(narrow?.[1]).toMatch(/max-height:\s*\d+px/);
+    expect(narrow?.[1]).toMatch(/overflow-y:\s*auto/);
+  });
+});
+
+describe("popup single scroll region (#135 Gate 2 delta)", () => {
+  const css = styles.cssText;
+  it("scrolls natively with default chaining, a 3px inset focus ring and a Close gutter", () => {
+    const block = declarationsFor(css, ".incident-popup-scroll") ?? "";
+    expect(block).toMatch(/overflow-y:\s*auto/);
+    expect(block).toMatch(/overscroll-behavior:\s*auto/);
+    expect(block).toMatch(/margin-right:\s*2[4-9]px|margin-right:\s*3\dpx/);
+    const focus = declarationsFor(css, ".incident-popup-scroll:focus-visible") ?? "";
+    expect(focus).toMatch(/outline:\s*3px solid/);
+    expect(focus).toMatch(/outline-offset:\s*-3px/);
+  });
+  it("keeps the cue in flow, never overlaid", () => {
+    const cue = declarationsFor(css, ".incident-popup-cue") ?? "";
+    expect(cue).not.toMatch(/position:\s*(absolute|fixed|sticky)/);
+  });
+  it("removes the nested advice scroller and the outer popup scroller for incident popups", () => {
+    expect(declarationsFor(css, ".incident-popup-advice")).not.toMatch(/max-height|overflow/);
+    expect(css).not.toMatch(/\.incident-popup-advice\s*\{[^}]*max-height/);
+    expect(css).toMatch(/\.leaflet-popup-content:has\(> \.incident-popup\)\s*\{[^}]*overflow:\s*visible/);
   });
 });

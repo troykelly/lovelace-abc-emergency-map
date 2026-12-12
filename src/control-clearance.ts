@@ -47,6 +47,24 @@ export function refreshPopupSize(map: ClearanceMap, popup: ClearancePopup): void
   popup.update();
 }
 
+/** Smallest popup content width (px) that keeps agency text readable and upright (#135). */
+export const MIN_READABLE_POPUP_WIDTH_PX = 140;
+
+/**
+ * True when an expanded Fit all control leaves less than a readable popup width
+ * on a narrow map (#135). Wide-label locales at 320px reach this; the card then
+ * hides Fit all while the popup is open, as it does for place handoffs (#139).
+ */
+export function fitControlCrowdsPopup(map: ClearanceMap): boolean {
+  if (!isNarrowMap(map)) return false;
+  const container = map.getContainer?.();
+  const control = container?.querySelector?.(".fit-control");
+  if (!container || !control) return false;
+  const available = container.getBoundingClientRect().right - control.getBoundingClientRect().right
+    - CONTROL_CLEARANCE_PX - 8 - 26;
+  return available < MIN_READABLE_POPUP_WIDTH_PX;
+}
+
 /** True when the map width is at or below NARROW_MAP_WIDTH_PX (#98, #208, #209). */
 export function isNarrowMap(map: ClearanceMap): boolean {
   const width = map.getSize?.().x ?? Infinity;
@@ -69,8 +87,11 @@ export function popupAutoPanOptions(map: ClearanceMap): {
   const top = narrow ? POPUP_AUTOPAN_TOP_NARROW_PX : POPUP_AUTOPAN_TOP_PX;
   const container = map.getContainer?.();
   const control = container?.querySelector?.(".fit-control");
+  const hidden = !!container?.classList?.contains?.("fit-control-suppressed");
   const available = narrow && container && control
-    ? container.getBoundingClientRect().right - control.getBoundingClientRect().right - CONTROL_CLEARANCE_PX - 8 - 26
+    ? container.getBoundingClientRect().right
+      - (hidden ? container.getBoundingClientRect().left + CONTROL_COLUMN_RIGHT_PX : control.getBoundingClientRect().right)
+      - CONTROL_CLEARANCE_PX - 8 - 26
     : 260;
   const width = Math.max(100, Math.min(260, Math.floor(available)));
   return {
@@ -94,7 +115,9 @@ export function clearControlColumn(map: ClearanceMap, popup: ClearancePopup): vo
   const popupRect = popupEl.getBoundingClientRect();
   // Column right edge in container coordinates, from the open-time layout.
   const control = container.querySelector?.(".fit-control");
-  const measuredRight = control?.getBoundingClientRect().right;
+  const measuredRight = container.classList?.contains?.("fit-control-suppressed")
+    ? undefined
+    : control?.getBoundingClientRect().right;
   const columnRight = Math.max(CONTROL_COLUMN_RIGHT_PX,
     measuredRight === undefined ? 0 : measuredRight - mapRect.left) + CONTROL_CLEARANCE_PX;
   const popupLeftInMap = popupRect.left - mapRect.left;
@@ -104,6 +127,7 @@ export function clearControlColumn(map: ClearanceMap, popup: ClearancePopup): vo
     // slides away from the column.
     map.panBy([-shortfall, 0], { animate: false });
   }
+  keepPopupInsideRight(map, popupEl, columnRight);
   clearFitControlVertically(map, popupEl);
   scheduleSettledVerticalClear(map, popupEl);
 }
@@ -161,11 +185,13 @@ function panPopupBelowFitControl(map: ClearanceMap, popupEl: HTMLElement): void 
   const container = map.getContainer?.();
   const control = container?.querySelector?.(".fit-control") as HTMLElement | null | undefined;
   if (!container || !control) return;
+  // A hidden Fit all control (#135) has nothing to clear: only the map top and badge apply.
+  const hidden = !!container.classList?.contains?.("fit-control-suppressed");
   const controlRect = control.getBoundingClientRect();
   const popupRect = popupEl.getBoundingClientRect();
   const popupTop = popupRect.top;
-  let delta = controlRect.bottom + CONTROL_CLEARANCE_PX - popupTop;
-  const clearOfColumn = popupRect.left >= controlRect.right + CONTROL_CLEARANCE_PX;
+  let delta = (hidden ? container.getBoundingClientRect().top : controlRect.bottom) + CONTROL_CLEARANCE_PX - popupTop;
+  const clearOfColumn = hidden || popupRect.left >= controlRect.right + CONTROL_CLEARANCE_PX;
   if (clearOfColumn && delta > 0) {
     const mapRect = container.getBoundingClientRect();
     const contextCap = mapRect.bottom - GEOMETRY_CONTEXT_PX - popupRect.bottom;
@@ -189,4 +215,24 @@ function panPopupBelowFitControl(map: ClearanceMap, popupEl: HTMLElement): void 
     map.panBy([0, -delta], { animate: false });
   }
 
+}
+
+/** Gap kept between an open popup and the right edge of the map (px). */
+const POPUP_RIGHT_GAP_PX = 8;
+
+/**
+ * Narrow maps run with autoPan off, so a popup opened near the right edge can
+ * clip (#135). Pan the view left until the popup is inside the map, but never
+ * so far that it slides under the control column.
+ */
+function keepPopupInsideRight(map: ClearanceMap, popupEl: HTMLElement, columnRight: number): void {
+  if (!isNarrowMap(map)) return;
+  const container = map.getContainer?.();
+  if (!container) return;
+  const mapRect = container.getBoundingClientRect();
+  const popupRect = popupEl.getBoundingClientRect();
+  let overflow = popupRect.right - (mapRect.right - POPUP_RIGHT_GAP_PX);
+  // After the pan the left edge must stay at or beyond the control column.
+  overflow = Math.min(overflow, popupRect.left - mapRect.left - columnRight);
+  if (overflow > 0) map.panBy([overflow, 0], { animate: false });
 }

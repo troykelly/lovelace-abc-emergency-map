@@ -1,7 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { HassEntity } from "home-assistant-js-websocket";
 import { createPopupContent, extractEntityMarkerData } from "./entity-markers";
-import { extractIncidentDetails, createIncidentPopup } from "./incident-popup";
+import { extractIncidentDetails, createIncidentPopup, refreshPopupCue } from "./incident-popup";
 
 function entity(attributes: Record<string, unknown> = {}, state = "12.4"): HassEntity {
   return { entity_id: "geo_location.synthetic", state, last_updated: "2026-12-08T09:00:00Z", attributes: {
@@ -47,10 +47,10 @@ describe("incident popup source details (#116)", () => {
     expect(popup.querySelector("img,script,a")).toBeNull();
   });
 
-  it("leaves person and device popups unchanged", () => {
+  it("keeps person and device popup identities and localizes their state", () => {
     for (const domain of ["person", "device_tracker"]) {
       const popup = createPopupContent(extractEntityMarkerData(`${domain}.synthetic`, entity({}, "home"))!);
-      expect(popup.textContent).toContain("Statehome");
+      expect(popup.textContent).toContain("StateHome");
       expect(popup.querySelector(".entity-popup-id")?.textContent).toBe(`${domain}.synthetic`);
       expect(popup.textContent).not.toContain("Source updated");
     }
@@ -127,5 +127,117 @@ describe("Gate 2 round 2 repairs (#116)", () => {
     expect(withSeconds.querySelector("time")?.textContent).toBe("2026-12-07 14:30:15\u00a0UTC");
     expect(popup.textContent).toContain("Source updated:");
     expect(time.title).toBe("2026-12-07T14:30:00.000Z");
+  });
+});
+
+describe("single native scroll region with accurate cue (#135 Gate 2 delta)", () => {
+  const fr = { language: "fr-FR", time_format: "24", time_zone: "server" } as unknown as import("./ha-locale").CardLocale;
+  const build = (locale?: import("./ha-locale").CardLocale) => createIncidentPopup("geo_location.x", "Headline", {
+    alert_level: "severe", agency: "NSW RFS", updated: "2026-12-07T14:30:00Z", alert_text: "Leave now. Exact agency text.",
+    external_link: "https://example.com/i",
+  }, undefined, locale);
+
+  it("wraps header, details, advice and link in one focusable labelled region", () => {
+    const popup = build();
+    const regions = popup.querySelectorAll("[tabindex='0']");
+    expect(regions).toHaveLength(1);
+    const region = regions[0] as HTMLElement;
+    expect(region.getAttribute("role")).toBe("region");
+    expect(region.getAttribute("aria-label")).toBe("Alert details, scrollable region");
+    for (const sel of [".incident-popup-header", ".incident-alert-badge", "time", ".incident-popup-advice", ".incident-popup-link a"]) {
+      expect(region.querySelector(sel), sel).not.toBeNull();
+    }
+    expect(region.querySelector(".incident-popup-advice")?.textContent).toBe("Leave now. Exact agency text.");
+    expect(region.querySelector("time")?.dateTime).toBe("2026-12-07T14:30:00.000Z");
+  });
+
+  it("places an aria-hidden cue after the region, not inside it, and hides it without overflow", () => {
+    const popup = build();
+    const region = popup.querySelector(".incident-popup-scroll") as HTMLElement;
+    const cue = popup.querySelector(".incident-popup-cue") as HTMLElement;
+    expect(region.contains(cue)).toBe(false);
+    expect(region.nextElementSibling).toBe(cue);
+    expect(cue.getAttribute("aria-hidden")).toBe("true");
+    expect(cue.hidden).toBe(true);
+  });
+
+  it("localizes region label and cue to French and falls back to English", () => {
+    expect(build(fr).querySelector(".incident-popup-scroll")?.getAttribute("aria-label")).toBe("Détails de l’alerte, zone défilable");
+    expect(build({ language: "de" } as never).querySelector(".incident-popup-scroll")?.getAttribute("aria-label")).toBe("Alert details, scrollable region");
+  });
+
+  it.each([
+    [fr, "Suite ci-dessous : faites défiler", "Fin des détails"],
+    [undefined, "More below: scroll for details", "End of details"],
+  ])("reports more/end state from real scroll metrics", (locale, more, end) => {
+    const popup = build(locale);
+    const region = popup.querySelector(".incident-popup-scroll") as HTMLElement;
+    const cue = popup.querySelector(".incident-popup-cue") as HTMLElement;
+    let top = 0;
+    Object.defineProperty(region, "clientHeight", { value: 100, configurable: true });
+    Object.defineProperty(region, "scrollHeight", { value: 300, configurable: true });
+    Object.defineProperty(region, "scrollTop", { get: () => top, configurable: true });
+    region.dispatchEvent(new Event("scroll"));
+    expect(cue.hidden).toBe(false);
+    expect(cue.dataset.state).toBe("more");
+    expect(cue.textContent).toContain(more);
+    top = 200;
+    region.dispatchEvent(new Event("scroll"));
+    expect(cue.dataset.state).toBe("end");
+    expect(cue.textContent).toContain(end);
+    Object.defineProperty(region, "scrollHeight", { value: 100, configurable: true });
+    region.dispatchEvent(new Event("scroll"));
+    expect(cue.hidden).toBe(true);
+  });
+
+  it("adds no global resize listener, so detached or replaced popups retain nothing (#135)", () => {
+    const add = vi.spyOn(window, "addEventListener");
+    const popup = build();
+    const replaced = build(fr);
+    expect(add.mock.calls.filter(([type]) => type === "resize")).toHaveLength(0);
+    add.mockRestore();
+    const region = popup.querySelector(".incident-popup-scroll") as HTMLElement;
+    const cue = popup.querySelector(".incident-popup-cue") as HTMLElement;
+    Object.defineProperty(region, "clientHeight", { value: 100, configurable: true });
+    Object.defineProperty(region, "scrollHeight", { value: 300, configurable: true });
+    // Lifecycle refresh (popupopen / card resize) re-measures an attached popup.
+    refreshPopupCue(popup);
+    expect(cue.dataset.state).toBe("more");
+    window.dispatchEvent(new Event("resize"));
+    expect(replaced.isConnected).toBe(false);
+  });
+
+  it("registers no wheel handler that consumes scrolling", () => {
+    const popup = build();
+    const region = popup.querySelector(".incident-popup-scroll") as HTMLElement;
+    const event = new Event("wheel", { cancelable: true });
+    region.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(false);
+  });
+
+  it.each(["ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown", " ", "+", "-"])(
+    "keeps %s inside the region so it scrolls the text and never pans the map", (key) => {
+      const popup = build();
+      const outer = vi.fn();
+      popup.addEventListener("keydown", outer);
+      const spy = vi.fn();
+      const wrapper = document.createElement("div");
+      wrapper.addEventListener("keydown", spy);
+      wrapper.appendChild(popup);
+      const region = popup.querySelector(".incident-popup-scroll") as HTMLElement;
+      const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+      region.dispatchEvent(event);
+      expect(spy).not.toHaveBeenCalled();
+      expect(event.defaultPrevented).toBe(false);
+    });
+
+  it.each(["Tab", "Escape"])("still lets %s reach the map", (key) => {
+    const popup = build();
+    const wrapper = document.createElement("div");
+    const spy = vi.fn();
+    wrapper.addEventListener("keydown", spy);
+    wrapper.appendChild(popup);
+    popup.querySelector(".incident-popup-scroll")!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+    expect(spy).toHaveBeenCalledTimes(1);
   });
 });

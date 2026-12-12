@@ -181,6 +181,56 @@ describe("ABCEmergencyMapCard resize handling (#129)", () => {
       expect(suppressed()).toBe(false);
     });
 
+    it("suppresses Fit all before clearing the column when a resize crosses the crowding threshold (#135)", () => {
+      popupEl.innerHTML = "<p>Warning</p>";
+      const control = document.createElement("div");
+      control.className = "fit-control";
+      mapEl.append(control);
+      let controlWidth = 100; // collapsed enough: 600 - 119 - 54 is readable
+      const rect = (left: number, right: number) => ({ left, right, top: 0, bottom: 40, width: right - left, height: 40 }) as DOMRect;
+      mapEl.getBoundingClientRect = () => rect(0, mapWidth);
+      control.getBoundingClientRect = () => rect(19, 19 + controlWidth);
+      popupEl.getBoundingClientRect = () => rect(50, 190);
+      const atPan: boolean[] = [];
+      const popup = {
+        getElement: () => popupEl, isOpen: () => open,
+        options: { maxWidth: 260, minWidth: 200 }, update: () => {},
+      };
+      const map = (card as unknown as { _map: Record<string, unknown> })._map;
+      map.panBy = () => { atPan.push(suppressed()); };
+      map.eachLayer = (fn: (l: unknown) => void) => fn({ getPopup: () => popup });
+      handlers.popupopen({ popup });
+      expect(suppressed()).toBe(false);
+      atPan.length = 0;
+      // 320px map, expanded 130px control: 320 - 149 - 54 = 117 < 140, so Fit all must hide first.
+      mapWidth = 320;
+      controlWidth = 130;
+      size = { width: 320, height: 600 };
+      resizeAndSettle();
+      expect(atPan.length).toBeGreaterThan(0);
+      expect(atPan.every(Boolean)).toBe(true);
+      expect(suppressed()).toBe(true);
+      // Back above the threshold (readable width 320 - 119 - 54 = 147): shown again.
+      controlWidth = 100;
+      size = { width: 321, height: 600 };
+      mapWidth = 321;
+      resizeAndSettle();
+      expect(suppressed()).toBe(false);
+    });
+
+    it("re-measures the scroll cue of the open popup on resize", () => {
+      popupEl.innerHTML = '<div class="incident-popup-scroll"></div>';
+      const region = popupEl.querySelector(".incident-popup-scroll") as HTMLElement;
+      const seen = vi.fn();
+      region.addEventListener("scroll", seen);
+      (card as unknown as { _map: Record<string, unknown> })._map.eachLayer = (fn: (l: unknown) => void) =>
+        fn({ getPopup: () => ({ getElement: () => popupEl, isOpen: () => open, options: {}, update: () => {} }) });
+      (card as unknown as { _map: Record<string, unknown> })._map.panBy = () => {};
+      size = { width: 330, height: 600 };
+      resizeAndSettle();
+      expect(seen).toHaveBeenCalled();
+    });
+
     it("preserves focus inside the popup across the recompute", () => {
       document.body.append(popupEl);
       const button = popupEl.querySelector("button")!;

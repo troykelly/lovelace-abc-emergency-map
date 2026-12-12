@@ -5,6 +5,7 @@ import {
   popupAutoPanOptions,
   NARROW_MAP_WIDTH_PX,
   GEOMETRY_CONTEXT_PX,
+  fitControlCrowdsPopup,
 } from "./control-clearance";
 
 function mapAt(width: number, panBy = vi.fn(), controlBottom = 222) {
@@ -121,6 +122,17 @@ describe("clearControlColumn (#202)", () => {
     expect(position.left + 206).toBeLessThanOrEqual(369);
     expect(position.top).toBeGreaterThanOrEqual(117);
     expect(position.top + 159).toBeLessThanOrEqual(517 - GEOMETRY_CONTEXT_PX);
+  });
+
+  it("pans a narrow tracker popup back inside the map when it clips the right edge (#135)", () => {
+    const position = { left: 278 };
+    const panBy = vi.fn(([x]: [number, number]) => { position.left -= x; });
+    const { map } = mapAt(390, panBy);
+    const popup = { getElement: () => ({ getBoundingClientRect: () => ({ left: position.left, right: position.left + 217, top: 300, bottom: 458 }) }) as HTMLElement };
+    clearControlColumn(map as never, popup);
+    expect(panBy).toHaveBeenCalledWith([278 + 217 - (390 - 8), 0], { animate: false });
+    expect(position.left + 217).toBeLessThanOrEqual(382);
+    expect(position.left).toBeGreaterThanOrEqual(79);
   });
 
   it("does nothing when the popup element is missing", () => {
@@ -288,5 +300,37 @@ describe("popup stays below the top-right incident badge (#116 Gate 2)", () => {
     clearControlColumn(map as never, tallPopup);
     const [[, y]] = panBy.mock.calls[0] as [[number, number]];
     expect(60 - y).toBe(117 + 12);
+  });
+});
+
+describe("320px popup beside an expanded Fit all control (#135)", () => {
+  // Live 320px FR capture: map 8..302 (294px), expanded Fit all right edge 202.
+  function frMap(suppressed: boolean) {
+    const control = { getBoundingClientRect: () => ({ left: 19, right: 202, top: 190, bottom: 222 }) };
+    const container = {
+      classList: { contains: (c: string) => suppressed && c === "fit-control-suppressed" },
+      getBoundingClientRect: () => ({ left: 8, top: 117, right: 302, bottom: 517 }),
+      querySelector: (sel: string) => (sel === ".fit-control" ? control : null),
+    };
+    return { getSize: () => ({ x: 294, y: 400 }), getContainer: () => container, panBy: vi.fn() };
+  }
+
+  it("reports that the control leaves too little width for a readable popup", () => {
+    expect(fitControlCrowdsPopup(frMap(false) as never)).toBe(true);
+    expect(fitControlCrowdsPopup(mapAt(390).map as never)).toBe(false);
+  });
+
+  it("sizes the popup against the zoom column once Fit all is hidden", () => {
+    const options = popupAutoPanOptions(frMap(true) as never);
+    expect(options.maxWidth).toBeGreaterThanOrEqual(140);
+    // 26px chrome + 79px column clearance + 8px right gap stay inside the 294px map.
+    expect(options.maxWidth! + 26 + 67 + 12 + 8).toBeLessThanOrEqual(294 + 8);
+  });
+
+  it("keeps the popup top inside the map when Fit all is hidden", () => {
+    const map = frMap(true);
+    clearControlColumn(map as never, popupAt(96, 40, 300));
+    // Map top 117: popup top 40 must move to 117 + 12 (not below the hidden control at 222).
+    expect(map.panBy).toHaveBeenCalledWith([0, -(117 + 12 - 40)], { animate: false });
   });
 });

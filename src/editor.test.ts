@@ -93,6 +93,22 @@ describe("editor control names (#123)", () => {
 });
 
 describe("editor native source health (#121)", () => {
+  it("uses singular English count and French group name", async () => {
+    const el = document.createElement("abc-emergency-map-card-editor") as ABCEmergencyMapCardEditor;
+    const source = "Original authority name";
+    (el as unknown as { hass: unknown }).hass = { locale: { language: "en-AU" }, states: { "geo_location.one": { attributes: { source } } } };
+    (el as unknown as { _config: unknown })._config = { type: "custom:abc-emergency-map-card", native_geo_location_sources: [source] };
+    const { NativeGeoLocationSourceIndex } = await import("./entity-markers");
+    (el as unknown as { _nativeSourceIndex: unknown })._nativeSourceIndex = new NativeGeoLocationSourceIndex((el.hass as unknown as { states: Record<string, never> }).states);
+    document.body.appendChild(el);
+    await el.updateComplete;
+    expect(el.shadowRoot?.querySelector(".source-options")?.textContent).toContain(`${source} (1 entity)`);
+    (el as unknown as { hass: unknown }).hass = { ...el.hass, locale: { language: "fr-FR" } };
+    await el.updateComplete;
+    expect(el.shadowRoot?.querySelector(".source-options")?.getAttribute("aria-label")).toBe("Sources de géolocalisation Home Assistant");
+    expect(el.shadowRoot?.querySelector("#native-source-help")?.textContent).toContain("valeurs d’attribut");
+    el.remove();
+  });
   it("uses French zero, one and many counts and keeps upstream source names (#135)", async () => {
     const el = document.createElement("abc-emergency-map-card-editor") as ABCEmergencyMapCardEditor;
     const source = "ABC Emergency (New South Wales)";

@@ -349,11 +349,15 @@ export const styles = css`
   .entity-popup {
     font-size: 13px;
     line-height: 1.4;
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
 
   .entity-popup-title {
     overflow-wrap: anywhere;
     margin: 0 0 4px 0;
+    padding-right: 28px;
+    overflow-wrap: anywhere;
     font-size: 14px;
     font-weight: 600;
     color: var(--primary-text-color, #333);
@@ -362,19 +366,21 @@ export const styles = css`
   .entity-popup-id {
     display: block;
     margin-bottom: 8px;
-    color: var(--secondary-text-color, #666);
+    color: var(--primary-text-color, #333);
+    color: color-mix(in srgb, var(--primary-text-color, #333) 78%, var(--card-background-color, #fff));
   }
 
   .entity-popup-details {
     margin: 0;
     display: grid;
-    grid-template-columns: auto 1fr;
+    grid-template-columns: minmax(min-content, 45%) minmax(0, 1fr);
     gap: 4px 8px;
   }
 
   .entity-popup-details dt {
     font-weight: 500;
-    color: var(--secondary-text-color, #666);
+    color: var(--primary-text-color, #333);
+    color: color-mix(in srgb, var(--primary-text-color, #333) 78%, var(--card-background-color, #fff));
   }
 
   .entity-popup-details dd {
@@ -382,12 +388,18 @@ export const styles = css`
     color: var(--primary-text-color, #333);
   }
 
+  /* A screen-reader-only state term remains a grid item; start its value in column two. */
+  .entity-popup-details dt.sr-only + dd {
+    grid-column: 2;
+  }
+
   .entity-popup strong {
     color: var(--primary-text-color, #333);
   }
 
   .entity-popup small {
-    color: var(--secondary-text-color, #666);
+    color: var(--primary-text-color, #333);
+    color: color-mix(in srgb, var(--primary-text-color, #333) 78%, var(--card-background-color, #fff));
   }
 
   /* Leaflet popup styling to match HA theme */
@@ -673,8 +685,8 @@ export const styles = css`
   .incident-popup-header {
     margin-bottom: 8px;
     padding-bottom: 6px;
-    /* Reserve room for the 24px close control on a fine pointer (#98 r3). */
-    padding-right: 28px;
+    /* The Close control has its own gutter beside the scroll region (#135). */
+    padding-right: 0;
     border-bottom: 1px solid var(--divider-color, #e0e0e0);
   }
 
@@ -688,7 +700,8 @@ export const styles = css`
   }
 
   .incident-popup-body {
-    color: var(--secondary-text-color, #666);
+    color: var(--primary-text-color, #333);
+    color: color-mix(in srgb, var(--primary-text-color, #333) 78%, var(--card-background-color, #fff));
   }
 
   .incident-alert-badge {
@@ -704,14 +717,16 @@ export const styles = css`
 
   .incident-popup-details {
     display: grid;
-    grid-template-columns: minmax(0, auto) minmax(0, 1fr);
+    grid-template-columns: minmax(min-content, 40%) minmax(0, 1fr);
     overflow-wrap: anywhere;
     column-gap: 8px;
     margin: 4px 0;
   }
 
   .incident-popup-details dd {
+    min-width: 0;
     margin: 0 0 4px;
+    overflow-wrap: anywhere;
   }
 
   .incident-popup-row {
@@ -720,19 +735,56 @@ export const styles = css`
   }
 
   .incident-popup-label {
-    color: var(--secondary-text-color, #888);
+    color: var(--primary-text-color, #333);
+    color: color-mix(in srgb, var(--primary-text-color, #333) 78%, var(--card-background-color, #fff));
     margin-right: 4px;
   }
 
   .incident-popup-advice {
     margin: 8px 0;
     padding: 8px;
-    background: var(--secondary-background-color, #f5f5f5);
+    background: color-mix(in srgb, var(--primary-text-color, #212121) 8%, var(--card-background-color, #fff));
+    color: var(--primary-text-color, #212121);
     border-radius: 4px;
     font-size: 12px;
     line-height: 1.4;
-    max-height: 100px;
+  }
+
+  /* One native scrolling region (#135): default chaining at both ends, no wheel handler,
+     separate gutter so the scrollbar never sits under the Close control. */
+  .incident-popup-scroll {
+    max-height: 264px;
+    margin: 0;
+    margin-right: 30px;
     overflow-y: auto;
+    overscroll-behavior: auto;
+    scrollbar-width: auto;
+  }
+
+  .incident-popup-scroll:focus-visible {
+    outline: 3px solid var(--primary-text-color, #212121);
+    outline-offset: -3px;
+  }
+
+  /* The cue sits below the region in normal flow, never over text. */
+  .incident-popup-cue {
+    min-height: 24px;
+    margin-top: 4px;
+    padding: 4px 8px;
+    box-sizing: border-box;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 16px;
+    color: var(--primary-text-color, #212121);
+    border-top: 1px solid var(--divider-color, #e0e0e0);
+  }
+
+  .incident-popup-cue[hidden] {
+    display: none;
+  }
+
+  .incident-popup-cue[data-state="end"] {
+    font-weight: 400;
   }
 
   .incident-popup-link {
@@ -853,6 +905,7 @@ export const styles = css`
     }
 
     .incident-popup-details {
+      grid-template-columns: minmax(0, 1fr);
       column-gap: 6px;
       margin: 2px 0 0;
     }
@@ -863,7 +916,16 @@ export const styles = css`
 
     .incident-popup-container .leaflet-popup-content {
       margin: 8px;
+      max-height: 296px;
+      overflow-y: auto;
+      overscroll-behavior: contain;
     }
+  }
+
+  /* Incident popups scroll only in their one inner region, not in the popup content. */
+  .incident-popup-container .leaflet-popup-content:has(> .incident-popup) {
+    max-height: none;
+    overflow: visible;
   }
 
   /* Incident animation keyframes */
@@ -985,9 +1047,6 @@ export const styles = css`
       max-width: 250px;
     }
 
-    .incident-popup-advice {
-      max-height: 80px;
-    }
   }
 
   /* Tablet adjustments */
@@ -1060,7 +1119,7 @@ export const styles = css`
     /* Coarse pointer: reserve 48px so the larger close target never covers the
        title (#98 r3). */
     .incident-popup-header {
-      padding-right: 48px;
+      padding-right: 0;
     }
   }
 

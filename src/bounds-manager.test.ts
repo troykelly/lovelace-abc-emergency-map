@@ -117,6 +117,31 @@ describe("BoundsManager fixed default_zoom with auto_fit off (#99)", () => {
 });
 
 describe("BoundsManager heat camera inputs (#94)", () => {
+  it("preserves localized fit labels and disabled explanation during geometry updates", () => {
+    const map = fakeMap();
+    const container = document.createElement("div");
+    const button = document.createElement("button");
+    button.dataset.fit = "local";
+    button.textContent = "Ajuster local";
+    button.title = "Ajuster les entités locales; exclut Flood";
+    button.setAttribute("aria-label", button.title);
+    const status = document.createElement("span");
+    status.className = "fit-control-status";
+    status.textContent = "Aucune géométrie locale";
+    status.hidden = true;
+    container.append(button, status);
+    (map as unknown as { getContainer: () => HTMLElement }).getContainer = () => container;
+    const manager = new BoundsManager(map as never, { ...config, fit_excluded_event_types: ["Flood"] }, { language: "fr-FR" } as never);
+    manager.updateFitInputs([], null, [], null);
+    expect(button.disabled).toBe(true);
+    expect(button.textContent).toBe("Ajuster local");
+    expect(button.title).toBe("Ajuster local : aucune géométrie admissible ; vue actuelle conservée. Utilisez le contrôle tout.");
+    expect(button.getAttribute("aria-label")).toBe(button.title);
+    expect(status.textContent).toBe("Aucune géométrie locale");
+    expect(status.hidden).toBe(false);
+    manager.destroy();
+  });
+
   it("keeps all geometry available to explicit fit even with auto_fit off", () => {
     const map = fakeMap();
     const manager = new BoundsManager(map as never, { type: config.type, auto_fit: false });

@@ -587,8 +587,8 @@ export class ABCEmergencyMapCardEditor extends LitElement {
           </div>
 
           <div class="form-row">
-            <div class="help-text" id="native-source-help">Native Home Assistant source values from geo_location attributes.source. If two integrations use the same value, all matching entities appear.</div>
-            <div class="source-options" role="group" aria-label="Native Home Assistant geolocation sources">
+            <div class="help-text" id="native-source-help">${french(this.hass?.locale) ? "Sources natives Home Assistant : valeurs d’attribut geo_location attributes.source. Si deux intégrations utilisent la même valeur, toutes les entités correspondantes apparaissent." : "Native Home Assistant source values from geo_location attributes.source. If two integrations use the same value, all matching entities appear."}</div>
+            <div class="source-options" role="group" aria-label=${french(this.hass?.locale) ? "Sources de géolocalisation Home Assistant" : "Native Home Assistant geolocation sources"}>
               ${this._getNativeSourceOptions().length === 0 && (this._config?.native_geo_location_sources ?? []).length === 0
                 ? html`<div class="help-text">${french(this.hass?.locale) ? "Aucune source native disponible pour le moment." : "No native source values are available yet."}</div>`
                 : nothing}
@@ -611,7 +611,7 @@ export class ABCEmergencyMapCardEditor extends LitElement {
                         .checked=${(this._config?.native_geo_location_sources ?? []).includes(source)}
                         @change=${(ev: Event) => this._nativeGeoLocationSourceChanged(ev, source)}
                       />
-                      <span>${source} (${cardNumber(entityCount, this.hass?.locale)} ${french(this.hass?.locale) ? entityCount === 1 ? "entité" : "entités" : "entities"})</span>
+                      <span>${source} (${cardNumber(entityCount, this.hass?.locale)} ${french(this.hass?.locale) ? entityCount === 1 ? "entité" : "entités" : entityCount === 1 ? "entity" : "entities"})</span>
                     </label>
                   `)}
             </div>

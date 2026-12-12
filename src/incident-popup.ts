@@ -79,7 +79,17 @@ export function createIncidentPopup(
   title.id = titleId;
   if (french(locale)) title.lang = "en";
   header.appendChild(title);
-  article.appendChild(header);
+  // One native scrolling region holds the header, details, advice and link; the cue sits below it, in flow.
+  const region = createElement("div", "incident-popup-scroll");
+  region.tabIndex = 0;
+  region.setAttribute("role", "region");
+  region.setAttribute("aria-label", french(locale) ? "Détails de l’alerte, zone défilable" : "Alert details, scrollable region");
+  // Scroll keys act on the text only: the map must not pan or zoom beneath an open popup.
+  const SCROLL_KEYS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", "PageUp", "PageDown", " ", "+", "-", "=", "_"]);
+  region.addEventListener("keydown", (event) => {
+    if (SCROLL_KEYS.has(event.key)) event.stopPropagation();
+  });
+  region.appendChild(header);
   const body = createElement("div", "incident-popup-body");
   const labels = { extreme: "Emergency Warning", severe: "Watch and Act", moderate: "Advice", minor: "Information", unknown: "Unknown" };
   const frenchLabels = { extreme: "Alerte d’urgence", severe: "Surveillez la situation et agissez", moderate: "Conseils", minor: "Information", unknown: "Inconnu" };
@@ -135,6 +145,48 @@ export function createIncidentPopup(
     wrap.appendChild(link);
     body.appendChild(wrap);
   }
-  article.appendChild(body);
+  region.appendChild(body);
+  article.appendChild(region);
+  article.appendChild(createScrollCue(region, isFrench));
   return article;
+}
+
+/**
+ * Builds the in-flow, aria-hidden cue that tells the truth about the scroll
+ * position of the region (never overlaid; hidden when nothing overflows).
+ */
+function createScrollCue(region: HTMLElement, isFrench: boolean): HTMLElement {
+  const cue = createElement("div", "incident-popup-cue");
+  cue.setAttribute("aria-hidden", "true");
+  if (isFrench) cue.lang = "fr";
+  cue.hidden = true;
+  const update = () => {
+    const overflow = region.scrollHeight - region.clientHeight;
+    if (overflow <= 1) {
+      cue.hidden = true;
+      cue.dataset.state = "none";
+      return;
+    }
+    const more = overflow - region.scrollTop > 1;
+    cue.hidden = false;
+    cue.dataset.state = more ? "more" : "end";
+    cue.textContent = more
+      ? `▼ ${isFrench ? "Suite ci-dessous : faites défiler" : "More below: scroll for details"}`
+      : `■ ${isFrench ? "Fin des détails" : "End of details"}`;
+  };
+  region.addEventListener("scroll", update, { passive: true });
+  // No global listener: the popup lifecycle (popupopen) and the card resize path call
+  // refreshPopupCue, so a detached or replaced popup is never retained by window.
+  if (typeof requestAnimationFrame === "function") {
+    requestAnimationFrame(() => requestAnimationFrame(update));
+  }
+  return cue;
+}
+
+/** Re-measures the cue once a popup is in the DOM (call on popupopen, after any size change). */
+export function refreshPopupCue(popupEl: HTMLElement | undefined): void {
+  const region = popupEl?.querySelector?.(".incident-popup-scroll");
+  if (!region) return;
+  region.dispatchEvent(new Event("scroll"));
+  if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => region.dispatchEvent(new Event("scroll")));
 }
