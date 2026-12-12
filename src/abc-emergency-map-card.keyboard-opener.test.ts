@@ -230,4 +230,93 @@ describe("direct keyboard openers (#307)", () => {
     close().click();
     expect(root().activeElement).toBe(row);
   });
+
+  describe("Escape on the originating list row (#309)", () => {
+    const esc = (target: Element, init: KeyboardEventInit = {}) => {
+      const ev = new KeyboardEvent("keydown", { key: "Escape", keyCode: 27, bubbles: true, cancelable: true, composed: true, ...init });
+      target.dispatchEvent(ev);
+      return ev;
+    };
+    const openRow = (id: string) => { row(id).focus(); row(id).click(); };
+
+    it("closes that row's popup, keeps focus and camera, and does not leak the key", () => {
+      for (const id of ["fire_a", "fire_b"]) {
+        openRow(id);
+        expect(popup()).toBeTruthy();
+        const view = () => [internals._map.getCenter().lat, internals._map.getCenter().lng, internals._map.getZoom()];
+        const before = view();
+        const outside = vi.fn();
+        document.addEventListener("keydown", outside);
+        const ev = esc(row(id));
+        document.removeEventListener("keydown", outside);
+        expect(popup()).toBeNull();
+        expect(ev.defaultPrevented).toBe(true);
+        expect(outside).not.toHaveBeenCalled();
+        expect(root().activeElement).toBe(row(id));
+        expect(view()).toEqual(before);
+        expect(esc(row(id)).defaultPrevented).toBe(false);
+      }
+    });
+
+    it("ignores Escape on another row", () => {
+      openRow("fire_a");
+      row("fire_b").focus();
+      expect(esc(row("fire_b")).defaultPrevented).toBe(false);
+      expect(popup()).toBeTruthy();
+      expect(root().activeElement).toBe(row("fire_b"));
+    });
+
+    it("ignores a popup opened from the map, also after it replaced the row's popup", () => {
+      for (const before of [() => {}, () => openRow("fire_a")]) {
+        before();
+        person().focus();
+        key(person(), "Enter");
+        row("fire_a").focus();
+        expect(esc(row("fire_a")).defaultPrevented).toBe(false);
+        expect(popup()).toBeTruthy();
+        close().click();
+      }
+    });
+
+    it("does not swallow Escape after the row's popup was closed", () => {
+      openRow("fire_a");
+      close().click();
+      expect(esc(row("fire_a")).defaultPrevented).toBe(false);
+    });
+
+    it.each([
+      ["composition", { isComposing: true }],
+      ["keyCode 229", { keyCode: 229 }],
+      ["another key", { key: "a", keyCode: 65 }],
+    ])("ignores %s", (_name, init) => {
+      openRow("fire_a");
+      expect(esc(row("fire_a"), init).defaultPrevented).toBe(false);
+      expect(popup()).toBeTruthy();
+    });
+
+    it("ignores an Escape that was already handled", () => {
+      openRow("fire_a");
+      const handled = (e: Event) => e.preventDefault();
+      root().addEventListener("keydown", handled, true);
+      esc(row("fire_a"));
+      root().removeEventListener("keydown", handled, true);
+      expect(popup()).toBeTruthy();
+    });
+
+    it("an unsuccessful row open does not take over the popup that was already open", () => {
+      person().focus();
+      key(person(), "Enter");
+      // The incident leaves the map data before the list re-renders.
+      delete (internals.hass as { states: Record<string, unknown> }).states["geo_location.fire_a"];
+      internals._updateMapData();
+      const stale = row("fire_a");
+      stale.focus();
+      stale.click();
+      expect(esc(stale).defaultPrevented).toBe(false);
+      expect(popup()).toBeTruthy();
+      // The open popup keeps its own opener.
+      close().click();
+      expect(root().activeElement).toBe(person());
+    });
+  });
 });

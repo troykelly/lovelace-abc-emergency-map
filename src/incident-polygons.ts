@@ -1070,10 +1070,12 @@ export class IncidentPolygonManager {
   public openPolygonPopup(entityId: string): boolean {
     const layer = this._layers.get(entityId);
     if (!layer) return false;
+    let opened = false;
     (layer as unknown as SubLayerHost).eachLayer?.((sub) => {
       sub.openPopup?.();
+      opened ||= sub.isPopupOpen?.() ?? false;
     });
-    return true;
+    return opened;
   }
 
   /**

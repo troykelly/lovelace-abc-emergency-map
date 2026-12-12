@@ -182,7 +182,7 @@ When the map is focused:
 | Arrow keys | Pan the map |
 | `+` / `-` | Zoom in/out |
 | `Home` | Reset view to fit all content |
-| `Escape` | Close an open incident popup and return focus to its row or marker |
+| `Escape` | Close an open incident popup and return focus to its row or marker. On a list row, `Escape` closes only the popup that row opened |
 
 Person, device and incident markers open with `Enter` or `Space`. Each warning polygon has a named keyboard opener that shows a severity label only while it has focus. `Enter` or `Space` on the popup close control, and `Escape`, return focus to the opener you used.
 

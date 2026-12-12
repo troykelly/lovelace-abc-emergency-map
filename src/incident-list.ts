@@ -136,7 +136,8 @@ export function renderIncidentList(
   showMoreCue = false,
   locale?: CardLocale,
   serverTimeZone?: string,
-  onScroll?: () => void
+  onScroll?: () => void,
+  onRowKeydown?: (e: KeyboardEvent, id: string) => void
 ): TemplateResult | typeof nothing {
   if (!isIncidentListEnabled(config)) return nothing;
   const isFrench = french(locale);
@@ -157,6 +158,7 @@ export function renderIncidentList(
               class="incident-row"
               data-incident-id=${row.id}
               @click=${() => onSelect(row.id)}
+              @keydown=${(e: KeyboardEvent) => onRowKeydown?.(e, row.id)}
             >
               <span class="incident-row-severity">${isFrench ? ({ unknown: "Inconnu", minor: "Mineur", moderate: "Modéré", severe: "Grave", extreme: "Extrême" }[row.severity]) : row.severityText}</span>
               <span class="incident-row-headline" lang=${isFrench ? "en" : ""}>${row.headline}</span>
