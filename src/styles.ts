@@ -685,8 +685,8 @@ export const styles = css`
   .incident-popup-header {
     margin-bottom: 8px;
     padding-bottom: 6px;
-    /* Reserve room for the 24px close control on a fine pointer (#98 r3). */
-    padding-right: 28px;
+    /* The Close control has its own gutter beside the scroll region (#135). */
+    padding-right: 0;
     border-bottom: 1px solid var(--divider-color, #e0e0e0);
   }
 
@@ -1119,7 +1119,7 @@ export const styles = css`
     /* Coarse pointer: reserve 48px so the larger close target never covers the
        title (#98 r3). */
     .incident-popup-header {
-      padding-right: 48px;
+      padding-right: 0;
     }
   }
 

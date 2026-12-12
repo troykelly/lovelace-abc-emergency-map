@@ -124,16 +124,16 @@ describe("incident popup close control placement (#98 r3, finding 3)", () => {
     if (right) expect(Number(right[1])).toBeGreaterThanOrEqual(0);
   });
 
-  it("reserves 28px of right padding in the header for a fine pointer", () => {
+  it("leaves header padding to the Close gutter beside the scroll region (#135), fine pointer", () => {
     const block = declarationsFor(css, ".incident-popup-header");
     expect(block).toBeDefined();
-    expect(block).toMatch(/padding-right:\s*28px/);
+    expect(block).toMatch(/padding-right:\s*0/);
   });
 
-  it("reserves 48px of right padding in the header for a coarse pointer", () => {
+  it("leaves header padding to the Close gutter beside the scroll region (#135), coarse pointer", () => {
     const block = declarationsInMedia(css, "@media (pointer: coarse)", ".incident-popup-header");
     expect(block).toBeDefined();
-    expect(block).toMatch(/padding-right:\s*48px/);
+    expect(block).toMatch(/padding-right:\s*0/);
   });
 });
 
