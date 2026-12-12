@@ -17,6 +17,7 @@ Complete reference for all ABC Emergency Map Card configuration options.
 - [Badge Settings](#badge-settings)
 - [Tile Providers](#tile-providers)
 - [Dynamic Entity Discovery](#dynamic-entity-discovery)
+- [Entity picker suggestions](#entity-picker-suggestions)
 - [Full Configuration Example](#full-configuration-example)
 
 ---
@@ -64,6 +65,22 @@ sections:
 Device tracker and person marker titles use Home Assistant's contextual display name when its helper is available. Older Home Assistant versions use the entity's `friendly_name`, then its entity ID. Incident headlines remain the agency's original `friendly_name`; a registry rename never replaces an agency warning. Entity IDs remain visible in marker popups to distinguish identical names.
 
 The card uses Home Assistant user locale for French popup and incident-list labels, numeric details and timestamps. It respects the 12/24-hour preference and the server timezone when selected; local timezone mode follows the browser. If no user locale is available, source timestamps retain their original explicit UTC display. The original agency headline, warning text, status and source name remain unchanged. Other languages currently use English card-owned labels, while numeric and timestamp formats follow the user locale. Native source choices keep their raw source names as stable configuration values.
+
+## Entity picker suggestions (HA 2026.6+)
+
+Home Assistant can suggest this card from the **By entity** picker for compatible entities.
+A `geo_location.*` incident needs finite, in-range latitude and longitude attributes. Its
+suggestion configures `entities` with that incident. A `sensor.*` or `binary_sensor.*`
+source needs an `entity_ids` or `containing_entity_ids` list. Every value in each present
+list must be a valid `geo_location.*` ID; empty lists are valid. The source suggestion
+configures `geo_location_sources`, so it tracks later list changes.
+
+The picker checks only the selected candidate and its listed values. It does not scan all
+Home Assistant states. Unknown or unavailable states do not make structurally valid
+entities ineligible. The card's normal rendering and source-health rules still apply.
+
+Use **By card** or manual YAML on older Home Assistant versions. This suggestion does not
+replace the existing card editor or stub configuration.
 
 ## Core Settings
 
@@ -157,7 +174,7 @@ The provider selector uses the browser's native select control rather than a Hom
 | `mapbox` | Mapbox Streets | Yes | Yes |
 | `custom` | Your own tile server | Depends | Depends |
 
-**Migration and outages (#279):** Cards without `tile_provider` no longer contact an external tile server. They show a plain background with incident overlays and a single basemap notice. Existing explicit `tile_provider: osm` stays OSM; the card does not silently switch a configured provider. Explicit OSM requests use the canonical `https://tile.openstreetmap.org/{z}/{x}/{y}.png` template without subdomain rotation. The card uses Leaflet image tile requests and configures no cache-bypass headers. OSMF's [tile policy](https://operations.osmfoundation.org/policies/tiles/) requires attribution, a browser Referer and normal HTTP caching, and permits a block without notice. Home Assistant serves `Referrer-Policy: no-referrer`, which would strip the Referer and make OSM return its "Access blocked" tile (#294). OSM tile images therefore set their own `referrerpolicy="strict-origin"`: OSM receives your Home Assistant origin only (scheme, host and port, for example `https://ha.example.com/`), never the dashboard path or query, and nothing when an HTTPS page would load HTTP tiles. Other providers keep Home Assistant's policy. OSM can still block heavy or non-compliant use; for a dependable emergency map choose a provider whose terms cover your use. If a configured tile layer fails, the card removes it, keeps incidents visible and shows a notice; change provider settings or reload the card after service recovery. Choose and configure a tile service only when its terms permit your use. The card does not prefetch or cache tiles for offline use; browser HTTP caching and each provider's rules apply. External tile services receive map tile coordinates and browser request details, including the Referer per browser policy; `none` sends no basemap requests. Invalid provider names, absent Mapbox keys and missing custom URLs do not fall back to OSM. Home Assistant's [map_tiles integration](https://www.home-assistant.io/integrations/map_tiles/) serves HA's own maps on HA 2026.9+, but its internal API is not assumed to be a supported custom-card raster endpoint.
+**Migration and outages (#279):** Cards without `tile_provider` no longer contact an external tile server. They show a plain background with incident overlays and a small neutral, non-live label ("No basemap · incidents only"; French: "Aucun fond de carte · incidents seulement") at the bottom left. The label is not a warning, is not announced, ignores pointer input, and moves a bottom-left count badge up to avoid overlap. The warning notice appears only for a real fault: a provider that fails, an unknown provider, a missing Mapbox key or a missing custom URL. The label and the warning never show together. Existing explicit `tile_provider: osm` stays OSM; the card does not silently switch a configured provider. Explicit OSM requests use the canonical `https://tile.openstreetmap.org/{z}/{x}/{y}.png` template without subdomain rotation. The card uses Leaflet image tile requests and configures no cache-bypass headers. OSMF's [tile policy](https://operations.osmfoundation.org/policies/tiles/) requires attribution, a browser Referer and normal HTTP caching, and permits a block without notice. Home Assistant serves `Referrer-Policy: no-referrer`, which would strip the Referer and make OSM return its "Access blocked" tile (#294). OSM tile images therefore set their own `referrerpolicy="strict-origin"`: OSM receives your Home Assistant origin only (scheme, host and port, for example `https://ha.example.com/`), never the dashboard path or query, and nothing when an HTTPS page would load HTTP tiles. Other providers keep Home Assistant's policy. OSM can still block heavy or non-compliant use; for a dependable emergency map choose a provider whose terms cover your use. If a configured tile layer fails, the card removes it, keeps incidents visible and shows a notice; change provider settings or reload the card after service recovery. Choose and configure a tile service only when its terms permit your use. The card does not prefetch or cache tiles for offline use; browser HTTP caching and each provider's rules apply. External tile services receive map tile coordinates and browser request details, including the Referer per browser policy; `none` sends no basemap requests. Invalid provider names, absent Mapbox keys and missing custom URLs do not fall back to OSM. Home Assistant's [map_tiles integration](https://www.home-assistant.io/integrations/map_tiles/) serves HA's own maps on HA 2026.9+, but its internal API is not assumed to be a supported custom-card raster endpoint.
 
 ### Example: Mapbox Tiles
 
@@ -209,6 +226,14 @@ show_history: true
 show_badge: true
 show_new_indicator: true
 ```
+
+### Incident list and update time
+
+Set `show_incident_list: true` to show an optional list of incidents below the map (default `false`).
+
+Each row shows the severity, the headline and `Updated <time>` (`Mis à jour <heure>` in French), the time the authority last updated the incident. The time comes only from the incident's `updated` attribute. The card accepts an ISO 8601 date-time with an explicit zone, for example `2026-12-07T14:30:00Z` or `2026-12-07T16:30:15+02:00`. It converts the time to an exact instant and shows it in the Home Assistant language and format. With the "server" time zone setting the card uses the Home Assistant server zone. With "local" it uses the browser zone. Without Home Assistant locale data it shows UTC with a `UTC` label. The `<time>` element carries the normalized UTC ISO value.
+
+If `updated` is missing, has no explicit zone or is not valid, the row shows `Update time not available` (`Heure de mise à jour non disponible` in French). The card also rejects a date that does not exist in the Gregorian calendar, for example `2026-02-30` or `2026-04-31`, and accepts `2028-02-29`. The card never uses the Home Assistant state time (`last_updated` or `last_changed`) as a replacement, because that time shows when Home Assistant saw a change, not when the authority updated the incident. The time does not change the row order or the focus.
 
 ### Allowed Link and Picture URLs
 

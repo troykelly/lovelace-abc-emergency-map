@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.41] - 2026-12-12
+
+### Fixed
+
+- Let the incident list scroll inside the card, then hand wheel and touch scrolling to the dashboard at the top or bottom, and show the "More incidents below" cue as a separate line under the list. Long rows stay keyboard reachable (#297).
+- Incident list rows now show the authority `updated` time (explicit zone, validated, localized with a correct zone label) and `Unknown` when it is missing or invalid. They no longer fall back to the Home Assistant state time (#122, #301; merge `f4bac4b`).
+
+## [1.2.40] - 2026-12-12
+
+### Fixed
+
+- Close an open incident popup with Escape and return focus to its row or marker. Escape is left alone after the popup closes or when an inner control handled it; a focused opener marker is brought back into view if popup auto-pan moved it offscreen (#299).
+- Show a neutral non-live label for a deliberate no-basemap setting (#133, #293; merge `5ae420f0855fb0b883a7fcb694b69eab31412504`). Released here as production for the previously merged #293.
+
 ## [1.2.39] - 2026-12-12
 
 ### Fixed
