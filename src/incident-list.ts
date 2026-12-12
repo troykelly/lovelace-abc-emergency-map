@@ -65,7 +65,15 @@ export function formatIncidentTime(iso: string): string {
 export function authorityTime(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined;
   const text = value.trim();
-  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/i.test(text)) return undefined;
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(?:Z|[+-](\d{2}):(\d{2}))$/i.exec(text);
+  if (!m) return undefined;
+  // Check the input's own Gregorian date first: Date.parse rolls 30 Feb into March.
+  const [year, month, day, hour, minute, second] = m.slice(1, 7).map(Number);
+  const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  const daysInMonth = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  if (month < 1 || month > 12 || day < 1 || day > daysInMonth) return undefined;
+  if (hour > 23 || minute > 59 || second > 59) return undefined;
+  if (m[7] !== undefined && (Number(m[7]) > 23 || Number(m[8]) > 59)) return undefined;
   const ms = Date.parse(text);
   return Number.isFinite(ms) ? new Date(ms).toISOString() : undefined;
 }
@@ -152,8 +160,8 @@ export function renderIncidentList(
               <span class="incident-row-severity">${isFrench ? ({ unknown: "Inconnu", minor: "Mineur", moderate: "Modéré", severe: "Grave", extreme: "Extrême" }[row.severity]) : row.severityText}</span>
               <span class="incident-row-headline" lang=${isFrench ? "en" : ""}>${row.headline}</span>
               ${row.updated && !Number.isNaN(Date.parse(row.updated))
-                ? html`<time class="incident-row-time" datetime=${row.updated}>${locale ? cardDate(new Date(row.updated), locale, serverTimeZone) : formatIncidentTime(row.updated)}</time>`
-                : html`<span class="incident-row-time">${isFrench ? "Inconnu" : "Unknown"}</span>`}
+                ? html`<time class="incident-row-time" datetime=${row.updated}>${isFrench ? "Mis à jour " : "Updated "}${locale ? cardDate(new Date(row.updated), locale, serverTimeZone) : formatIncidentTime(row.updated)}</time>`
+                : html`<span class="incident-row-time">${isFrench ? "Heure de mise à jour non disponible" : "Update time not available"}</span>`}
             </button>
           </li>
         `

@@ -7,6 +7,7 @@ import { render } from "lit";
 import type { HassEntity } from "home-assistant-js-websocket";
 import type { HomeAssistant } from "custom-card-helpers";
 import {
+  authorityTime,
   buildIncidentRows,
   formatIncidentTime,
   isIncidentListEnabled,
@@ -194,7 +195,7 @@ describe("renderIncidentList", () => {
     render(renderIncidentList({ show_incident_list: true } as ABCEmergencyMapCardConfig, [r], () => {}), container);
     const timeEl = container.querySelector(".incident-row-time");
     expect(timeEl).not.toBeNull();
-    expect(timeEl?.textContent?.trim()).toBe("00:00 1 Jan 2026 UTC");
+    expect(timeEl?.textContent?.trim()).toBe("Updated 00:00 1 Jan 2026 UTC");
     const headline = container.querySelector(".incident-row-headline");
     expect(headline).not.toBeNull();
     const pos = headline!.compareDocumentPosition(timeEl!);
@@ -277,6 +278,33 @@ describe("authority time in list rows (#122)", () => {
       expect(build({ updated: bad }).updated).toBeUndefined();
     });
 
+  it("validates the calendar in the input's own date before parsing offsets (#122)", () => {
+    expect(build({ updated: "2028-02-29T10:00:00Z" }).updated).toBe("2028-02-29T10:00:00.000Z");
+    expect(build({ updated: "2026-03-01T00:30:00+02:00" }).updated).toBe("2026-02-28T22:30:00.000Z");
+    for (const bad of ["2026-02-30T10:00:00Z", "2026-02-29T10:00:00Z", "2026-04-31T10:00:00+02:00", "2026-00-10T10:00:00Z", "2026-01-00T10:00:00Z", "2026-01-01T24:00:00Z", "2026-01-01T10:60:00Z", "2026-01-01T10:00:60Z", "2026-01-01T10:00:00+24:00", "2026-01-01T10:00:00+01:60"]) {
+      expect(authorityTime(bad), bad).toBeUndefined();
+    }
+  });
+
+  it("renders literal Updated / Update time not available, in English and French (#122)", () => {
+    const good = build({ updated: "2026-12-07T14:30:00Z" });
+    const c = document.createElement("div");
+    render(renderIncidentList(cfg, [good], () => {}), c);
+    expect(c.querySelector("time")?.textContent?.trim()).toBe("Updated 14:30 7 Dec 2026 UTC");
+    const fr = document.createElement("div");
+    const loc = { language: "fr", time_format: "24", time_zone: "server" } as never;
+    render(renderIncidentList(cfg, [good], () => {}, false, loc, "Australia/Sydney"), fr);
+    expect(fr.querySelector("time")?.textContent?.trim()).toMatch(/^Mis à jour .*2026/);
+    for (const u of [undefined, "2026-02-30T10:00:00Z"]) {
+      const d = document.createElement("div");
+      render(renderIncidentList(cfg, [build({ updated: u })], () => {}), d);
+      expect(d.querySelector(".incident-row-time")?.textContent?.trim()).toBe("Update time not available");
+    }
+    const f2 = document.createElement("div");
+    render(renderIncidentList(cfg, [build({})], () => {}, false, loc), f2);
+    expect(f2.querySelector(".incident-row-time")?.textContent?.trim()).toBe("Heure de mise à jour non disponible");
+  });
+
   it("renders valid time as ISO dateTime with a UTC label, else the same Unknown text", () => {
     const c = document.createElement("div");
     const good = build({ updated: "2026-12-07T14:30:00Z" });
@@ -290,10 +318,10 @@ describe("authority time in list rows (#122)", () => {
       return d.querySelector(".incident-row-time")?.textContent?.trim();
     });
     expect(new Set(texts).size).toBe(1);
-    expect(texts[0]).toContain("Unknown");
+    expect(texts[0]).toContain("Update time not available");
     const fr = document.createElement("div");
     render(renderIncidentList(cfg, [build({})], () => {}, false, { language: "fr", time_format: "24", time_zone: "server" } as never), fr);
-    expect(fr.querySelector(".incident-row-time")?.textContent).toContain("Inconnu");
+    expect(fr.querySelector(".incident-row-time")?.textContent).toContain("Heure de mise à jour non disponible");
   });
 
   it("shows the server zone label, not a wrong one, in HA locale", () => {
