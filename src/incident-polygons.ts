@@ -282,8 +282,8 @@ export class IncidentPolygonManager {
   private _openers: Map<string, { marker: Marker; hash: string }> = new Map();
   /** Feature sub-layer to incident id, so a popup source maps back to its opener. */
   private _sourceIds: WeakMap<object, string> = new WeakMap();
-  /** Called before a keyboard activation opens a popup, with a getter for the live opener. */
-  public onKeyboardOpen?: (opener: () => HTMLElement | undefined) => void;
+  /** Wraps a keyboard activation: gets the live opener and the call that opens its popup. */
+  public onKeyboardOpen?: (opener: () => HTMLElement | undefined, open: () => void) => void;
 
   constructor(map: LeafletMap, config: ABCEmergencyMapCardConfig) {
     this._map = map;
@@ -312,7 +312,8 @@ export class IncidentPolygonManager {
       const hash = `${this._hashIncident(incident)}|${center.lat},${center.lng}|${french(this._hass?.locale)}`;
       const existing = this._openers.get(id);
       if (existing?.hash === hash) continue;
-      const hadFocus = (existing?.marker.getElement()?.getRootNode() as ShadowRoot | Document | undefined)?.activeElement === existing?.marker.getElement();
+      const previous = existing?.marker.getElement();
+      const hadFocus = !!previous && (previous.getRootNode() as ShadowRoot | Document).activeElement === previous;
       existing?.marker.remove();
       const marker = this._createOpener(id, incident, center);
       this._openers.set(id, { marker, hash });
@@ -348,8 +349,9 @@ export class IncidentPolygonManager {
         if (event.isComposing || (event.key !== "Enter" && event.key !== " ")) return;
         event.preventDefault();
         event.stopPropagation();
-        this.onKeyboardOpen?.(() => this._openers.get(id)?.marker.getElement());
-        this.openPolygonPopup(id);
+        const open = () => { this.openPolygonPopup(id); };
+        if (this.onKeyboardOpen) this.onKeyboardOpen(() => this._openers.get(id)?.marker.getElement(), open);
+        else open();
       });
     }
     return marker;

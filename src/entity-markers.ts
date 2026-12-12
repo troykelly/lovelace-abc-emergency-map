@@ -579,8 +579,8 @@ export class EntityMarkerManager {
   private _colorConfig?: Parameters<typeof createIncidentPopup>[3];
   private _locale?: CardLocale;
   private _serverTimeZone?: string;
-  /** Called before a keyboard activation opens a popup, with a getter for the live opener. */
-  public onKeyboardOpen?: (opener: () => HTMLElement | undefined) => void;
+  /** Wraps a keyboard activation: gets the live opener and the call that opens its popup. */
+  public onKeyboardOpen?: (opener: () => HTMLElement | undefined, open: () => void) => void;
 
   constructor(map: LeafletMap) {
     this._map = map;
@@ -706,8 +706,9 @@ export class EntityMarkerManager {
       if (event.key !== " " && event.key !== "Enter") return;
       event.preventDefault();
       event.stopPropagation();
-      this.onKeyboardOpen?.(() => this._markers.get(entityId)?.getElement());
-      marker.openPopup();
+      const open = () => { marker.openPopup(); };
+      if (this.onKeyboardOpen) this.onKeyboardOpen(() => this._markers.get(entityId)?.getElement(), open);
+      else open();
     });
   }
 
