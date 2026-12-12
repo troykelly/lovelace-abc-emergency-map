@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.48] - 2026-12-12
+
+### Changed
+
+- Document the Home Assistant versions that the v1.2.47 release files were tested on (2026.2.3 and 2026.12.0), what the test covered and its limits, and the related CI evidence. These are tested points, not a supported range. No change to card behaviour (#125).
+
 ## [1.2.47] - 2026-12-12
 
 ### Fixed
