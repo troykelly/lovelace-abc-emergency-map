@@ -334,3 +334,25 @@ describe("320px popup beside an expanded Fit all control (#135)", () => {
     expect(map.panBy).toHaveBeenCalledWith([0, -(117 + 12 - 40)], { animate: false });
   });
 });
+
+describe("autopan left padding follows the Fit all width (#129)", () => {
+  const rect = (left: number, right: number) => ({ getBoundingClientRect: () => ({ left, right }) });
+  const mapWith = (width: number, controlRight: number) => ({
+    getSize: () => ({ x: width }),
+    getContainer: () => ({
+      ...rect(100, 100 + width),
+      classList: { contains: () => false },
+      querySelector: () => rect(110, controlRight),
+    }) as unknown as HTMLElement,
+    panBy: () => {},
+  });
+
+  it("clears a control wider than the zoom column on a wide map", () => {
+    const options: Record<string, unknown> = {};
+    refreshPopupSize(mapWith(500, 198), { options, update: () => {} });
+    expect(options.autoPanPaddingTopLeft).toEqual([110, 16]);
+  });
+  it("keeps the zoom column padding when the control is narrow", () => {
+    expect(popupAutoPanOptions(mapWith(500, 140)).autoPanPaddingTopLeft).toEqual([79, 16]);
+  });
+});

@@ -44,6 +44,7 @@ export function refreshPopupSize(map: ClearanceMap, popup: ClearancePopup): void
   const options = popupAutoPanOptions(map);
   popup.options.maxWidth = options.maxWidth ?? 260;
   popup.options.minWidth = options.minWidth ?? 200;
+  (popup.options as { autoPanPaddingTopLeft?: [number, number] }).autoPanPaddingTopLeft = options.autoPanPaddingTopLeft;
   popup.update();
 }
 
@@ -94,9 +95,13 @@ export function popupAutoPanOptions(map: ClearanceMap): {
       - CONTROL_CLEARANCE_PX - 8 - 26
     : 260;
   const width = Math.max(100, Math.min(260, Math.floor(available)));
+  // Fit all is wider than the zoom column; autopan must clear it too (#129).
+  const controlRight = !narrow && !hidden && container && control
+    ? control.getBoundingClientRect().right - container.getBoundingClientRect().left + CONTROL_CLEARANCE_PX
+    : 0;
   return {
     ...(narrow && width < 260 ? { maxWidth: width, minWidth: Math.min(200, width) } : {}),
-    autoPanPaddingTopLeft: [POPUP_AUTOPAN_PADDING_LEFT_PX, top],
+    autoPanPaddingTopLeft: [Math.max(POPUP_AUTOPAN_PADDING_LEFT_PX, Math.ceil(controlRight)), top],
     autoPanPaddingBottomRight: POPUP_AUTOPAN_PADDING_BOTTOM_RIGHT,
     ...(narrow ? { autoPan: false as const } : {}),
   };
