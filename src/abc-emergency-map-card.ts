@@ -446,6 +446,22 @@ export class ABCEmergencyMapCard extends LitElement {
   private _handleMapKeydown(e: KeyboardEvent): void {
     if (!this._map) return;
 
+    // Escape closes an open incident popup (#299). Listen on the map container
+    // only, so no global listener leaks across cards, and leave an Escape that
+    // an inner control already handled alone.
+    if (e.key === "Escape" && !e.defaultPrevented && !e.isComposing) {
+      const popup = (this._map as unknown as { _popup?: { _source?: { getElement?: () => HTMLElement | undefined } } })._popup;
+      if (!popup) return;
+      const source = popup._source?.getElement?.();
+      e.preventDefault();
+      e.stopPropagation();
+      const fromList = this._listOpenerId !== undefined;
+      this._map.closePopup();
+      // A list opener is restored by popupclose; otherwise return to the opener marker.
+      if (!fromList && source?.isConnected) source.focus({ preventScroll: true });
+      return;
+    }
+
     const panAmount = 100; // pixels
     const zoomAmount = 1;
 

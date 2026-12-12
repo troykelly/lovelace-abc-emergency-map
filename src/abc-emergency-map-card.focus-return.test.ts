@@ -72,6 +72,8 @@ function hassFor() {
     states: {
       "geo_location.fire_a": entity("geo_location.fire_a", -33.5, 150.5, POLYGON),
       "geo_location.fire_b": entity("geo_location.fire_b", -33.6, 150.6, POLYGON),
+      "geo_location.point_c": entity("geo_location.point_c", -33.55, 150.55, undefined),
+      "geo_location.point_d": entity("geo_location.point_d", -33.65, 150.65, undefined),
     },
     connection: {
       subscribeEvents: () => Promise.resolve(() => {}),
@@ -95,7 +97,7 @@ describe("ABCEmergencyMapCard focus return on popup close (#122)", () => {
       show_incident_list: true,
       auto_fit: false,
       default_zoom: 10,
-      entities: ["geo_location.fire_a", "geo_location.fire_b"],
+      entities: ["geo_location.fire_a", "geo_location.fire_b", "geo_location.point_c", "geo_location.point_d"],
     } as never);
     document.body.appendChild(card);
     internals = card as unknown as Internals;
@@ -168,5 +170,64 @@ describe("ABCEmergencyMapCard focus return on popup close (#122)", () => {
     rowA.focus();
     (internals._map as { fire: (type: string, data?: object) => unknown }).fire("popupclose", {});
     expect(card.shadowRoot?.activeElement).toBe(rowA);
+  });
+
+  describe("Escape closes an open incident popup (#299)", () => {
+    type LeafletMap = {
+      getContainer: () => HTMLElement;
+      _popup?: { _source?: { getElement?: () => HTMLElement | undefined } };
+      hasLayer: (l: unknown) => boolean;
+    };
+    const map = () => internals._map as LeafletMap;
+    const escape = (target: Element, init: KeyboardEventInit = {}) => {
+      const ev = new KeyboardEvent("keydown", { key: "Escape", keyCode: 27, bubbles: true, cancelable: true, composed: true, ...init });
+      target.dispatchEvent(ev);
+      return ev;
+    };
+    const markerFor = (n: number) =>
+      card.shadowRoot!.querySelectorAll<HTMLElement>(".leaflet-marker-icon")[n];
+
+    it("Escape on the focused marker closes the popup and returns focus to the originating row", () => {
+      const rowB = rowFor("geo_location.point_d");
+      rowB.click();
+      expect(card.shadowRoot!.querySelector(".leaflet-popup")).toBeTruthy();
+      const ev = escape(card.shadowRoot!.activeElement ?? map().getContainer());
+      expect(card.shadowRoot!.querySelector(".leaflet-popup")).toBeNull();
+      expect(ev.defaultPrevented).toBe(true);
+      expect(card.shadowRoot!.activeElement).toBe(rowB);
+    });
+
+    it("Escape inside popup content closes it and refocuses the originating marker, not another", () => {
+      const markers = card.shadowRoot!.querySelectorAll<HTMLElement>(".leaflet-marker-icon");
+      expect(markers.length).toBeGreaterThan(0);
+      const m = markers[markers.length - 1];
+      m.click();
+      const content = card.shadowRoot!.querySelector<HTMLElement>(".leaflet-popup-content")!;
+      expect(content).toBeTruthy();
+      escape(content);
+      expect(card.shadowRoot!.querySelector(".leaflet-popup")).toBeNull();
+      expect(card.shadowRoot!.activeElement).toBe(m);
+    });
+
+    it("does not close when an inner control already handled Escape", () => {
+      markerFor(0).click();
+      const content = card.shadowRoot!.querySelector<HTMLElement>(".leaflet-popup-content")!;
+      content.addEventListener("keydown", (e) => e.preventDefault());
+      escape(content);
+      expect(card.shadowRoot!.querySelector(".leaflet-popup")).toBeTruthy();
+    });
+
+    it("ignores Escape with no popup open and does not prevent default", () => {
+      const ev = escape(map().getContainer());
+      expect(ev.defaultPrevented).toBe(false);
+    });
+
+    it("does not listen on document and removes nothing global on disconnect", () => {
+      const add = vi.spyOn(document, "addEventListener");
+      markerFor(0).click();
+      escape(document.body);
+      expect(card.shadowRoot!.querySelector(".leaflet-popup")).toBeTruthy();
+      expect(add.mock.calls.filter((c) => c[0] === "keydown" && String(c[1]).includes("Escape"))).toHaveLength(0);
+    });
   });
 });

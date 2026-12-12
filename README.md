@@ -181,6 +181,7 @@ When the map is focused:
 | Arrow keys | Pan the map |
 | `+` / `-` | Zoom in/out |
 | `Home` | Reset view to fit all content |
+| `Escape` | Close an open incident popup and return focus to its row or marker |
 
 ---
 
