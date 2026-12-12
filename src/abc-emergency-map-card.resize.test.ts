@@ -98,4 +98,98 @@ describe("ABCEmergencyMapCard resize handling (#129)", () => {
     expect(internals._map!.invalidateSize).toHaveBeenCalledTimes(2);
     expect(internals._map!.invalidateSize).toHaveBeenLastCalledWith({ animate: false });
   });
+
+  describe("Fit all suppression follows the live popup across resize (#139)", () => {
+    type Live = {
+      _map: Record<string, unknown>;
+      _bindPopupLifecycle: () => void;
+      _restoreListFocus: () => void;
+    };
+    let mapWidth: number;
+    let open: boolean;
+    let popupEl: HTMLElement;
+    let handlers: Record<string, (e?: unknown) => void>;
+    let mapEl: HTMLElement;
+
+    beforeEach(() => {
+      mapWidth = 600;
+      open = true;
+      handlers = {};
+      mapEl = document.createElement("div");
+      popupEl = document.createElement("div");
+      popupEl.innerHTML = '<div class="map-handoff"><button>Open</button></div>';
+      const popup = { getElement: () => popupEl, isOpen: () => open };
+      const map = {
+        invalidateSize: vi.fn(),
+        on: (name: string, cb: (e?: unknown) => void) => { handlers[name] = cb; },
+        getContainer: () => mapEl,
+        getSize: () => ({ x: mapWidth }),
+        eachLayer: () => {},
+      };
+      const live = card as unknown as Live;
+      live._map = map;
+      live._restoreListFocus = vi.fn();
+      live._bindPopupLifecycle();
+      (internals as unknown as { _map: unknown })._map = map;
+      handlers.popupopen({ popup });
+    });
+
+    const suppressed = () => mapEl.classList.contains("fit-control-suppressed");
+
+    it("starts unsuppressed wide, then suppresses wide to narrow on resize", () => {
+      expect(suppressed()).toBe(false);
+      mapWidth = 320;
+      size = { width: 320, height: 600 };
+      resizeAndSettle();
+      expect(suppressed()).toBe(true);
+    });
+
+    it("clears narrow to wide on resize while the popup stays open", () => {
+      mapWidth = 320;
+      handlers.popupopen({ popup: { getElement: () => popupEl, isOpen: () => open } });
+      expect(suppressed()).toBe(true);
+      mapWidth = 900;
+      size = { width: 900, height: 600 };
+      resizeAndSettle();
+      expect(suppressed()).toBe(false);
+    });
+
+    it("does not suppress after resize once the popup is closed", () => {
+      handlers.popupclose();
+      open = false;
+      mapWidth = 320;
+      size = { width: 320, height: 600 };
+      resizeAndSettle();
+      expect(suppressed()).toBe(false);
+    });
+
+    it("does not suppress after resize when the popup lost its handoff", () => {
+      popupEl.innerHTML = "<p>Warning</p>";
+      mapWidth = 320;
+      size = { width: 320, height: 600 };
+      resizeAndSettle();
+      expect(suppressed()).toBe(false);
+    });
+
+    it("clears a stale class when the tracked popup is no longer open", () => {
+      mapWidth = 320;
+      handlers.popupopen({ popup: { getElement: () => popupEl, isOpen: () => open } });
+      expect(suppressed()).toBe(true);
+      open = false; // closed without a popupclose reaching us
+      size = { width: 330, height: 600 };
+      resizeAndSettle();
+      expect(suppressed()).toBe(false);
+    });
+
+    it("preserves focus inside the popup across the recompute", () => {
+      document.body.append(popupEl);
+      const button = popupEl.querySelector("button")!;
+      button.focus();
+      mapWidth = 320;
+      size = { width: 320, height: 600 };
+      resizeAndSettle();
+      expect(document.activeElement).toBe(button);
+      popupEl.remove();
+    });
+  });
 });
