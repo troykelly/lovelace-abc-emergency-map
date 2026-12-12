@@ -222,6 +222,56 @@ describe("ABCEmergencyMapCard focus return on popup close (#122)", () => {
       expect(ev.defaultPrevented).toBe(false);
     });
 
+    it("does not swallow Escape after the popup was closed (stale map._popup)", () => {
+      markerFor(0).click();
+      expect(map().hasLayer(map()._popup)).toBe(true);
+      (map() as unknown as { closePopup: () => void }).closePopup();
+      expect(card.shadowRoot!.querySelector(".leaflet-popup")).toBeNull();
+      expect(map()._popup).toBeTruthy(); // Leaflet keeps the stale pointer
+      const ev = escape(map().getContainer());
+      expect(ev.defaultPrevented).toBe(false);
+    });
+
+    it("does not swallow Escape after the close link, nor after a first Escape", () => {
+      markerFor(0).click();
+      card.shadowRoot!.querySelector<HTMLElement>(".leaflet-popup-close-button")!.click();
+      expect(card.shadowRoot!.querySelector(".leaflet-popup")).toBeNull();
+      expect(escape(map().getContainer()).defaultPrevented).toBe(false);
+      markerFor(0).click();
+      expect(escape(map().getContainer()).defaultPrevented).toBe(true);
+      expect(escape(map().getContainer()).defaultPrevented).toBe(false);
+    });
+
+    it("consumes Escape again when a popup reopens after a close", () => {
+      markerFor(0).click();
+      (map() as unknown as { closePopup: () => void }).closePopup();
+      markerFor(0).click();
+      expect(escape(map().getContainer()).defaultPrevented).toBe(true);
+      expect(card.shadowRoot!.querySelector(".leaflet-popup")).toBeNull();
+    });
+
+    it("keeps the opener marker visible after Escape when popup autopan pushed it out of the map", () => {
+      markerFor(0).click();
+      const m = map() as unknown as { panInside: (ll: unknown, o?: object) => void; getBounds: () => unknown };
+      const pan = vi.spyOn(m, "panInside").mockImplementation(() => undefined);
+      vi.spyOn(m, "getBounds").mockReturnValue({ contains: () => false });
+      pan.mockClear();
+      escape(map().getContainer());
+      // Leaflet's own focus handler may also call panInside; assert on the card's call.
+      const own = pan.mock.calls.filter((c) => (c[1] as { animate?: boolean } | undefined)?.animate === false);
+      expect(own).toHaveLength(1);
+    });
+
+    it("does not move the camera on Escape when the opener marker is still visible", () => {
+      markerFor(0).click();
+      const m = map() as unknown as { panInside: (ll: unknown, o?: object) => void; getBounds: () => unknown };
+      const pan = vi.spyOn(m, "panInside").mockImplementation(() => undefined);
+      vi.spyOn(m, "getBounds").mockReturnValue({ contains: () => true });
+      pan.mockClear();
+      escape(map().getContainer());
+      expect(pan.mock.calls.filter((c) => (c[1] as { animate?: boolean } | undefined)?.animate === false)).toHaveLength(0);
+    });
+
     it("does not listen on document and removes nothing global on disconnect", () => {
       const add = vi.spyOn(document, "addEventListener");
       markerFor(0).click();
