@@ -366,19 +366,21 @@ export const styles = css`
   .entity-popup-id {
     display: block;
     margin-bottom: 8px;
-    color: var(--secondary-text-color, #666);
+    color: var(--primary-text-color, #333);
+    color: color-mix(in srgb, var(--primary-text-color, #333) 78%, var(--card-background-color, #fff));
   }
 
   .entity-popup-details {
     margin: 0;
     display: grid;
-    grid-template-columns: auto 1fr;
+    grid-template-columns: minmax(min-content, 45%) minmax(0, 1fr);
     gap: 4px 8px;
   }
 
   .entity-popup-details dt {
     font-weight: 500;
-    color: var(--secondary-text-color, #666);
+    color: var(--primary-text-color, #333);
+    color: color-mix(in srgb, var(--primary-text-color, #333) 78%, var(--card-background-color, #fff));
   }
 
   .entity-popup-details dd {
@@ -396,7 +398,8 @@ export const styles = css`
   }
 
   .entity-popup small {
-    color: var(--secondary-text-color, #666);
+    color: var(--primary-text-color, #333);
+    color: color-mix(in srgb, var(--primary-text-color, #333) 78%, var(--card-background-color, #fff));
   }
 
   /* Leaflet popup styling to match HA theme */
@@ -697,7 +700,8 @@ export const styles = css`
   }
 
   .incident-popup-body {
-    color: var(--secondary-text-color, #666);
+    color: var(--primary-text-color, #333);
+    color: color-mix(in srgb, var(--primary-text-color, #333) 78%, var(--card-background-color, #fff));
   }
 
   .incident-alert-badge {
@@ -713,14 +717,16 @@ export const styles = css`
 
   .incident-popup-details {
     display: grid;
-    grid-template-columns: minmax(0, auto) minmax(0, 1fr);
+    grid-template-columns: minmax(min-content, 40%) minmax(0, 1fr);
     overflow-wrap: anywhere;
     column-gap: 8px;
     margin: 4px 0;
   }
 
   .incident-popup-details dd {
+    min-width: 0;
     margin: 0 0 4px;
+    overflow-wrap: anywhere;
   }
 
   .incident-popup-row {
@@ -729,14 +735,16 @@ export const styles = css`
   }
 
   .incident-popup-label {
-    color: var(--secondary-text-color, #888);
+    color: var(--primary-text-color, #333);
+    color: color-mix(in srgb, var(--primary-text-color, #333) 78%, var(--card-background-color, #fff));
     margin-right: 4px;
   }
 
   .incident-popup-advice {
     margin: 8px 0;
     padding: 8px;
-    background: var(--secondary-background-color, #f5f5f5);
+    background: color-mix(in srgb, var(--primary-text-color, #212121) 8%, var(--card-background-color, #fff));
+    color: var(--primary-text-color, #212121);
     border-radius: 4px;
     font-size: 12px;
     line-height: 1.4;
@@ -862,6 +870,7 @@ export const styles = css`
     }
 
     .incident-popup-details {
+      grid-template-columns: minmax(0, 1fr);
       column-gap: 6px;
       margin: 2px 0 0;
     }
@@ -872,6 +881,9 @@ export const styles = css`
 
     .incident-popup-container .leaflet-popup-content {
       margin: 8px;
+      max-height: 296px;
+      overflow-y: auto;
+      overscroll-behavior: contain;
     }
   }
 

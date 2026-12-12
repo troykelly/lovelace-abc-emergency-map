@@ -123,6 +123,17 @@ describe("clearControlColumn (#202)", () => {
     expect(position.top + 159).toBeLessThanOrEqual(517 - GEOMETRY_CONTEXT_PX);
   });
 
+  it("pans a narrow tracker popup back inside the map when it clips the right edge (#135)", () => {
+    const position = { left: 278 };
+    const panBy = vi.fn(([x]: [number, number]) => { position.left -= x; });
+    const { map } = mapAt(390, panBy);
+    const popup = { getElement: () => ({ getBoundingClientRect: () => ({ left: position.left, right: position.left + 217, top: 300, bottom: 458 }) }) as HTMLElement };
+    clearControlColumn(map as never, popup);
+    expect(panBy).toHaveBeenCalledWith([278 + 217 - (390 - 8), 0], { animate: false });
+    expect(position.left + 217).toBeLessThanOrEqual(382);
+    expect(position.left).toBeGreaterThanOrEqual(79);
+  });
+
   it("does nothing when the popup element is missing", () => {
     const { map, panBy } = mapAt(390);
     clearControlColumn(map as never, { getElement: () => undefined });

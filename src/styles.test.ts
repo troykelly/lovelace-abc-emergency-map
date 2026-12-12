@@ -590,3 +590,30 @@ describe("one scrolling handoff flow (#139 rework)", () => {
     expect(declarationsFor(css, ".zone-popup strong")).toMatch(/overflow-wrap:\s*anywhere/);
   });
 });
+
+describe("popup readable metadata and wrapping (#135 repair)", () => {
+  const css = styles.cssText;
+  it("derives muted popup text from the primary text and surface pair, not a bare secondary colour", () => {
+    for (const selector of [".incident-popup-label", ".incident-popup-body", ".entity-popup-id", ".entity-popup-details dt"]) {
+      const block = declarationsFor(css, selector);
+      expect(block, selector).toMatch(/color:\s*color-mix\(in srgb,\s*var\(--primary-text-color[^)]*\)\s*\d+%,\s*var\(--card-background-color/);
+      expect(block, selector).not.toMatch(/opacity/);
+    }
+  });
+  it("gives popup values a real column and stacks label over value on narrow maps", () => {
+    const block = declarationsFor(css, ".incident-popup-details");
+    expect(block).toMatch(/grid-template-columns:\s*minmax\(min-content,\s*40%\)\s+minmax\(0,\s*1fr\)/);
+    const narrow = css.match(/@media \(max-width: 480px\) \{[\s\S]*?\.incident-popup-details \{([^}]*)\}/);
+    expect(narrow?.[1]).toMatch(/grid-template-columns:\s*minmax\(0,\s*1fr\)/);
+  });
+  it("keeps advice text on a surface derived from the card pair, so a theme without a secondary background stays readable", () => {
+    const block = declarationsFor(css, ".incident-popup-advice");
+    expect(block).toMatch(/background:\s*color-mix\(in srgb,\s*var\(--primary-text-color[^)]*\)\s*\d+%,\s*var\(--card-background-color/);
+    expect(block).toMatch(/color:\s*var\(--primary-text-color/);
+  });
+  it("scrolls a long narrow popup inside the map instead of growing past it", () => {
+    const narrow = css.match(/@media \(max-width: 480px\) \{[\s\S]*?\.incident-popup-container \.leaflet-popup-content \{([^}]*)\}/);
+    expect(narrow?.[1]).toMatch(/max-height:\s*\d+px/);
+    expect(narrow?.[1]).toMatch(/overflow-y:\s*auto/);
+  });
+});
