@@ -349,11 +349,15 @@ export const styles = css`
   .entity-popup {
     font-size: 13px;
     line-height: 1.4;
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
 
   .entity-popup-title {
     overflow-wrap: anywhere;
     margin: 0 0 4px 0;
+    padding-right: 28px;
+    overflow-wrap: anywhere;
     font-size: 14px;
     font-weight: 600;
     color: var(--primary-text-color, #333);
@@ -380,6 +384,11 @@ export const styles = css`
   .entity-popup-details dd {
     margin: 0;
     color: var(--primary-text-color, #333);
+  }
+
+  /* A screen-reader-only state term remains a grid item; start its value in column two. */
+  .entity-popup-details dt.sr-only + dd {
+    grid-column: 2;
   }
 
   .entity-popup strong {

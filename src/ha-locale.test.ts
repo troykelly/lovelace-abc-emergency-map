@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { cardDate, cardNumber, localizeLeafletPopupClose } from "./ha-locale";
+import { cardDate, cardNumber, localizeLeafletPopupClose, localizeLeafletZoom } from "./ha-locale";
 
 const locale = (values: Record<string, unknown>) => values as never;
 
@@ -19,6 +19,14 @@ describe("Home Assistant locale formatting (#135)", () => {
     }
   });
 
+  it("localizes Leaflet zoom controls after a Home Assistant locale change", () => {
+    const root = document.createElement("div");
+    root.innerHTML = '<a class="leaflet-control-zoom-in" title="Zoom in"></a><a class="leaflet-control-zoom-out" title="Zoom out"></a>';
+    localizeLeafletZoom(root, locale({ language: "fr-FR" }));
+    expect(root.querySelector(".leaflet-control-zoom-in")?.getAttribute("aria-label")).toBe("Zoom avant");
+    expect(root.querySelector(".leaflet-control-zoom-out")?.getAttribute("title")).toBe("Zoom arrière");
+  });
+
   it("localizes Leaflet popup close controls", () => {
     const root = document.createElement("div");
     const close = document.createElement("a");
@@ -30,7 +38,7 @@ describe("Home Assistant locale formatting (#135)", () => {
 
   it("honors Home Assistant number and date format preferences", () => {
     expect(cardNumber(1234.5, locale({ language: "en-US", number_format: "decimal_comma" }))).toBe("1.234,5");
-    expect(cardNumber(1234.5, locale({ language: "en-US", number_format: "space_comma" }))).toBe("1 234,5");
+    expect(cardNumber(1234.5, locale({ language: "en-US", number_format: "space_comma" }))).toBe("1\u202f234,5");
     expect(cardNumber(1234.5, locale({ language: "en-US", number_format: "none" }))).toBe("1234.5");
     const date = new Date("2026-12-08T13:04:05Z");
     const twelveHour = cardDate(date, locale({ language: "en-US", date_format: "DMY", time_format: "12", time_zone: "server" }), "UTC", true);
@@ -40,9 +48,9 @@ describe("Home Assistant locale formatting (#135)", () => {
     expect(frenchDmy).toMatch(/8 déc\. 2026/);
     expect(frenchDmy).not.toMatch(/Dec/);
     const frenchYmd = cardDate(date, locale({ language: "fr-FR", date_format: "YMD", time_format: "24", time_zone: "server" }), "UTC");
-    expect(frenchYmd.indexOf("2026")).toBeLessThan(frenchYmd.indexOf("déc."));
-    expect(frenchYmd.indexOf("déc.")).toBeLessThan(frenchYmd.indexOf("8"));
-    expect(frenchYmd).toMatch(/8,\s+\d{1,2}:\d{2}/);
+    expect(frenchYmd).toBe("2026 déc. 8, 13:04 UTC");
+    const frenchMdy = cardDate(date, locale({ language: "fr-FR", date_format: "MDY", time_format: "24", time_zone: "server" }), "UTC");
+    expect(frenchMdy).toBe("déc. 8 2026, 13:04 UTC");
     const japaneseYmd = cardDate(date, locale({ language: "ja-JP", date_format: "YMD", time_format: "24", time_zone: "server" }), "UTC");
     expect(japaneseYmd).toMatch(/2026年12月8日/);
     const japaneseDmy = cardDate(date, locale({ language: "ja-JP", date_format: "DMY", time_format: "24", time_zone: "server" }), "UTC");

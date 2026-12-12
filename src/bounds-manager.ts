@@ -12,6 +12,7 @@ import type {
   FitBoundsOptions,
 } from "leaflet";
 import type { ABCEmergencyMapCardConfig } from "./types";
+import { french, type CardLocale } from "./ha-locale";
 import {
   DEFAULT_AUTO_FIT,
   DEFAULT_FIT_PADDING,
@@ -55,7 +56,7 @@ function fitOptionsKey(config: ABCEmergencyMapCardConfig): string {
 /**
  * Creates a custom Leaflet control for the "Fit to Entities" button.
  */
-function createFitControl(onClick: (all: boolean) => void, config: ABCEmergencyMapCardConfig): Control {
+function createFitControl(onClick: (all: boolean) => void, config: ABCEmergencyMapCardConfig, locale?: CardLocale): Control {
   const FitControl = L.Control.extend({
     options: {
       position: "topleft" as const,
@@ -68,13 +69,21 @@ function createFitControl(onClick: (all: boolean) => void, config: ABCEmergencyM
       );
 
       const hasPolicy = Boolean(config.fit_excluded_event_types?.length);
-      const verb = config.auto_fit === false && config.default_zoom !== undefined ? "Centre" : "Fit";
+      const isFrench = french(locale);
+      const verb = config.auto_fit === false && config.default_zoom !== undefined
+        ? isFrench ? "Centrer" : "Centre"
+        : isFrench ? "Ajuster" : "Fit";
+      const allLabel = isFrench ? "tout" : "all";
+      const localLabel = "local";
+      const allEntitiesLabel = isFrench ? "toutes les entités" : "all entities";
+      const localEntitiesLabel = isFrench ? "les entités locales" : "local entities";
+      const excludesLabel = isFrench ? "exclut" : "excludes";
       for (const all of hasPolicy ? [false, true] : [true]) {
         const button = L.DomUtil.create("button", "fit-control-button", container) as HTMLButtonElement;
         button.type = "button";
-        button.textContent = `${verb} ${all ? "all" : "local"}`;
-        button.title = all ? `${verb} all entities` :
-          `${verb} local entities; excludes ${config.fit_excluded_event_types?.join(", ")}`;
+        button.textContent = all && isFrench ? `${verb} ${allEntitiesLabel}` : `${verb} ${all ? allLabel : localLabel}`;
+        button.title = all ? `${verb} ${allEntitiesLabel}` :
+          `${verb} ${localEntitiesLabel}; ${excludesLabel} ${config.fit_excluded_event_types?.join(", ")}`;
         button.setAttribute("aria-label", button.title);
         button.dataset.fit = all ? "all" : "local";
         L.DomEvent.on(button, "click", (e: Event) => {
@@ -102,6 +111,7 @@ function createFitControl(onClick: (all: boolean) => void, config: ABCEmergencyM
 export class BoundsManager {
   private _map: LeafletMap;
   private _config: ABCEmergencyMapCardConfig;
+  private _locale?: CardLocale;
   private _fitControl?: Control;
   private _debounceTimer?: number;
   private _hasUserInteracted = false;
@@ -113,10 +123,18 @@ export class BoundsManager {
   /** Fallback timer that clears the programmatic-fit flag if moveend never fires. */
   private _programmaticFitTimer?: number;
 
-  constructor(map: LeafletMap, config: ABCEmergencyMapCardConfig) {
+  constructor(map: LeafletMap, config: ABCEmergencyMapCardConfig, locale?: CardLocale) {
     this._map = map;
     this._config = config;
+    this._locale = locale;
     this._setupUserInteractionTracking();
+  }
+
+  public updateLocale(locale?: CardLocale): void {
+    this._locale = locale;
+    if (!this._fitControl) return;
+    this.removeFitControl();
+    this.addFitControl();
   }
 
   /**
@@ -149,7 +167,7 @@ export class BoundsManager {
       return;
     }
 
-    this._fitControl = createFitControl((all) => this.fitCurrent(all), this._config);
+    this._fitControl = createFitControl((all) => this.fitCurrent(all), this._config, this._locale);
 
     this._fitControl.addTo(this._map);
   }
@@ -178,11 +196,18 @@ export class BoundsManager {
     const button = this._map.getContainer?.().querySelector<HTMLButtonElement>('[data-fit="local"]');
     if (button) {
       button.disabled = positions.length === 0 && !polygonBounds?.isValid();
-      button.title = button.disabled ? "No eligible geometry; current view preserved. Use the all control." :
-        `${button.textContent}: excludes ${this._config.fit_excluded_event_types?.join(", ")}`;
+      const isFrench = french(this._locale);
+      const excluded = this._config.fit_excluded_event_types?.join(", ");
+      button.title = button.disabled
+        ? isFrench ? "Ajuster local : aucune géométrie admissible ; vue actuelle conservée. Utilisez le contrôle tout."
+          : "No eligible geometry; current view preserved. Use the all control."
+        : isFrench ? `${button.textContent} : exclut ${excluded}` : `${button.textContent}: excludes ${excluded}`;
       button.setAttribute("aria-label", button.title);
       const status = this._map.getContainer().querySelector<HTMLElement>(".fit-control-status");
-      if (status) status.hidden = !button.disabled;
+      if (status) {
+        status.textContent = isFrench ? "Aucune géométrie locale" : "No local geometry";
+        status.hidden = !button.disabled;
+      }
     }
   }
 

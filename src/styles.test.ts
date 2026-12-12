@@ -18,6 +18,12 @@ function declarationsFor(css: string, selector: string): string | undefined {
   return match?.[2];
 }
 
+describe("tracker popup detail alignment (#135)", () => {
+  it("keeps the value in column two when the state label is visually hidden", () => {
+    expect(declarationsFor(styles.cssText, ".entity-popup-details dt.sr-only + dd")).toMatch(/grid-column:\s*2/);
+  });
+});
+
 describe("narrow card popup sizing (#94)", () => {
   it("does not impose a viewport-dependent minimum wider than Leaflet content", () => {
     expect(declarationsFor(styles.cssText, ".incident-popup")).toMatch(/min-width:\s*0/);
