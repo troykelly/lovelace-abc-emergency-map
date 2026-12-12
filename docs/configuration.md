@@ -137,6 +137,7 @@ sources can also require configuration changes. Camera retention is not guarante
 when automatic fit is enabled and the displayed extent changes.
 An explanation above the map shows the excluded event types. On narrow maps, popups adapt their
 width and position to keep the actual control footprint clear.
+The incident list scrolls inside the card. When it reaches the top or bottom, wheel and touch scrolling continue to the dashboard. The "More incidents below" cue is a separate line under the list.
 Selecting an incident from the list centres an offscreen location before it opens
 the details popup. **Fit local** (also the map's Home key) uses eligible incidents plus zones
 and trackers. **Fit all** includes every displayed incident regardless of `auto_fit`.
@@ -225,6 +226,14 @@ show_history: true
 show_badge: true
 show_new_indicator: true
 ```
+
+### Incident list and update time
+
+Set `show_incident_list: true` to show an optional list of incidents below the map (default `false`).
+
+Each row shows the severity, the headline and `Updated <time>` (`Mis à jour <heure>` in French), the time the authority last updated the incident. The time comes only from the incident's `updated` attribute. The card accepts an ISO 8601 date-time with an explicit zone, for example `2026-12-07T14:30:00Z` or `2026-12-07T16:30:15+02:00`. It converts the time to an exact instant and shows it in the Home Assistant language and format. With the "server" time zone setting the card uses the Home Assistant server zone. With "local" it uses the browser zone. Without Home Assistant locale data it shows UTC with a `UTC` label. The `<time>` element carries the normalized UTC ISO value.
+
+If `updated` is missing, has no explicit zone or is not valid, the row shows `Update time not available` (`Heure de mise à jour non disponible` in French). The card also rejects a date that does not exist in the Gregorian calendar, for example `2026-02-30` or `2026-04-31`, and accepts `2028-02-29`. The card never uses the Home Assistant state time (`last_updated` or `last_changed`) as a replacement, because that time shows when Home Assistant saw a change, not when the authority updated the incident. The time does not change the row order or the focus.
 
 ### Allowed Link and Picture URLs
 

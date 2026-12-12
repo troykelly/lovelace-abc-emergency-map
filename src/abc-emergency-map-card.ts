@@ -299,7 +299,7 @@ export class ABCEmergencyMapCard extends LitElement {
           ${this._renderBadge()}
         </div>
         ${this._loadingState === "ready"
-          ? renderIncidentList(this._config, this._incidentRows, (id) => this._selectIncident(id), this._incidentOverflow, this.hass?.locale, this.hass?.config?.time_zone)
+          ? renderIncidentList(this._config, this._incidentRows, (id) => this._selectIncident(id), this._incidentOverflow, this.hass?.locale, this.hass?.config?.time_zone, () => this._measureListOverflow())
           : ""}
 
         <!-- Live region for screen reader announcements -->
@@ -526,7 +526,20 @@ export class ABCEmergencyMapCard extends LitElement {
    */
   private _measureIncidentOverflow(): void {
     const list = this.renderRoot?.querySelector<HTMLElement>("ul.incident-list");
-    const overflow = !!list && list.scrollHeight > list.clientHeight;
+    let overflow = false;
+    if (list) {
+      // The list is never shorter than its tallest row, so keyboard focus can
+      // always reveal one whole row with its metadata (#297).
+      let tallest = 0;
+      list.querySelectorAll("li").forEach((li) => {
+        tallest = Math.max(tallest, (li as HTMLElement).offsetHeight);
+      });
+      const floor = tallest > 0 ? `${Math.max(148.7, tallest + 8)}px` : "";
+      if (floor && list.style.maxHeight !== floor) list.style.maxHeight = floor;
+      // The cue shows only while meaningful content remains below.
+      const remaining = list.scrollHeight - list.clientHeight - list.scrollTop;
+      overflow = list.scrollHeight > list.clientHeight && remaining > 8;
+    }
     if (overflow !== this._incidentOverflow) {
       this._incidentOverflow = overflow;
     }

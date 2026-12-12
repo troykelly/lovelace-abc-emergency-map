@@ -1143,8 +1143,10 @@ export const styles = css`
     box-sizing: border-box;
     max-height: 148.7px;
     overflow-y: auto;
-    /* Rest the scroll on row boundaries so no row is left cut at the list edge (#122). */
-    scroll-snap-type: y mandatory;
+    /* Native scrolling only: mandatory snapping can trap a long row (#297).
+       scroll-padding lets keyboard focus reveal the whole row and its focus ring. */
+    scroll-padding: 4px;
+    /* Scroll chaining stays at the browser default: wheel and touch scrolling chain to the dashboard at both ends (#297). */
     /* Bottom padding keeps the last visible row from being cut mid-line. */
     padding: 0 0 8px;
     /* Visible scrollbar so scrolling is obvious (Firefox and WebKit). */
@@ -1179,7 +1181,8 @@ export const styles = css`
 
   /* Cue below the list, shown only when the list scrolls (#122). Not an overlay. */
   .incident-list-more {
-    margin-top: 4px;
+    margin-top: 8px;
+    padding: 2px 0 4px;
     font-size: 0.8em;
     color: var(--secondary-text-color, #727272);
   }
@@ -1199,8 +1202,6 @@ export const styles = css`
     box-sizing: border-box;
     margin: 0 0 4px 0;
     padding: 4px 8px;
-    /* Each row is a snap point, so the list scroll stops on a whole row (#122). */
-    scroll-snap-align: start;
     font: inherit;
     color: var(--primary-text-color, #212121);
     background: transparent;
