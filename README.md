@@ -4,7 +4,7 @@
 
 ### Interactive Emergency Incident Map for Home Assistant
 
-The visual editor uses a native provider selector for broad Home Assistant frontend compatibility. No remote basemap is enabled by default.
+The visual editor uses a native provider selector for broad Home Assistant frontend compatibility. No remote basemap is enabled by default; the card shows a neutral "No basemap · incidents only" label rather than a warning.
 
 [![GitHub Release](https://img.shields.io/github/release/troykelly/lovelace-abc-emergency-map.svg?style=for-the-badge)](https://github.com/troykelly/lovelace-abc-emergency-map/releases)
 [![GitHub Activity](https://img.shields.io/github/commit-activity/y/troykelly/lovelace-abc-emergency-map.svg?style=for-the-badge)](https://github.com/troykelly/lovelace-abc-emergency-map/commits/main)

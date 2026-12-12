@@ -8,7 +8,9 @@
 import { LitElement, html, PropertyValues, TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import type { HomeAssistant } from "custom-card-helpers";
+import type { EntitySuggestionHass } from "./entity-suggestion";
 import { styles } from "./styles";
+import { getEntitySuggestion } from "./entity-suggestion";
 import { describeSourceHealth, sourceStatusIcon } from "./source-health";
 import type { ABCEmergencyMapCardConfig, TileProviderConfig } from "./types";
 import {
@@ -81,6 +83,8 @@ export class ABCEmergencyMapCard extends LitElement {
   /** Current tile provider configuration for change detection */
   private _currentTileConfig?: TileProviderConfig;
   @state() private _basemapMessage?: string;
+  /** True only for a deliberate `none` basemap; never together with a warning (#133). */
+  @state() private _basemapNeutral = false;
   @state() private _popupOpen = false;
   private _failedTileUrl?: string;
   private _tileErrors = 0;
@@ -288,6 +292,9 @@ export class ABCEmergencyMapCard extends LitElement {
                 <strong>Basemap unavailable</strong>
                 <span>${this._basemapMessage}</span>
               </div>`
+            : ""}
+          ${this._basemapNeutral && !this._basemapMessage && this._loadingState === "ready"
+            ? html`<div class="basemap-neutral ${this._popupOpen ? "is-visually-hidden" : ""}" data-testid="basemap-neutral">${french(this.hass?.locale) ? "Aucun fond de carte · incidents seulement" : "No basemap · incidents only"}</div>`
             : ""}
           ${this._renderBadge()}
         </div>
@@ -999,11 +1006,16 @@ export class ABCEmergencyMapCard extends LitElement {
       this._tileLayer?.remove();
       this._tileLayer = undefined;
       this._currentTileConfig = tileConfig;
+      if (tileConfig.issue === "unconfigured" && !this._failedTileUrl) {
+        this._basemapMessage = undefined;
+        this._basemapNeutral = true;
+        return;
+      }
+      this._basemapNeutral = false;
       const reason = tileConfig.issue === "missing-key" ? "The selected provider needs an API key. Add it in card settings."
         : tileConfig.issue === "missing-url" ? "The custom provider needs a valid tile URL in card settings."
         : tileConfig.issue === "unknown" ? "The tile provider is not recognized. Choose a supported provider in card settings."
-        : this._failedTileUrl ? "The selected tile provider did not respond. Check its access and card settings."
-        : "No streets are shown. Choose a supported tile provider in card settings.";
+        : "The selected tile provider did not respond. Check its access and card settings.";
       this._basemapMessage = reason;
       return;
     }
@@ -1043,10 +1055,12 @@ export class ABCEmergencyMapCard extends LitElement {
       this._failedTileUrl = tileConfig.url;
       layer.remove();
       this._tileLayer = undefined;
+      this._basemapNeutral = false;
       this._basemapMessage = "The selected tile provider did not respond. Check its access and card settings.";
     });
     this._tileLayer = layer.addTo(this._map);
     this._basemapMessage = undefined;
+    this._basemapNeutral = false;
 
     // Store current config for change detection
     this._currentTileConfig = tileConfig;
@@ -1429,4 +1443,6 @@ declare global {
   description:
     "Display ABC Emergency incident polygons on a Leaflet map with Australian Warning System colors",
   preview: true,
+  getEntitySuggestion: (hass: HomeAssistant, entityId: string) =>
+    getEntitySuggestion(hass as unknown as EntitySuggestionHass, entityId),
 });
