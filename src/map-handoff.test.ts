@@ -177,6 +177,39 @@ describe("createMapHandoff (#139)", () => {
     popup.remove();
   });
 
+  it("lifts a popup that the height cap left below the map, to the same place as a later open (#298)", () => {
+    const popup = mount(document.createElement("div"));
+    const content = document.createElement("div");
+    content.className = "leaflet-popup-content";
+    content.appendChild(createMapHandoff(LAT, LON, undefined, "other"));
+    popup.appendChild(content);
+    // 320x320: map 63..313. The cap shrank the popup from the top, so it hangs below the map.
+    let shift = 0;
+    popup.getBoundingClientRect = () => ({ top: 148 - shift, bottom: 330 - shift }) as DOMRect;
+    const container = document.createElement("div");
+    container.getBoundingClientRect = () => ({ top: 63, bottom: 313, height: 250 }) as DOMRect;
+    const map = { getContainer: () => container, panBy: vi.fn((o: [number, number]) => { shift += o[1]; }) };
+    bindHandoffFit(map, popup);
+    expect(map.panBy).toHaveBeenCalledTimes(1);
+    expect(map.panBy).toHaveBeenCalledWith([0, 77], { animate: false });
+    popup.remove();
+  });
+
+  it("leaves a popup that sits inside the map where it is (#298)", () => {
+    const popup = mount(document.createElement("div"));
+    const content = document.createElement("div");
+    content.className = "leaflet-popup-content";
+    content.appendChild(createMapHandoff(LAT, LON, undefined, "other"));
+    popup.appendChild(content);
+    popup.getBoundingClientRect = () => ({ top: 148, bottom: 281 }) as DOMRect;
+    const container = document.createElement("div");
+    container.getBoundingClientRect = () => ({ top: 63, bottom: 313, height: 250 }) as DOMRect;
+    const map = { getContainer: () => container, panBy: vi.fn() };
+    bindHandoffFit(map, popup);
+    expect(map.panBy).not.toHaveBeenCalled();
+    popup.remove();
+  });
+
   it("keeps the expanded popup below a top-right count badge it shares columns with", () => {
     const wrapper = mount(document.createElement("div"));
     const badge = document.createElement("div");

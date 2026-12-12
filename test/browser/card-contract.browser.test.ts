@@ -78,6 +78,13 @@ const STATES = {
     entity_picture: "/camera/front.png",
   }),
   "geo_location.flood_b": entityState("geo_location.flood_b", "Flood B", -33.6, 150.6),
+  "device_tracker.phone": entityState(
+    "device_tracker.phone",
+    "Synthetic Phone With A Deliberately Very Long Device Title For Wrapping Checks",
+    -33.55,
+    150.5,
+    { source: undefined, alert_level: undefined, gps_accuracy: 20 },
+  ),
   "person.alex": entityState("person.alex", "Alex", -33.55, 150.55, { source: undefined, alert_level: undefined }),
 };
 
@@ -130,8 +137,13 @@ const LOCAL_TILES = {
   tile_attribution: "Local fixture tiles",
 };
 
-async function openCard(config: Record<string, unknown>, expectedMarkers: number): Promise<OpenedCard> {
+async function openCard(
+  config: Record<string, unknown>,
+  expectedMarkers: number,
+  viewport?: { width: number; height: number },
+): Promise<OpenedCard> {
   const page = await browser.newPage();
+  if (viewport) await page.setViewport(viewport);
   const external: string[] = [];
   const served: string[] = [];
 
@@ -460,6 +472,59 @@ describe("browser contract: handoff survives a timestamp-only refresh (#139)", (
         () => !document.querySelector("abc-emergency-map-card")?.shadowRoot?.querySelector(".map-handoff-panel"),
         { timeout: 5000 },
       );
+      expect(external).toEqual([]);
+    } finally {
+      await page.close();
+    }
+  });
+});
+
+describe("browser contract: first open on a 320x320 card (#298)", () => {
+  it.each(["pointer", "keyboard"])("keeps the first %s-opened device popup inside the map and above the attribution", async (how) => {
+    const { page, external } = await openCard(
+      {
+        type: "custom:abc-emergency-map-card",
+        title: "Contract",
+        entities: ["device_tracker.phone", "geo_location.fire_a"],
+        auto_fit: false,
+        default_zoom: 10,
+      },
+      2,
+      { width: 320, height: 320 },
+    );
+    try {
+      const geometry = () =>
+        page.evaluate(() => {
+          const r = document.querySelector("abc-emergency-map-card")!.shadowRoot!;
+          const box = (s: string) => r.querySelector(s)!.getBoundingClientRect();
+          const map = box(".leaflet-container");
+          const popup = box(".leaflet-popup-content-wrapper");
+          return {
+            top: popup.top - map.top,
+            bottomGap: map.bottom - popup.bottom,
+            attributionGap: box(".leaflet-control-attribution").top - popup.bottom,
+          };
+        });
+      const open = async () => {
+        await page.evaluate((mode: string) => {
+          const card = document.querySelector("abc-emergency-map-card") as HTMLElement & { _map: any };
+          card._map.closePopup();
+          card._map.setView([-33.55, 150.55], 10, { animate: false });
+          const marker = card.shadowRoot!.querySelector<HTMLElement>('.entity-marker[aria-label^="Synthetic Phone"]')!;
+          if (mode === "pointer") marker.click();
+          else marker.focus();
+        }, how);
+        if (how === "keyboard") await page.keyboard.press("Enter");
+        await new Promise((resolve) => setTimeout(resolve, 1200));
+        return geometry();
+      };
+      // The card fits its bounds shortly after load; a fresh user open comes after that.
+      await new Promise((resolve) => setTimeout(resolve, 2500));
+      const first = await open();
+      expect(first.top).toBeGreaterThanOrEqual(0);
+      expect(first.bottomGap).toBeGreaterThanOrEqual(0);
+      expect(first.attributionGap).toBeGreaterThanOrEqual(0);
+      expect(await open()).toEqual(first);
       expect(external).toEqual([]);
     } finally {
       await page.close();
