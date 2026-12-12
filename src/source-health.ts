@@ -8,6 +8,7 @@
 import type { HomeAssistant } from "custom-card-helpers";
 import type { ABCEmergencyMapCardConfig } from "./types";
 import { extractEntityMarkerData } from "./entity-markers";
+import { cardNumber, french, type CardLocale } from "./ha-locale";
 
 export type SourceHealthState =
   | "not-configured"
@@ -198,9 +199,33 @@ export function describeSourceHealth(
 }
 
 /**
- * Decorative icon for each state (#121). Colour is never the only signal,
- * so the status text always carries the meaning too.
+ * Localizes card-owned status text while retaining source names unchanged.
  */
+export function localizedSourceHealth(health: SourceHealth, locale?: CardLocale): string {
+  if (!french(locale)) return health.message;
+  if (health.state === "not-configured") return "Aucune source configurée";
+  if (health.state === "empty") return "Aucun incident";
+  if (health.state === "populated") return "Aucun problème de source détecté";
+  if (health.problems.length === 0) return health.message;
+  return health.problems.map((line) => {
+    const patterns: Array<[RegExp, (match: RegExpMatchArray) => string]> = [
+      [/^Not an incident entity: (.*)$/u, (m) => `Entité non liée à un incident :\u00a0${m[1]}`],
+      [/^Source not found: (.*)$/u, (m) => `Source introuvable :\u00a0${m[1]}`],
+      [/^Source unavailable: (.*)$/u, (m) => `Source indisponible :\u00a0${m[1]}`],
+      [/^Source has no incident list: (.*)$/u, (m) => `La source ne contient aucune liste d’incidents :\u00a0${m[1]}`],
+      [/^No incidents reported by (.*); source may be unavailable$/u, (m) => `Aucun incident signalé par ${m[1]} ; la source peut être indisponible`],
+      [/^(\d+) incidents? unresolved$/u, (m) => `${cardNumber(Number(m[1]), locale)} incident${m[1] === "1" ? "" : "s"} non résolu${m[1] === "1" ? "" : "s"}`],
+      [/^(\d+) of (\d+) listed incidents unresolved$/u, (m) => `${cardNumber(Number(m[1]), locale)} incident${m[1] === "1" ? "" : "s"} non résolu${m[1] === "1" ? "" : "s"} sur ${cardNumber(Number(m[2]), locale)} répertoriés`],
+    ];
+    for (const [pattern, format] of patterns) {
+      const match = line.match(pattern);
+      if (match) return format(match);
+    }
+    return line;
+  }).join(". ");
+}
+
+/** Decorative icon for each state (#121); the text also carries its meaning. */
 export function sourceStatusIcon(state: string | undefined): string {
   switch (state) {
     case "unavailable":

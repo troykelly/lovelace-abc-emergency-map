@@ -512,7 +512,9 @@ export function createPopupContent(
   };
 
   const isFrench = french(locale);
-  addRow(isFrench ? "État" : "State", data.state, "sr-only");
+  const state = isFrench ? ({ home: "À la maison", not_home: "Absent", unknown: "Inconnu", unavailable: "Indisponible" } as Record<string, string>)[data.state] ?? data.state
+    : ({ home: "Home", not_home: "Away", unknown: "Unknown", unavailable: "Unavailable" } as Record<string, string>)[data.state] ?? data.state;
+  addRow(isFrench ? "État" : "State", state, "sr-only");
 
   const battery = finiteNumber(data.battery);
   if (battery !== undefined) {

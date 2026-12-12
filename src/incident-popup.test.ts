@@ -47,10 +47,10 @@ describe("incident popup source details (#116)", () => {
     expect(popup.querySelector("img,script,a")).toBeNull();
   });
 
-  it("leaves person and device popups unchanged", () => {
+  it("keeps person and device popup identities and localizes their state", () => {
     for (const domain of ["person", "device_tracker"]) {
       const popup = createPopupContent(extractEntityMarkerData(`${domain}.synthetic`, entity({}, "home"))!);
-      expect(popup.textContent).toContain("Statehome");
+      expect(popup.textContent).toContain("StateHome");
       expect(popup.querySelector(".entity-popup-id")?.textContent).toBe(`${domain}.synthetic`);
       expect(popup.textContent).not.toContain("Source updated");
     }

@@ -104,6 +104,7 @@ export function clearControlColumn(map: ClearanceMap, popup: ClearancePopup): vo
     // slides away from the column.
     map.panBy([-shortfall, 0], { animate: false });
   }
+  keepPopupInsideRight(map, popupEl, columnRight);
   clearFitControlVertically(map, popupEl);
   scheduleSettledVerticalClear(map, popupEl);
 }
@@ -189,4 +190,24 @@ function panPopupBelowFitControl(map: ClearanceMap, popupEl: HTMLElement): void 
     map.panBy([0, -delta], { animate: false });
   }
 
+}
+
+/** Gap kept between an open popup and the right edge of the map (px). */
+const POPUP_RIGHT_GAP_PX = 8;
+
+/**
+ * Narrow maps run with autoPan off, so a popup opened near the right edge can
+ * clip (#135). Pan the view left until the popup is inside the map, but never
+ * so far that it slides under the control column.
+ */
+function keepPopupInsideRight(map: ClearanceMap, popupEl: HTMLElement, columnRight: number): void {
+  if (!isNarrowMap(map)) return;
+  const container = map.getContainer?.();
+  if (!container) return;
+  const mapRect = container.getBoundingClientRect();
+  const popupRect = popupEl.getBoundingClientRect();
+  let overflow = popupRect.right - (mapRect.right - POPUP_RIGHT_GAP_PX);
+  // After the pan the left edge must stay at or beyond the control column.
+  overflow = Math.min(overflow, popupRect.left - mapRect.left - columnRight);
+  if (overflow > 0) map.panBy([overflow, 0], { animate: false });
 }
