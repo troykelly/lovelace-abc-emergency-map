@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.44] - 2026-12-12
+
+### Fixed
+
+- Report the CI bundle gzip size in bytes and KiB, and state the advisory budget in the troubleshooting guide. This corrects size reporting only; it does not close the wider acceptance of #125 (#125, #304).
+
 ## [1.2.43] - 2026-12-12
 
 ### Added
