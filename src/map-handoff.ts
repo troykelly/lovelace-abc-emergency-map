@@ -194,6 +194,7 @@ export function createMapHandoff(
   root.appendChild(trigger);
 
   let panel: HTMLElement | undefined;
+  let footerEl: HTMLElement | undefined;
   let scroller: HTMLElement | null = null;
 
   const onScroll = () => syncCue(scroller);
@@ -219,6 +220,8 @@ export function createMapHandoff(
   const collapse = () => {
     if (!panel) return;
     panel.remove();
+    footerEl?.remove();
+    footerEl = undefined;
     panel = undefined;
     releaseScroller();
     trigger.setAttribute("aria-expanded", "false");
@@ -278,7 +281,7 @@ export function createMapHandoff(
       collapse();
     });
     footer.appendChild(cancel);
-    panel.appendChild(footer);
+    footerEl = footer;
 
     panel.addEventListener("keydown", (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
@@ -289,6 +292,8 @@ export function createMapHandoff(
     });
 
     root.appendChild(panel);
+    // Sibling of the panel: with `display: contents` on the root, the scroll area is its sticky container.
+    root.appendChild(footer);
     // The popup content is the one scroll area: make it keyboard reachable and named.
     scroller = root.closest<HTMLElement>(".leaflet-popup-content");
     if (scroller) {

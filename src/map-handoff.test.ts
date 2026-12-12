@@ -422,9 +422,11 @@ describe("one scrolling disclosure flow (#139 rework)", () => {
     const kids = Array.from(panel.children).map((c) => c.className.split(" ")[0]);
     expect(kids).toEqual([
       "map-handoff-heading", "map-handoff-caution", "map-handoff-note", "map-handoff-note",
-      "map-handoff-link", "map-handoff-link", "map-handoff-note", "map-handoff-footer",
+      "map-handoff-link", "map-handoff-link", "map-handoff-note",
     ]);
-    const footer = panel.querySelector(".map-handoff-footer") as HTMLElement;
+    const footer = content.querySelector(".map-handoff-footer") as HTMLElement;
+    expect(footer.parentElement).toBe(panel.parentElement);
+    expect(panel.querySelector(".map-handoff-footer")).toBeNull();
     expect(Array.from(footer.children).map((c) => c.className)).toEqual(["map-handoff-cue", "map-handoff-cancel"]);
     expect(footer.querySelector(".map-handoff-cue")?.getAttribute("aria-hidden")).toBe("true");
     expect(footer.querySelector(".map-handoff-cue")?.textContent).toBe("More below ▾ Scroll for links");
@@ -488,6 +490,7 @@ describe("one scrolling disclosure flow (#139 rework)", () => {
     expect(outer).not.toHaveBeenCalled();
     expect(first.defaultPrevented).toBe(true);
     expect(content.querySelector(".map-handoff-panel")).toBeNull();
+    expect(content.querySelector(".map-handoff-footer")).toBeNull();
     expect(document.activeElement).toBe(trigger);
     const second = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
     trigger.dispatchEvent(second);

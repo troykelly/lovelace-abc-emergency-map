@@ -538,10 +538,15 @@ export const styles = css`
     position: sticky;
     bottom: 0;
     z-index: 1;
-    margin: 8px -10px -10px;
-    padding: 0 10px 10px;
+    margin: 0;
+    padding: 8px 0 0;
     background: var(--card-background-color, #fff);
     border-top: 1px solid var(--divider-color, #d6d6d6);
+  }
+
+  /* Lets the pinned footer stick to the popup scroll area, not to the panel. */
+  .map-handoff:has(.map-handoff-panel) {
+    display: contents;
   }
 
   .map-handoff-cue {

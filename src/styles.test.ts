@@ -540,6 +540,7 @@ describe("one scrolling handoff flow (#139 rework)", () => {
     expect(declarationsFor(css, ".map-handoff-panel") ?? "").not.toMatch(/position:\s*sticky/);
     expect(declarationsFor(css, ".map-handoff-heading") ?? "").not.toMatch(/position:\s*sticky/);
     expect(declarationsFor(css, ".map-handoff-cancel")).toMatch(/width:\s*100%/);
+    expect(declarationsFor(css, ".map-handoff:has(.map-handoff-panel)")).toMatch(/display:\s*contents/);
   });
   it("keeps the cue space reserved and readable", () => {
     expect(declarationsFor(css, ".map-handoff-cue")).toMatch(/min-height:\s*22px/);
