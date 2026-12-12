@@ -481,6 +481,14 @@ function t(t,e){return e.forEach(function(e){e&&"string"!=typeof e&&!Array.isArr
     color: var(--card-background-color, #fff);
   }
 
+  .leaflet-container a.map-handoff-link {
+    color: var(--primary-text-color, #212121);
+  }
+
+  .leaflet-container a.map-handoff-link.primary {
+    color: var(--card-background-color, #fff);
+  }
+
   .map-handoff-cancel {
     min-height: 44px;
     margin-top: 8px;

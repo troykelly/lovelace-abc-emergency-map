@@ -508,4 +508,12 @@ describe("map handoff contrast (#139 Gate 2)", () => {
     expect(filled).toMatch(/color:\s*var\(--card-background-color/);
     for (const t of themes) expect(ratio(t.text, t.card), t.name).toBeGreaterThanOrEqual(4.5);
   });
+  it("out-ranks Leaflet's .leaflet-container a colour for both link variants", () => {
+    // Leaflet CSS sets `.leaflet-container a { color: #0078A8 }` (specificity 0,1,1),
+    // which beats a bare class selector and fails 4.5:1 on the dark card.
+    const outlined = declarationsFor(css(), ".leaflet-container a.map-handoff-link") ?? "";
+    expect(outlined).toMatch(/color:\s*var\(--primary-text-color/);
+    const filled = declarationsFor(css(), ".leaflet-container a.map-handoff-link.primary") ?? "";
+    expect(filled).toMatch(/color:\s*var\(--card-background-color/);
+  });
 });
