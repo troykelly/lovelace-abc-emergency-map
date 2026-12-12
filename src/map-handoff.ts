@@ -32,9 +32,15 @@ const FIT_CHROME_PX = 56;
 type FitMap = {
   getContainer?: () => HTMLElement | undefined;
   panBy: (offset: [number, number], options?: object) => unknown;
+  on?: (event: string, fn: () => void) => unknown;
+  off?: (event: string, fn: () => void) => unknown;
 };
 
+/** Time after a popup opens in which a map move re-fits it (ms). */
+const SETTLE_WINDOW_MS = 1000;
+
 const fitBound = new WeakSet<HTMLElement>();
+const settleHandlers = new WeakMap<object, () => void>();
 
 /** Shows the "more below" cue only while the scroll area has content below. */
 function syncCue(content: HTMLElement | null | undefined): void {
@@ -89,6 +95,32 @@ export function bindHandoffFit(map: FitMap, popupEl: HTMLElement | undefined): v
     }
   };
   refit();
+  // A map animation that is still running at open (for example a view change
+  // just before the popup opens) can move the popup out of the map after the
+  // first fit. Fit again on each move end during a short window only, so a
+  // deliberate user pan later is never undone.
+  if (map.on && map.off) {
+    const until = Date.now() + SETTLE_WINDOW_MS;
+    let fitting = false;
+    const onMoveEnd = () => {
+      if (!popupEl.isConnected || Date.now() > until) {
+        map.off?.("moveend", onMoveEnd);
+        return;
+      }
+      // Our own pan ends in a move end: do not follow it.
+      if (fitting) return;
+      fitting = true;
+      try {
+        fitHandoffPopup(map, popupEl);
+      } finally {
+        fitting = false;
+      }
+    };
+    const previous = settleHandlers.get(map);
+    if (previous) map.off("moveend", previous);
+    settleHandlers.set(map, onMoveEnd);
+    map.on("moveend", onMoveEnd);
+  }
   if (fitBound.has(popupEl)) return;
   fitBound.add(popupEl);
   popupEl.addEventListener(HANDOFF_RESIZE_EVENT, refit);
@@ -225,11 +257,14 @@ export function createMapHandoff(
     footerEl?.remove();
     footerEl = undefined;
     panel = undefined;
+    // A scrolled expanded popup must not leave the title scrolled out of view.
+    if (scroller) scroller.scrollTop = 0;
     releaseScroller();
     trigger.setAttribute("aria-expanded", "false");
     chevron.textContent = "▾";
     resized();
-    trigger.focus();
+    // preventScroll: focus must not scroll the map container and push the title out of view.
+    trigger.focus({ preventScroll: true });
   };
 
   const expand = () => {

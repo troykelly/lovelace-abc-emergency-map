@@ -549,6 +549,15 @@ export const styles = css`
     display: contents;
   }
 
+  /* Collapsed: a tall title scrolls, while the trigger stays pinned inside the map (#139). */
+  .map-handoff:not(:has(.map-handoff-panel)) {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    padding-top: 1px;
+    background: var(--card-background-color, #fff);
+  }
+
   .map-handoff-cue {
     display: flex;
     align-items: center;

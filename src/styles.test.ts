@@ -513,6 +513,12 @@ describe("map handoff contrast (#139 Gate 2)", () => {
     return (hi + 0.05) / (lo + 0.05);
   };
 
+  it("keeps the collapsed trigger pinned at the popup bottom so a tall title scrolls, not the trigger (#139)", () => {
+    const block = declarationsFor(css(), ".map-handoff:not(:has(.map-handoff-panel))") ?? "";
+    expect(block).toMatch(/position:\s*sticky/);
+    expect(block).toMatch(/bottom:\s*0/);
+  });
+
   it("never sets handoff text from the theme primary colour", () => {
     for (const sel of [".map-handoff-trigger", ".map-handoff-link", ".map-handoff-link.primary"]) {
       const block = declarationsFor(css(), sel) ?? "";

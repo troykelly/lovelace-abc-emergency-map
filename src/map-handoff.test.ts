@@ -558,6 +558,15 @@ describe("collapsed placement at 320x320 (#139 collapsed rework)", () => {
     }
   });
 
+  it("shows the title again after Cancel from a scrolled panel", () => {
+    const { popup, content } = setup(() => 150);
+    (content.querySelector(".map-handoff-trigger") as HTMLButtonElement).click();
+    content.scrollTop = 120;
+    (content.querySelector(".map-handoff-cancel") as HTMLButtonElement).click();
+    expect(content.scrollTop).toBe(0);
+    popup.remove();
+  });
+
   it("fits the initial collapsed popup again on the next frame", () => {
     vi.useFakeTimers();
     let top = 150;
@@ -566,6 +575,26 @@ describe("collapsed placement at 320x320 (#139 collapsed rework)", () => {
     top = -40;
     vi.advanceTimersToNextFrame();
     expect(map.panBy).toHaveBeenCalledWith([0, -148], { animate: false });
+    vi.useRealTimers();
+    popup.remove();
+  });
+
+  it("re-fits on move end during the settle window, but not after it or once closed", () => {
+    vi.useFakeTimers();
+    let top = 150;
+    const { popup, map } = setup(() => top);
+    const handlers: Array<() => void> = [];
+    const m = { ...map, on: vi.fn((_e: string, f: () => void) => handlers.push(f)), off: vi.fn() };
+    bindHandoffFit(m, popup);
+    expect(m.on).toHaveBeenCalledWith("moveend", expect.any(Function));
+    top = -40; // a running map animation moved the popup out after the first fit
+    handlers[0]();
+    expect(m.panBy).toHaveBeenCalledWith([0, -148], { animate: false });
+    vi.advanceTimersByTime(1500); // also flushes the next-frame fit
+    m.panBy.mockClear();
+    handlers[0](); // later user pan: no snap back
+    expect(m.panBy).not.toHaveBeenCalled();
+    expect(m.off).toHaveBeenCalledWith("moveend", handlers[0]);
     vi.useRealTimers();
     popup.remove();
   });
