@@ -78,6 +78,7 @@ const STATES = {
     entity_picture: "/camera/front.png",
   }),
   "geo_location.flood_b": entityState("geo_location.flood_b", "Flood B", -33.6, 150.6),
+  "person.alex": entityState("person.alex", "Alex", -33.55, 150.55, { source: undefined, alert_level: undefined }),
 };
 
 let server: Server;
@@ -158,7 +159,13 @@ async function openCard(config: Record<string, unknown>, expectedMarkers: number
         language: "en",
         locale: { language: "en" },
         connection: {
-          subscribeEvents: () => Promise.resolve(() => {}),
+          subscribeEvents: (cb: (e: unknown) => void) => {
+            (window as unknown as { __stateCbs?: Array<(e: unknown) => void> }).__stateCbs = [
+              ...((window as unknown as { __stateCbs?: Array<(e: unknown) => void> }).__stateCbs ?? []),
+              cb,
+            ];
+            return Promise.resolve(() => {});
+          },
           subscribeMessage: () => Promise.resolve(() => {}),
         },
       };
@@ -368,6 +375,91 @@ describe("browser contract: Leaflet popup, camera and provider paths (#246)", ()
       });
       const text = await popupText(page);
       expect(text).toContain("Flood B");
+      expect(external).toEqual([]);
+    } finally {
+      await page.close();
+    }
+  });
+});
+
+describe("browser contract: handoff survives a timestamp-only refresh (#139)", () => {
+  it("keeps the expanded handoff, its links and focus; tears down on a real coordinate change", async () => {
+    const { page, external } = await openCard(
+      { type: "custom:abc-emergency-map-card", title: "Contract", entities: ["person.alex"], auto_fit: false, default_zoom: 10 },
+      1,
+    );
+    try {
+      const refresh = (lat: number, updated: string) =>
+        page.evaluate(
+          (la: number, ts: string) => {
+            const card = document.querySelector("abc-emergency-map-card") as HTMLElement & { hass: { states: Record<string, any> } };
+            const prev = card.hass.states["person.alex"];
+            const next = { ...prev, last_updated: ts, attributes: { ...prev.attributes, latitude: la } };
+            for (const cb of (window as unknown as { __stateCbs?: Array<(e: unknown) => void> }).__stateCbs ?? []) {
+              cb({ event_type: "state_changed", data: { entity_id: "person.alex", old_state: prev, new_state: next } });
+            }
+            card.hass = {
+              ...card.hass,
+              states: {
+                ...card.hass.states,
+                "person.alex": { ...prev, last_updated: ts, attributes: { ...prev.attributes, latitude: la } },
+              },
+            } as never;
+          },
+          lat,
+          updated,
+        );
+      await page.waitForFunction(
+        () => {
+          const w = window as unknown as { __p?: { k: string; t: number } };
+          const icon = document.querySelector("abc-emergency-map-card")?.shadowRoot?.querySelector(".leaflet-marker-icon");
+          if (!icon) return false;
+          const r = icon.getBoundingClientRect();
+          const k = `${Math.round(r.x)},${Math.round(r.y)}`;
+          if (w.__p?.k !== k) { w.__p = { k, t: performance.now() }; return false; }
+          return performance.now() - w.__p.t >= 500;
+        },
+        { timeout: 15000, polling: 100 },
+      );
+      const element = await page.$("abc-emergency-map-card");
+      const icon = await element!.evaluateHandle((el) => el.shadowRoot!.querySelector(".leaflet-marker-icon")!);
+      await (icon.asElement() as import("puppeteer-core").ElementHandle<Element>).click();
+      await page.waitForFunction(
+        () => !!document.querySelector("abc-emergency-map-card")?.shadowRoot?.querySelector(".map-handoff-trigger"),
+        { timeout: 10000 },
+      );
+      await page.evaluate(() => {
+        const r = document.querySelector("abc-emergency-map-card")!.shadowRoot!;
+        r.querySelector<HTMLButtonElement>(".map-handoff-trigger")!.click();
+        const w = window as unknown as { __panel?: Element | null; __link?: Element | null };
+        w.__panel = r.querySelector(".map-handoff-panel");
+        w.__link = r.querySelector(".map-handoff-panel a");
+      });
+      const state = () =>
+        page.evaluate(() => {
+          const r = document.querySelector("abc-emergency-map-card")!.shadowRoot!;
+          const w = window as unknown as { __panel?: Element | null; __link?: Element | null };
+          const panel = r.querySelector(".map-handoff-panel");
+          return {
+            panelSame: !!panel && panel === w.__panel,
+            linkSame: !!panel && panel.querySelector("a") === w.__link,
+            href: panel?.querySelector("a")?.getAttribute("href") ?? null,
+            focusInPanel: !!panel && !!r.activeElement && panel.contains(r.activeElement),
+            popupOpen: !!r.querySelector(".leaflet-popup"),
+          };
+        });
+      const before = await state();
+      expect(before).toMatchObject({ panelSame: true, linkSame: true, focusInPanel: true, popupOpen: true });
+
+      await refresh(-33.55, "2026-01-01T00:05:00+00:00");
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      expect(await state()).toEqual(before);
+
+      await refresh(-33.56, "2026-01-01T00:06:00+00:00");
+      await page.waitForFunction(
+        () => !document.querySelector("abc-emergency-map-card")?.shadowRoot?.querySelector(".map-handoff-panel"),
+        { timeout: 5000 },
+      );
       expect(external).toEqual([]);
     } finally {
       await page.close();

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { bindHandoffFit, buildMapLinks, createMapHandoff, detectMapPlatform, validHandoffCoordinates } from "./map-handoff";
-import { createPopupContent, replacePopupContent } from "./entity-markers";
+import { createPopupContent, EntityMarkerManager, popupKey, replacePopupContent } from "./entity-markers";
 import { createZonePopup } from "./zone-renderer";
 import type { EntityMarkerData } from "./types";
 
@@ -312,5 +312,86 @@ describe("popup integration (#139)", () => {
     replacePopupContent(layer, createPopupContent(marker({ latitude: -33.8 })));
     expect(document.activeElement).toBe(content.querySelector(".map-handoff-trigger"));
     content.remove();
+  });
+});
+
+describe("marker refresh lifecycle (#139)", () => {
+  async function setup() {
+    const leaflet = (await import("leaflet")).default;
+    const original = (globalThis as { L?: unknown }).L;
+    (globalThis as { L?: unknown }).L = leaflet;
+    const host = document.createElement("div");
+    host.style.width = "400px";
+    host.style.height = "400px";
+    document.body.appendChild(host);
+    const map = leaflet.map(host).setView([LAT, LON], 12);
+    const manager = new EntityMarkerManager(map);
+    const popupContent = () => host.querySelector<HTMLElement>(".leaflet-popup-content")?.firstElementChild as HTMLElement;
+    const cleanup = () => {
+      manager.clear();
+      map.remove();
+      host.remove();
+      (globalThis as { L?: unknown }).L = original;
+    };
+    return { manager, popupContent, host, map, cleanup };
+  }
+
+  it("keeps an expanded handoff open and focused when only last_updated changes", async () => {
+    const { manager, popupContent, cleanup } = await setup();
+    try {
+      manager.updateMarkers([marker({ lastUpdated: "2026-01-01T00:00:00Z" })]);
+      manager.openMarkerPopup("person.alex");
+      (popupContent().querySelector(".map-handoff-trigger") as HTMLButtonElement).click();
+      const before = popupContent();
+      const panel = before.querySelector(".map-handoff-panel") as HTMLElement;
+      const link = panel.querySelector("a") as HTMLAnchorElement;
+      const href = link.href;
+      expect(panel).not.toBeNull();
+      const focused = document.activeElement;
+
+      manager.updateMarkers([marker({ lastUpdated: "2026-01-01T00:05:00Z" })]);
+
+      expect(popupContent()).toBe(before);
+      expect(popupContent().querySelector(".map-handoff-panel")).toBe(panel);
+      expect(panel.querySelector("a")).toBe(link);
+      expect(link.href).toBe(href);
+      expect(document.activeElement).toBe(focused);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("tears the panel down when the coordinates really change", async () => {
+    const { manager, popupContent, cleanup } = await setup();
+    try {
+      manager.updateMarkers([marker({})]);
+      manager.openMarkerPopup("person.alex");
+      (popupContent().querySelector(".map-handoff-trigger") as HTMLButtonElement).click();
+      manager.updateMarkers([marker({ latitude: -33.8 })]);
+      expect(popupContent().querySelector(".map-handoff-panel")).toBeNull();
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("tears the panel down when the marker stops being eligible for a handoff", async () => {
+    const { manager, popupContent, cleanup } = await setup();
+    try {
+      manager.updateMarkers([marker({})]);
+      manager.openMarkerPopup("person.alex");
+      (popupContent().querySelector(".map-handoff-trigger") as HTMLButtonElement).click();
+      manager.updateMarkers([marker({ domain: "geo_location" })]);
+      expect(popupContent().querySelector(".map-handoff")).toBeNull();
+    } finally {
+      cleanup();
+    }
+  });
+});
+
+describe("popupKey (#139)", () => {
+  it("ignores a state timestamp that no popup renders, but not the rendered incident update time", () => {
+    const base = marker({ entityId: "geo_location.fire", domain: "geo_location", incidentDetails: { updated: "2026-01-01T00:00:00Z" } as never });
+    expect(popupKey(base)).toBe(popupKey({ ...base, lastUpdated: "2026-02-02T00:00:00Z" }));
+    expect(popupKey(base)).not.toBe(popupKey({ ...base, incidentDetails: { updated: "2026-01-01T00:09:00Z" } as never }));
   });
 });

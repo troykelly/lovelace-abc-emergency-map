@@ -533,9 +533,16 @@ export function createPopupContent(
   return article;
 }
 
-/** Serialises every input of createPopupContent, for change detection (#139). */
+/**
+ * Serialises every input that createPopupContent renders, for change detection
+ * (#139). `lastUpdated` is the HA state timestamp: no popup renders it (the
+ * incident "Source updated" line comes from incidentDetails.updated, which is
+ * in the key), so a refresh that changes only it keeps the open popup DOM.
+ */
 export function popupKey(data: EntityMarkerData, config?: unknown, locale?: unknown, serverTimeZone?: string): string {
-  return JSON.stringify([data, config ?? null, locale ?? null, serverTimeZone ?? null]);
+  const { lastUpdated: _unrendered, ...rendered } = data;
+  void _unrendered;
+  return JSON.stringify([rendered, config ?? null, locale ?? null, serverTimeZone ?? null]);
 }
 
 /**
