@@ -185,7 +185,7 @@ describe("ABCEmergencyMapCard focus return on popup close (#122)", () => {
       return ev;
     };
     const markerFor = (n: number) =>
-      card.shadowRoot!.querySelectorAll<HTMLElement>(".leaflet-marker-icon")[n];
+      card.shadowRoot!.querySelectorAll<HTMLElement>(".leaflet-marker-icon.entity-marker")[n];
 
     it("Escape on the focused marker closes the popup and returns focus to the originating row", () => {
       const rowB = rowFor("geo_location.point_d");
@@ -198,7 +198,7 @@ describe("ABCEmergencyMapCard focus return on popup close (#122)", () => {
     });
 
     it("Escape inside popup content closes it and refocuses the originating marker, not another", () => {
-      const markers = card.shadowRoot!.querySelectorAll<HTMLElement>(".leaflet-marker-icon");
+      const markers = card.shadowRoot!.querySelectorAll<HTMLElement>(".leaflet-marker-icon.entity-marker");
       expect(markers.length).toBeGreaterThan(0);
       const m = markers[markers.length - 1];
       m.click();

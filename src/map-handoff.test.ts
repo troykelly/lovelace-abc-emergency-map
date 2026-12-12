@@ -177,6 +177,29 @@ describe("createMapHandoff (#139)", () => {
     popup.remove();
   });
 
+  it.each([
+    ["lifts a capped popup to the floor, so a first open equals a later open", 400, 148, 77],
+    ["leaves a popup that needs no height cap where it is", 166, 148, 0],
+    ["leaves a capped popup that already sits on the floor", 400, 71, 0],
+  ])("%s (#298)", (_name, scrollHeight, top, lift) => {
+    const popup = mount(document.createElement("div"));
+    const content = document.createElement("div");
+    content.className = "leaflet-popup-content";
+    content.appendChild(createMapHandoff(LAT, LON, undefined, "other"));
+    Object.defineProperty(content, "scrollHeight", { value: scrollHeight });
+    Object.defineProperty(content, "clientHeight", { value: 166 });
+    popup.appendChild(content);
+    let shift = 0;
+    popup.getBoundingClientRect = () => ({ top: top - shift }) as DOMRect;
+    const container = document.createElement("div");
+    container.getBoundingClientRect = () => ({ top: 63, height: 250 }) as DOMRect;
+    const map = { getContainer: () => container, panBy: vi.fn((o: [number, number]) => { shift += o[1]; }) };
+    bindHandoffFit(map, popup);
+    if (lift) expect(map.panBy.mock.calls).toEqual([[[0, lift], { animate: false }]]);
+    else expect(map.panBy).not.toHaveBeenCalled();
+    popup.remove();
+  });
+
   it("keeps the expanded popup below a top-right count badge it shares columns with", () => {
     const wrapper = mount(document.createElement("div"));
     const badge = document.createElement("div");

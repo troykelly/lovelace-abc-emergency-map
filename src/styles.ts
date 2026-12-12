@@ -334,6 +334,51 @@ export const styles = css`
     transform: scale(1.1);
   }
 
+  /* Warning keyboard opener (#307): a real Leaflet marker that stays invisible and
+     inert for pointer users, and shows a named severity chip with a full focus
+     outline only while it holds keyboard focus. No permanent icon at any zoom. */
+  .leaflet-marker-icon.incident-keyboard-opener {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: transparent;
+    border: none;
+    opacity: 0;
+    pointer-events: none !important;
+    overflow: visible;
+  }
+
+  .leaflet-marker-icon.incident-keyboard-opener:focus,
+  .leaflet-marker-icon.incident-keyboard-opener:focus-visible {
+    opacity: 1;
+    outline: 3px solid var(--primary-text-color, #212121);
+    outline-offset: 3px;
+    border-radius: 8px;
+    box-shadow: 0 0 0 6px var(--card-background-color, #fff);
+    z-index: 10000 !important;
+  }
+
+  .incident-keyboard-opener-chip {
+    display: block;
+    max-width: 160px;
+    padding: 6px 8px;
+    border: 2px solid #fff;
+    border-radius: 4px;
+    font: 600 12px/1.2 Roboto, system-ui, sans-serif;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+  }
+
+  /* Marker keyboard focus: full unclipped outline (#307). */
+  .leaflet-marker-icon.entity-marker:focus-visible {
+    outline: 3px solid var(--primary-text-color, #212121);
+    outline-offset: 3px;
+    box-shadow: 0 0 0 6px var(--card-background-color, #fff);
+    border-radius: 50%;
+  }
+
   /* Hidden state for markers (zoom-based visibility) */
   .entity-marker.zoom-hidden {
     opacity: 0 !important;

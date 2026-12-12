@@ -16,7 +16,7 @@ import type {
 import { DOMAIN_COLORS, DOMAIN_ICONS, getSeverityColor } from "./types";
 import { createElement as createSafeElement, finiteNumber, safeUrl } from "./safe-content";
 import { clearControlColumn, popupAutoPanOptions } from "./control-clearance";
-import { createIncidentPopup, extractIncidentDetails, refreshPopupCue } from "./incident-popup";
+import { alertLevelLabel, createIncidentPopup, extractIncidentDetails, refreshPopupCue } from "./incident-popup";
 import { cardNumber, french, localizeLeafletPopupClose, type CardLocale } from "./ha-locale";
 import { bindHandoffFit, createMapHandoff } from "./map-handoff";
 
@@ -579,6 +579,8 @@ export class EntityMarkerManager {
   private _colorConfig?: Parameters<typeof createIncidentPopup>[3];
   private _locale?: CardLocale;
   private _serverTimeZone?: string;
+  /** Wraps a keyboard activation: gets the live opener and the call that opens its popup. */
+  public onKeyboardOpen?: (opener: () => HTMLElement | undefined, open: () => void) => void;
 
   constructor(map: LeafletMap) {
     this._map = map;
@@ -631,6 +633,7 @@ export class EntityMarkerManager {
       // the zoom state so a hidden marker stays out of the tab order.
       const iconElement = existingMarker.getElement();
       if (iconElement) syncMarkerFocus(iconElement);
+      this._decorateOpener(data.entityId, existingMarker, data);
 
       // Refresh tooltip content as HA registry names can change without changing
       // the entity ID (for example, after a user rename).
@@ -675,8 +678,38 @@ export class EntityMarkerManager {
       });
 
       this._markers.set(data.entityId, marker);
+      this._decorateOpener(data.entityId, marker, data);
+      marker.on("popupopen", () => marker.getElement()?.setAttribute("aria-expanded", "true"));
+      marker.on("popupclose", () => marker.getElement()?.setAttribute("aria-expanded", "false"));
       this._popupKeys.set(data.entityId, popupKey(data, this._colorConfig, this._locale, this._serverTimeZone));
     }
+  }
+
+  /**
+   * Names a marker as a popup opener and makes Space open it like Enter (#307).
+   * Leaflet already opens on Enter and gives the icon tabindex and role button.
+   */
+  private _decorateOpener(entityId: string, marker: Marker, data: EntityMarkerData): void {
+    const el = marker.getElement();
+    if (!el) return;
+    const isFrench = french(this._locale);
+    const level = data.incidentDetails ? alertLevelLabel(data.incidentDetails.alert_level, isFrench) : "";
+    const kind = data.incidentDetails ? level : data.domain === "person" ? (isFrench ? "personne" : "person") : data.domain === "device_tracker" ? (isFrench ? "appareil" : "device") : "";
+    const action = isFrench ? "afficher les détails" : "show details";
+    el.setAttribute("aria-label", [data.name, kind, action].filter(Boolean).join(", "));
+    el.setAttribute("aria-haspopup", "dialog");
+    if (!el.hasAttribute("aria-expanded")) el.setAttribute("aria-expanded", "false");
+    if (el.dataset.keyboardOpener === "1") return;
+    el.dataset.keyboardOpener = "1";
+    el.addEventListener("keydown", (event: KeyboardEvent) => {
+      if (event.isComposing || event.target !== el) return;
+      if (event.key !== " " && event.key !== "Enter") return;
+      event.preventDefault();
+      event.stopPropagation();
+      const open = () => { marker.openPopup(); };
+      if (this.onKeyboardOpen) this.onKeyboardOpen(() => this._markers.get(entityId)?.getElement(), open);
+      else open();
+    });
   }
 
   /**

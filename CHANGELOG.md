@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.46] - 2026-12-12
+
+### Fixed
+
+- Open person, device and warning popups from the keyboard through named openers, and return focus to the opener that is current after Close, Cancel or Escape, also when one popup replaces another. Warning popups still offer no map handoff (#307, #298, #308).
+- Keep a place popup inside the map and above the attribution on its first open at 320×320, without a taller card or hidden attribution (#298, #308).
+
 ## [1.2.45] - 2026-12-12
 
 ### Fixed

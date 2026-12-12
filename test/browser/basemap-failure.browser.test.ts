@@ -95,8 +95,18 @@ async function cardPage(provider?: "custom", width = 390, dark = false): Promise
 
 const state = (page: Page) => page.evaluate(() => {
   const root = document.querySelector("abc-emergency-map-card")?.shadowRoot;
-  return { markers: root?.querySelectorAll(".leaflet-marker-icon").length, polygons: root?.querySelectorAll("path.leaflet-interactive").length, notice: root?.querySelector("[data-testid=basemap-status]")?.textContent ?? "", tiles: root?.querySelectorAll("img.leaflet-tile").length, attribution: root?.querySelector(".leaflet-control-attribution")?.textContent ?? "" };
+  // Data markers only: the warning polygon's hidden keyboard opener (#307) is asserted separately.
+  return { markers: root?.querySelectorAll(".leaflet-marker-icon:not(.incident-keyboard-opener)").length, polygons: root?.querySelectorAll("path.leaflet-interactive").length, notice: root?.querySelector("[data-testid=basemap-status]")?.textContent ?? "", tiles: root?.querySelectorAll("img.leaflet-tile").length, attribution: root?.querySelector(".leaflet-control-attribution")?.textContent ?? "" };
 });
+
+/** The warning opener must exist for keyboard users and stay invisible and inert until focused. */
+const openers = (page: Page) => page.evaluate(() =>
+  [...document.querySelector("abc-emergency-map-card")?.shadowRoot?.querySelectorAll<HTMLElement>(".incident-keyboard-opener") ?? []].map((el) => ({
+    label: el.getAttribute("aria-label"), role: el.getAttribute("role"), popup: el.getAttribute("aria-haspopup"),
+    expanded: el.getAttribute("aria-expanded"), tabIndex: el.tabIndex,
+    opacity: getComputedStyle(el).opacity, pointerEvents: getComputedStyle(el).pointerEvents,
+  })));
+const hiddenOpener = [{ label: "Fire, Emergency Warning, show warning details", role: "button", popup: "dialog", expanded: "false", tabIndex: 0, opacity: "0", pointerEvents: "none" }];
 
 describe("basemap access failure (#279)", () => {
   it("shows incidents with zero external or tile requests by default", async () => {
@@ -104,6 +114,7 @@ describe("basemap access failure (#279)", () => {
     const { page, external } = await cardPage();
     try {
       expect(await state(page)).toMatchObject({ markers: 1, polygons: 1, tiles: 0 });
+      expect(await openers(page)).toEqual(hiddenOpener);
       expect((await state(page)).notice).toBe("");
       expect(await page.evaluate(() => document.querySelector("abc-emergency-map-card")?.shadowRoot?.querySelector("[data-testid=basemap-neutral]")?.textContent?.trim())).toBe("No basemap · incidents only");
       expect(external).toEqual([]);
@@ -130,6 +141,7 @@ describe("basemap access failure (#279)", () => {
         map?.dispatchEvent(new KeyboardEvent("keydown", { key: "+", bubbles: true }));
       });
       expect(await state(page)).toMatchObject({ markers: 1, polygons: 1, tiles: 0 });
+      expect(await openers(page)).toEqual(hiddenOpener);
       expect((await state(page)).attribution).not.toContain("OpenStreetMap");
       expect(external).toEqual([]);
       expect(requests).toBe(before);
