@@ -252,6 +252,24 @@ describe("browser contract: Leaflet popup, camera and provider paths (#246)", ()
         },
         { timeout: 15000 },
       );
+      // A cold runner may still be animating the map (pan/zoom/fit). A click on a
+      // moving marker misses, so wait until the marker has held one position.
+      await page.waitForFunction(
+        () => {
+          const w = window as unknown as { __markerPos?: { key: string; since: number } };
+          const icon = document.querySelector("abc-emergency-map-card")?.shadowRoot?.querySelector(".leaflet-marker-icon");
+          if (!icon) return false;
+          const r = icon.getBoundingClientRect();
+          const key = `${Math.round(r.x)},${Math.round(r.y)}`;
+          const now = performance.now();
+          if (w.__markerPos?.key !== key) {
+            w.__markerPos = { key, since: now };
+            return false;
+          }
+          return now - w.__markerPos.since >= 500;
+        },
+        { timeout: 15000, polling: 100 },
+      );
       const element = await page.$("abc-emergency-map-card");
       const icon = await element!.evaluateHandle((el) => el.shadowRoot!.querySelector(".leaflet-marker-icon")!);
       await (icon.asElement() as import("puppeteer-core").ElementHandle<Element>).click();
