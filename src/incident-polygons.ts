@@ -19,6 +19,7 @@ import type { ABCEmergencyMapCardConfig, EmergencyIncident } from "./types";
 import { isRenderablePolygon } from "./geometry-utils";
 import {
   clearControlColumn,
+  refreshPopupSize,
   isNarrowMap,
   popupAutoPanOptions,
   type ClearanceMap,
@@ -835,6 +836,7 @@ export class IncidentPolygonManager {
         // (#116). A data-refresh reopen must not move the view there.
         const map = this._map as unknown as ClearanceMap;
         if (this._reopening && isNarrowMap(map)) return;
+        refreshPopupSize(map, e.popup);
         const bounds = (layer as Layer & { getBounds?: () => PolygonBounds }).getBounds?.();
         if (!this._reopening && keepPolygonContext(map, e.popup, bounds)) return;
         this._clearControlColumn(e.popup);
@@ -931,18 +933,19 @@ export class IncidentPolygonManager {
   /**
    * Gets all polygon bounds for map fitting.
    */
-  public getPolygonBounds(): LatLngBounds | null {
+  public getPolygonBounds(include: (entityId: string) => boolean = () => true): LatLngBounds | null {
     if (this._layers.size === 0) {
       return null;
     }
 
     let combinedBounds: LatLngBounds | null = null;
 
-    for (const layer of this._layers.values()) {
+    for (const [entityId, layer] of this._layers) {
+      if (!include(entityId)) continue;
       const bounds = layer.getBounds();
       if (bounds.isValid()) {
         if (combinedBounds) {
-          combinedBounds.extend(bounds);
+          combinedBounds = L.latLngBounds(combinedBounds.getSouthWest(), combinedBounds.getNorthEast()).extend(bounds);
         } else {
           combinedBounds = bounds;
         }

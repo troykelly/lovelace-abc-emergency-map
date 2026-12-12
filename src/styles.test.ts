@@ -18,6 +18,18 @@ function declarationsFor(css: string, selector: string): string | undefined {
   return match?.[2];
 }
 
+describe("narrow card popup sizing (#94)", () => {
+  it("does not impose a viewport-dependent minimum wider than Leaflet content", () => {
+    expect(declarationsFor(styles.cssText, ".incident-popup")).toMatch(/min-width:\s*0/);
+    expect(styles.cssText).not.toMatch(/min-width:\s*(150|180)px/);
+  });
+  it("keeps left badges beside rather than below variable-height controls", () => {
+    for (const selector of [".map-wrapper > .badge-top-left", ".map-wrapper > .badge-bottom-left"]) {
+      expect(declarationsFor(styles.cssText, selector)).toMatch(/left:\s*120px/);
+    }
+  });
+});
+
 describe("tileless map canvas (#279)", () => {
   it("targets the map and Leaflet classes on the same element", () => {
     const css = styles.cssText;
@@ -33,6 +45,18 @@ describe("map stacking context (#97)", () => {
     const block = declarationsFor(css, ".map-wrapper");
     expect(block).toBeDefined();
     expect(block).toMatch(/isolation:\s*isolate/);
+  });
+
+  it("keeps the visible notice above map layers and clips it visually without removing it from AT (#94)", () => {
+    const notice = declarationsFor(css, ".basemap-status");
+    const clipped = declarationsFor(css, ".basemap-status.is-visually-hidden");
+    const badge = declarationsFor(css, ".map-wrapper:has(.basemap-status:not(.is-visually-hidden)) > .badge-top-right");
+    expect(notice).toMatch(/z-index:\s*1100/);
+    expect(notice).toMatch(/pointer-events:\s*none/);
+    expect(clipped).toMatch(/clip-path:\s*inset\(50%\)/);
+    expect(clipped).toMatch(/position:\s*absolute/);
+    expect(css).not.toMatch(/basemap-status[^}]*display:\s*none/);
+    expect(badge).toMatch(/top:\s*112px/);
   });
 });
 
@@ -258,17 +282,17 @@ describe("incident badge contrast and placement (#128)", () => {
     expect(block).toMatch(/[\s;]color:\s*var\(--primary-text-color,\s*#ffffff\)/);
   });
 
-  it("insets badge-top-left below the top-left Leaflet controls", () => {
+  it("insets badge-top-left beside variable-height Leaflet controls", () => {
     const blocks = allDeclarationsFor(css, ".map-wrapper > .badge-top-left");
-    expect(blocks.length).toBeGreaterThanOrEqual(2);
-    // Default: zoom bar (10px + ~60px), then Fit control (10px gap + 30px) ends near 112px.
-    expect(blocks[0]).toMatch(/top:\s*120px/);
-    expect(blocks[0]).toMatch(/left:\s*8px/);
+    expect(blocks[0]).toMatch(/top:\s*8px/);
+    expect(blocks[0]).toMatch(/left:\s*120px/);
+    expect(blocks[0]).toMatch(/max-width:\s*calc\(100% - 128px\)/);
   });
 
-  it("insets badge-top-left further down for coarse pointers (44px controls)", () => {
+  it("keeps the same horizontal clearance for coarse pointers", () => {
     const blocks = allDeclarationsFor(css, ".map-wrapper > .badge-top-left");
-    expect(blocks.some((b) => /top:\s*160px/.test(b))).toBe(true);
+    expect(blocks).toHaveLength(1);
+    expect(blocks[0]).toMatch(/left:\s*120px/);
   });
 
   it("keeps badge-top-right at the top edge, since zoom is on the left", () => {
@@ -451,5 +475,37 @@ describe("narrow popup is compact without hiding fields (#116 Gate 2 round 4)", 
     expect(declarationsFor(block, ".incident-popup")).toMatch(/line-height:\s*1\.3/);
     expect(declarationsFor(block, ".incident-popup-details dd")).toMatch(/margin:\s*0 0 1px/);
     expect(block.slice(0, 900)).not.toMatch(/display:\s*none/);
+  });
+});
+
+describe("map handoff contrast (#139 Gate 2)", () => {
+  const css = () => styles.cssText;
+  const themes = [
+    { name: "light", text: "#212121", card: "#ffffff", primary: "#03a9f4" },
+    { name: "dark", text: "#e1e1e1", card: "#1c1c1c", primary: "#03a9f4" },
+  ];
+  const lum = (hex: string) => {
+    const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  };
+  const ratio = (a: string, b: string) => {
+    const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
+    return (hi + 0.05) / (lo + 0.05);
+  };
+
+  it("never sets handoff text from the theme primary colour", () => {
+    for (const sel of [".map-handoff-trigger", ".map-handoff-link", ".map-handoff-link.primary"]) {
+      const block = declarationsFor(css(), sel) ?? "";
+      expect(block, sel).not.toMatch(/(^|[;\s])color:\s*var\(--primary-color/);
+      expect(block, sel).not.toMatch(/background:\s*var\(--primary-color/);
+    }
+  });
+  it("pairs text with the card background so every theme gets 4.5:1", () => {
+    expect(declarationsFor(css(), ".map-handoff-trigger")).toMatch(/color:\s*var\(--primary-text-color/);
+    expect(declarationsFor(css(), ".map-handoff-link")).toMatch(/color:\s*var\(--primary-text-color/);
+    const filled = declarationsFor(css(), ".map-handoff-link.primary") ?? "";
+    expect(filled).toMatch(/background:\s*var\(--primary-text-color/);
+    expect(filled).toMatch(/color:\s*var\(--card-background-color/);
+    for (const t of themes) expect(ratio(t.text, t.card), t.name).toBeGreaterThanOrEqual(4.5);
   });
 });

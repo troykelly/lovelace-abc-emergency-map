@@ -279,6 +279,17 @@ describe("popup integration (#139)", () => {
     expect(incident.querySelector(".map-handoff")).toBeNull();
   });
 
+  it("gives a reason and no trigger or link for a device with missing or non-numeric coordinates", () => {
+    for (const bad of [undefined, null, "", "abc", NaN]) {
+      const root = createMapHandoff(bad as never, LON, undefined, "ios");
+      expect(root.querySelector("button")).toBeNull();
+      expect(anchors(root)).toHaveLength(0);
+      expect(root.textContent).toBe("No map link: coordinates are not valid.");
+    }
+    const popup = createPopupContent(marker({ entityId: "device_tracker.phone", domain: "device_tracker", latitude: undefined as never }));
+    expect(popup.querySelector(".map-handoff-trigger")).toBeNull();
+  });
+
   it("adds the trigger to a zone popup, and a reason for an invalid zone", () => {
     const zone = { entityId: "zone.school", name: "School", latitude: LAT, longitude: LON, radius: 250, passive: false };
     expect(createZonePopup(zone as never).querySelector(".map-handoff-trigger")).not.toBeNull();

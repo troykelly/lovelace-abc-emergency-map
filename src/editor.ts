@@ -94,6 +94,36 @@ export class ABCEmergencyMapCardEditor extends LitElement {
       width: 100%;
     }
 
+    .native-control {
+      box-sizing: border-box;
+      width: 100%;
+      min-height: 40px;
+      padding: 8px 12px;
+      border: 1px solid var(--outline-color, #777);
+      border-radius: 4px;
+      color: var(--primary-text-color);
+      background: var(--card-background-color, #fff);
+      font: inherit;
+    }
+
+    .native-control:focus-visible {
+      outline: 2px solid var(--primary-color, #03a9f4);
+      outline-offset: 2px;
+    }
+
+    .native-control-label {
+      display: block;
+      margin-bottom: 6px;
+      color: var(--primary-text-color);
+      font-size: 14px;
+    }
+
+    .native-control-help {
+      margin-top: 4px;
+      color: var(--secondary-text-color);
+      font-size: 12px;
+    }
+
     ha-entity-picker {
       width: 100%;
     }
@@ -368,20 +398,12 @@ export class ABCEmergencyMapCardEditor extends LitElement {
           )}
 
           <div class="form-row">
-            <ha-select
-              label="Tile Provider"
-              .value=${this._config.tile_provider || "none"}
-              @selected=${this._tileProviderChanged}
-              @closed=${(e: Event) => e.stopPropagation()}
-            >
-              ${TILE_PROVIDERS.map(
-                (provider) => html`
-                  <mwc-list-item .value=${provider.value}>
-                    ${provider.label}
-                  </mwc-list-item>
-                `
-              )}
-            </ha-select>
+            <label class="native-control-label" for="tile-provider">Tile Provider</label>
+            <select id="tile-provider" class="native-control" aria-describedby="tile-provider-help"
+              @change=${this._tileProviderChanged}>
+              ${TILE_PROVIDERS.map((provider) => html`<option value=${provider.value} ?selected=${(this._config?.tile_provider || "none") === provider.value}>${provider.value === "osm" ? "OpenStreetMap" : provider.label}</option>`)}
+            </select>
+            <div class="native-control-help" id="tile-provider-help">Select a basemap explicitly. OpenStreetMap use is subject to its usage policy.</div>
           </div>
 
           ${this._config.tile_provider === "mapbox"
@@ -845,9 +867,9 @@ export class ABCEmergencyMapCardEditor extends LitElement {
   /**
    * Handles tile provider selection.
    */
-  private _tileProviderChanged(ev: CustomEvent): void {
-    const target = ev.target as HTMLSelectElement;
-    const value = target.value as TileProviderId;
+  private _tileProviderChanged(ev: Event): void {
+    const value = (ev.currentTarget as HTMLSelectElement).value as TileProviderId;
+    if (!TILE_PROVIDERS.some((provider) => provider.value === value)) return;
     this._updateConfig({ tile_provider: value });
   }
 
