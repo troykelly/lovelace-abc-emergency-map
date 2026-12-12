@@ -28,6 +28,11 @@ export interface TileProviderConfig {
   maxZoom: number;
   /** Subdomains for load balancing (e.g., ['a', 'b', 'c']) */
   subdomains?: string | string[];
+  /**
+   * Per-tile browser referrer policy. Overrides Home Assistant's page-wide
+   * `no-referrer` so providers that require a Referer (OSM) receive the origin.
+   */
+  referrerPolicy?: "strict-origin";
   /** Optional API key placeholder in URL */
   accessToken?: string;
 }
