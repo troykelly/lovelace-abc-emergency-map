@@ -17,10 +17,38 @@ Complete reference for all ABC Emergency Map Card configuration options.
 - [Badge Settings](#badge-settings)
 - [Tile Providers](#tile-providers)
 - [Dynamic Entity Discovery](#dynamic-entity-discovery)
+- [Card size and dashboard layout](#card-size-and-dashboard-layout)
 - [Entity picker suggestions](#entity-picker-suggestions)
 - [Full Configuration Example](#full-configuration-example)
 
 ---
+
+## Card size and dashboard layout
+
+The layout follows the width of the card, not the width or height of the browser window.
+A card up to 480 px wide uses the compact popup, header and badge styles.
+
+| View | Map height |
+| --- | --- |
+| Masonry (existing YAML) | 300 px |
+| Sections, auto height (default) | 300 px |
+| Sections, assigned rows | The space left after the title, notices and incident list; at least 200 px |
+| Panel | The space left after the other content; at least 200 px |
+
+In Sections, the card uses the full section width by default. You can set the size in the
+layout editor or in YAML:
+
+```yaml
+type: custom:abc-emergency-map-card
+grid_options:
+  columns: 12   # minimum 9
+  rows: 8       # "auto" is the default; minimum 5, or 8 with the incident list
+```
+
+If the assigned rows are too few for all the content, the card scrolls.
+Masonry views estimate the card as 6 units, plus 1 for a title and 4 for the incident list.
+
+Earlier versions used a map of 250, 350 or 400 px, set by the browser window height.
 
 ## Emergency overview automatic section (HA 2026.11+)
 

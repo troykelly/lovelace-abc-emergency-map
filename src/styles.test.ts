@@ -495,7 +495,7 @@ describe("coarse-pointer close control keeps the theme glyph colour (#116 Gate 2
 describe("narrow popup is compact without hiding fields (#116 Gate 2 round 4)", () => {
   it("tightens spacing at 480px and below", () => {
     const css = styles.cssText;
-    const media = "@media (max-width: 480px)";
+    const media = "@container (max-width: 480px)";
     const block = css.slice(css.indexOf("/* Compact narrow incident popup"));
     expect(css).toContain(media);
     expect(declarationsFor(block, ".incident-popup")).toMatch(/line-height:\s*1\.3/);
@@ -603,7 +603,7 @@ describe("popup readable metadata and wrapping (#135 repair)", () => {
   it("gives popup values a real column and stacks label over value on narrow maps", () => {
     const block = declarationsFor(css, ".incident-popup-details");
     expect(block).toMatch(/grid-template-columns:\s*minmax\(min-content,\s*40%\)\s+minmax\(0,\s*1fr\)/);
-    const narrow = css.match(/@media \(max-width: 480px\) \{[\s\S]*?\.incident-popup-details \{([^}]*)\}/);
+    const narrow = css.match(/@container \(max-width: 480px\) \{[\s\S]*?\.incident-popup-details \{([^}]*)\}/);
     expect(narrow?.[1]).toMatch(/grid-template-columns:\s*minmax\(0,\s*1fr\)/);
   });
   it("keeps advice text on a surface derived from the card pair, so a theme without a secondary background stays readable", () => {
@@ -612,7 +612,7 @@ describe("popup readable metadata and wrapping (#135 repair)", () => {
     expect(block).toMatch(/color:\s*var\(--primary-text-color/);
   });
   it("scrolls a long narrow popup inside the map instead of growing past it", () => {
-    const narrow = css.match(/@media \(max-width: 480px\) \{[\s\S]*?\.incident-popup-container \.leaflet-popup-content \{([^}]*)\}/);
+    const narrow = css.match(/@container \(max-width: 480px\) \{[\s\S]*?\.incident-popup-container \.leaflet-popup-content \{([^}]*)\}/);
     expect(narrow?.[1]).toMatch(/max-height:\s*\d+px/);
     expect(narrow?.[1]).toMatch(/overflow-y:\s*auto/);
   });

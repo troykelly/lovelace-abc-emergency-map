@@ -242,4 +242,36 @@ describe("ABCEmergencyMapCard resize handling (#129)", () => {
       popupEl.remove();
     });
   });
+
+  it("coalesces a burst of notifications into one invalidation at the final size", () => {
+    for (const height of [500, 450, 400]) {
+      size = { width: 800, height };
+      resizeCallback?.();
+      vi.advanceTimersByTime(20);
+    }
+    expect(internals._map!.invalidateSize).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(100);
+    expect(internals._map!.invalidateSize).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the chosen camera when the map shrinks and grows again", async () => {
+    const leaflet = await import("leaflet");
+    const L = leaflet.default ?? leaflet;
+    const map = L.map(container, { center: [-33.5, 150.5], zoom: 9, zoomAnimation: false });
+    internals._map = map as unknown as Internals["_map"];
+    resizeAndSettle();
+    map.setView([-33.25, 150.75], 11, { animate: false });
+    const chosen = map.getCenter();
+    for (const height of [300, 600]) {
+      size = { width: 800, height };
+      resizeAndSettle();
+      expect(map.getSize().y).toBe(height);
+      expect(map.getZoom()).toBe(11);
+      // Leaflet pans by whole pixels: about 0.0007 degrees at zoom 11.
+      expect(map.getCenter().lat).toBeCloseTo(chosen.lat, 3);
+      expect(map.getCenter().lng).toBeCloseTo(chosen.lng, 3);
+    }
+    internals._map = undefined;
+    map.remove();
+  });
 });

@@ -64,6 +64,8 @@ type LoadingState = "loading" | "ready" | "error";
 @customElement("abc-emergency-map-card")
 export class ABCEmergencyMapCard extends LitElement {
   @property({ attribute: false }) public hass!: HomeAssistant;
+  /** Set by Home Assistant: "grid" in Sections, "panel" in panel view (#129). */
+  @property({ reflect: true }) public layout?: string;
   @state() private _config?: ABCEmergencyMapCardConfig;
   @state() private _loadingState: LoadingState = "loading";
   @state() private _errorMessage?: string;
@@ -1531,10 +1533,21 @@ export class ABCEmergencyMapCard extends LitElement {
 
 
   /**
-   * Returns the card size for Home Assistant layout calculations.
+   * Masonry estimate in HA units of about 50px: a 300px map, plus the title and
+   * the incident list when configured (#129).
    */
   public getCardSize(): number {
-    return 5;
+    return 6 + (this._config?.title ? 1 : 0) + (this._config && isIncidentListEnabled(this._config) ? 4 : 0);
+  }
+
+  /**
+   * Sections view defaults (#129). Rows are 56px with 8px gaps: 5 rows hold the
+   * title, source status and a 200px map at narrow
+   * width; 8 rows also hold the incident list.
+   */
+  public getGridOptions(): { columns: number; rows: "auto"; min_columns: number; min_rows: number } {
+    const list = this._config && isIncidentListEnabled(this._config);
+    return { columns: 12, rows: "auto", min_columns: 9, min_rows: list ? 8 : 5 };
   }
 
   /**
