@@ -156,6 +156,43 @@ export const styles = css`
     pointer-events: none;
   }
 
+  /* Neutral, non-live label for a deliberate "no basemap" choice (#133).
+     Bottom-left, clear of the top-left controls, bottom-right attribution and popups. */
+  .basemap-neutral {
+    position: absolute;
+    z-index: 700;
+    left: 8px;
+    bottom: 8px;
+    max-width: calc(100% - 110px);
+    box-sizing: border-box;
+    padding: 3px 8px;
+    border: 1px solid var(--divider-color, #9aa5ab);
+    border-radius: 10px;
+    background: var(--card-background-color, #fff);
+    color: var(--secondary-text-color, #334b59);
+    font-size: 12px;
+    line-height: 1.3;
+    pointer-events: none;
+  }
+
+  /* A configured bottom-left badge moves above the label rather than overlapping it. */
+  .map-wrapper:has(.basemap-neutral:not(.is-visually-hidden)) > .badge-bottom-left {
+    bottom: 52px;
+  }
+
+  .basemap-neutral.is-visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+
   .basemap-status.is-visually-hidden {
     position: absolute;
     width: 1px;
