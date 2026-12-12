@@ -539,6 +539,8 @@ Incident data comes from Home Assistant's own entity states, so it needs no exte
 
 The published release is a single file, `abc-emergency-map-card.js`. Its Leaflet library and stylesheet are bundled into it. At the measured build, it is 296,379 bytes raw and 82,807 bytes gzipped (level 9); the previous release without the bundled stylesheet was 280,173 bytes raw and 79,166 bytes gzipped.
 
+CI prints the gzip size (`gzip -9 -n`) in bytes and in KiB (1024 bytes). It warns above 500 KiB. This is an advisory warning, not a hard gate. No smaller budget is enforced. At main `53ada45` the bundle is 343,913 bytes raw and 96,989 bytes gzipped (94 KiB), so the old 50 KB target is not met.
+
 ### Cast devices
 
 Cast is not yet verified for this change. Cast devices may have limited network access. A Cast device with a local tile URL should start with no external request for Leaflet, but this has not been tested on a Cast device. Tiles still need their own network access unless a local tile server is configured.
