@@ -36,6 +36,13 @@ type FitMap = {
 
 const fitBound = new WeakSet<HTMLElement>();
 
+/** Shows the "more below" cue only while the scroll area has content below. */
+function syncCue(content: HTMLElement | null | undefined): void {
+  const cue = content?.querySelector<HTMLElement>(".map-handoff-cue");
+  if (!content || !cue) return;
+  cue.hidden = !(content.scrollTop + content.clientHeight < content.scrollHeight - 1);
+}
+
 /**
  * Keeps an expanded handoff popup inside the map: the popup content scrolls
  * within the map height, and the map pans down when the popup top is cut off.
@@ -50,6 +57,7 @@ export function fitHandoffPopup(map: FitMap, popupEl: HTMLElement): void {
   content.style.maxHeight = expanded && mapRect.height > 0 ? `${Math.round(mapRect.height) - FIT_CHROME_PX}px` : "";
   content.style.overflowY = expanded ? "auto" : "";
   if (!expanded) return;
+  syncCue(content);
   const popupRect = popupEl.getBoundingClientRect();
   let floor = mapRect.top + FIT_TOP_PX;
   // The top-right count badge sits above popups; keep the popup top (and its
@@ -63,6 +71,7 @@ export function fitHandoffPopup(map: FitMap, popupEl: HTMLElement): void {
   if (reserved > 0) content.style.maxHeight = `${Math.max(120, Math.round(mapRect.height) - FIT_CHROME_PX - reserved)}px`;
   const overflow = popupEl.getBoundingClientRect().top - floor;
   if (overflow < 0) map.panBy([0, Math.floor(overflow)], { animate: false });
+  syncCue(content);
 }
 
 /** Call on each popup open. Resets the size and follows panel changes once per popup. */
@@ -185,6 +194,25 @@ export function createMapHandoff(
   root.appendChild(trigger);
 
   let panel: HTMLElement | undefined;
+  let scroller: HTMLElement | null = null;
+
+  const onScroll = () => syncCue(scroller);
+  const onScrollerKey = (event: KeyboardEvent) => {
+    if (event.key !== "Escape" || event.isComposing) return;
+    // First Escape closes only the panel; the next one reaches the map.
+    event.stopPropagation();
+    event.preventDefault();
+    collapse();
+  };
+  const releaseScroller = () => {
+    if (!scroller) return;
+    scroller.removeEventListener("scroll", onScroll);
+    scroller.removeEventListener("keydown", onScrollerKey);
+    scroller.removeAttribute("tabindex");
+    scroller.removeAttribute("role");
+    scroller.removeAttribute("aria-label");
+    scroller = null;
+  };
 
   const resized = () => root.dispatchEvent(new CustomEvent(HANDOFF_RESIZE_EVENT, { bubbles: true }));
 
@@ -192,6 +220,7 @@ export function createMapHandoff(
     if (!panel) return;
     panel.remove();
     panel = undefined;
+    releaseScroller();
     trigger.setAttribute("aria-expanded", "false");
     chevron.textContent = "▾";
     resized();
@@ -234,6 +263,12 @@ export function createMapHandoff(
         : "If no maps app opens, use the browser link."));
     }
 
+    // Only the safe exits are pinned: the scroll cue and Cancel.
+    const footer = createElement("div", "map-handoff-footer");
+    const cue = createElement("div", "map-handoff-cue", isFrench ? "Suite ci-dessous ▾ Faites défiler pour voir les liens" : "More below ▾ Scroll for links");
+    cue.setAttribute("aria-hidden", "true");
+    cue.hidden = true;
+    footer.appendChild(cue);
     const cancel = createElement("button", "map-handoff-cancel", isFrench ? "Annuler" : "Cancel");
     cancel.type = "button";
     cancel.addEventListener("click", (event) => {
@@ -242,7 +277,8 @@ export function createMapHandoff(
       event.stopPropagation();
       collapse();
     });
-    panel.appendChild(cancel);
+    footer.appendChild(cancel);
+    panel.appendChild(footer);
 
     panel.addEventListener("keydown", (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
@@ -253,11 +289,22 @@ export function createMapHandoff(
     });
 
     root.appendChild(panel);
+    // The popup content is the one scroll area: make it keyboard reachable and named.
+    scroller = root.closest<HTMLElement>(".leaflet-popup-content");
+    if (scroller) {
+      scroller.tabIndex = 0;
+      scroller.setAttribute("role", "region");
+      scroller.setAttribute("aria-label", isFrench ? "Détails du lieu et lien vers une autre carte" : "Place details and map handoff");
+      scroller.addEventListener("scroll", onScroll);
+      scroller.addEventListener("keydown", onScrollerKey);
+      scroller.scrollTop = 0;
+    }
     trigger.setAttribute("aria-expanded", "true");
     chevron.textContent = "▴";
     resized();
     // preventScroll: focus must not scroll the map container itself.
     heading.focus({ preventScroll: true });
+    syncCue(scroller);
   };
 
   trigger.addEventListener("click", () => {

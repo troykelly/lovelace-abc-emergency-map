@@ -156,6 +156,43 @@ export const styles = css`
     pointer-events: none;
   }
 
+  /* Neutral, non-live label for a deliberate "no basemap" choice (#133).
+     Bottom-left, clear of the top-left controls, bottom-right attribution and popups. */
+  .basemap-neutral {
+    position: absolute;
+    z-index: 700;
+    left: 8px;
+    bottom: 8px;
+    max-width: calc(100% - 110px);
+    box-sizing: border-box;
+    padding: 3px 8px;
+    border: 1px solid var(--divider-color, #9aa5ab);
+    border-radius: 10px;
+    background: var(--card-background-color, #fff);
+    color: var(--secondary-text-color, #334b59);
+    font-size: 12px;
+    line-height: 1.3;
+    pointer-events: none;
+  }
+
+  /* A configured bottom-left badge moves above the label rather than overlapping it. */
+  .map-wrapper:has(.basemap-neutral:not(.is-visually-hidden)) > .badge-bottom-left {
+    bottom: 52px;
+  }
+
+  .basemap-neutral.is-visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+
   .basemap-status.is-visually-hidden {
     position: absolute;
     width: 1px;
@@ -315,6 +352,7 @@ export const styles = css`
   }
 
   .entity-popup-title {
+    overflow-wrap: anywhere;
     margin: 0 0 4px 0;
     font-size: 14px;
     font-weight: 600;
@@ -398,6 +436,7 @@ export const styles = css`
 
   .zone-popup strong {
     color: var(--primary-text-color, #333);
+    overflow-wrap: anywhere;
   }
 
   .zone-popup small {
@@ -495,9 +534,55 @@ export const styles = css`
     color: var(--card-background-color, #fff);
   }
 
+  .map-handoff-footer {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    margin: 8px -10px -10px;
+    padding: 0 10px 10px;
+    background: var(--card-background-color, #fff);
+    border-top: 1px solid var(--divider-color, #d6d6d6);
+  }
+
+  .map-handoff-cue {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 22px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--primary-text-color, #212121);
+    background: var(--secondary-background-color, #f0f0f0);
+  }
+
+  .map-handoff-cue[hidden] {
+    display: flex;
+    visibility: hidden;
+  }
+
+  /* One scroll area: focus rings and link jumps stay clear of the pinned footer. */
+  .leaflet-popup-content:has(.map-handoff-panel) {
+    scroll-padding-bottom: 96px;
+    overscroll-behavior: contain;
+  }
+
+  .leaflet-popup-content:has(.map-handoff-panel):focus-visible {
+    outline: 3px solid var(--primary-text-color, #212121);
+    outline-offset: -3px;
+  }
+
+  /* No Fit all overlap while a handoff is expanded. */
+  .leaflet-container:has(.map-handoff-panel) .fit-control {
+    display: none;
+  }
+
   .map-handoff-cancel {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
     min-height: 44px;
-    margin-top: 8px;
+    margin-top: 6px;
     padding: 0 14px;
     border: 1px solid var(--primary-text-color, #212121);
     border-radius: 6px;

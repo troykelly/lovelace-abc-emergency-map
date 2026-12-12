@@ -395,3 +395,105 @@ describe("popupKey (#139)", () => {
     expect(popupKey(base)).not.toBe(popupKey({ ...base, incidentDetails: { updated: "2026-01-01T00:09:00Z" } as never }));
   });
 });
+
+describe("one scrolling disclosure flow (#139 rework)", () => {
+  function popupWith(platform: "android" | "other" = "android", box = { top: 80, height: 320 }) {
+    const popup = mount(document.createElement("div"));
+    const content = document.createElement("div");
+    content.className = "leaflet-popup-content";
+    content.appendChild(createMapHandoff(LAT, LON, undefined, platform));
+    popup.appendChild(content);
+    const container = document.createElement("div");
+    container.getBoundingClientRect = () => ({ top: box.top, height: box.height }) as DOMRect;
+    popup.getBoundingClientRect = () => ({ top: box.top + 20 }) as DOMRect;
+    const map = { getContainer: () => container, panBy: vi.fn() };
+    bindHandoffFit(map, popup);
+    return { popup, content, map };
+  }
+  const size = (el: HTMLElement, scrollHeight: number, clientHeight: number) => {
+    Object.defineProperty(el, "scrollHeight", { configurable: true, value: scrollHeight });
+    Object.defineProperty(el, "clientHeight", { configurable: true, value: clientHeight });
+  };
+
+  it("keeps links and the fallback instruction in one flow, with only a footer for Cancel and the cue", () => {
+    const { popup, content } = popupWith();
+    (content.querySelector(".map-handoff-trigger") as HTMLButtonElement).click();
+    const panel = content.querySelector(".map-handoff-panel") as HTMLElement;
+    const kids = Array.from(panel.children).map((c) => c.className.split(" ")[0]);
+    expect(kids).toEqual([
+      "map-handoff-heading", "map-handoff-caution", "map-handoff-note", "map-handoff-note",
+      "map-handoff-link", "map-handoff-link", "map-handoff-note", "map-handoff-footer",
+    ]);
+    const footer = panel.querySelector(".map-handoff-footer") as HTMLElement;
+    expect(Array.from(footer.children).map((c) => c.className)).toEqual(["map-handoff-cue", "map-handoff-cancel"]);
+    expect(footer.querySelector(".map-handoff-cue")?.getAttribute("aria-hidden")).toBe("true");
+    expect(footer.querySelector(".map-handoff-cue")?.textContent).toBe("More below ▾ Scroll for links");
+    popup.remove();
+  });
+
+  it("makes the scroll area a focusable named region only while expanded", () => {
+    const { popup, content } = popupWith();
+    const trigger = content.querySelector(".map-handoff-trigger") as HTMLButtonElement;
+    expect(content.hasAttribute("tabindex")).toBe(false);
+    trigger.click();
+    expect(content.getAttribute("tabindex")).toBe("0");
+    expect(content.getAttribute("role")).toBe("region");
+    expect(content.getAttribute("aria-label")).toBe("Place details and map handoff");
+    trigger.click();
+    expect(content.hasAttribute("tabindex")).toBe(false);
+    expect(content.hasAttribute("role")).toBe(false);
+    expect(content.hasAttribute("aria-label")).toBe(false);
+    popup.remove();
+  });
+
+  it("shows the cue only while more content is below, and tracks scrolling", () => {
+    const { popup, content } = popupWith();
+    size(content, 600, 260);
+    (content.querySelector(".map-handoff-trigger") as HTMLButtonElement).click();
+    const cue = content.querySelector(".map-handoff-cue") as HTMLElement;
+    expect(cue.hidden).toBe(false);
+    content.scrollTop = 340;
+    content.dispatchEvent(new Event("scroll"));
+    expect(cue.hidden).toBe(true);
+    content.scrollTop = 100;
+    content.dispatchEvent(new Event("scroll"));
+    expect(cue.hidden).toBe(false);
+    popup.remove();
+  });
+
+  it("hides the cue when everything fits", () => {
+    const { popup, content } = popupWith();
+    size(content, 250, 260);
+    (content.querySelector(".map-handoff-trigger") as HTMLButtonElement).click();
+    expect((content.querySelector(".map-handoff-cue") as HTMLElement).hidden).toBe(true);
+    popup.remove();
+  });
+
+  it("scrolls back to the top on expand", () => {
+    const { popup, content } = popupWith();
+    content.scrollTop = 50;
+    (content.querySelector(".map-handoff-trigger") as HTMLButtonElement).click();
+    expect(content.scrollTop).toBe(0);
+    popup.remove();
+  });
+
+  it("Escape on the scroll area collapses the panel once, then the next Escape reaches the map", () => {
+    const { popup, content } = popupWith();
+    const trigger = content.querySelector(".map-handoff-trigger") as HTMLButtonElement;
+    trigger.click();
+    const outer = vi.fn();
+    document.body.addEventListener("keydown", outer);
+    const first = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    content.dispatchEvent(first);
+    expect(outer).not.toHaveBeenCalled();
+    expect(first.defaultPrevented).toBe(true);
+    expect(content.querySelector(".map-handoff-panel")).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+    const second = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    trigger.dispatchEvent(second);
+    expect(outer).toHaveBeenCalledTimes(1);
+    expect(second.defaultPrevented).toBe(false);
+    document.body.removeEventListener("keydown", outer);
+    popup.remove();
+  });
+});

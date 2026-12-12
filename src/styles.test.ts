@@ -517,3 +517,40 @@ describe("map handoff contrast (#139 Gate 2)", () => {
     expect(filled).toMatch(/color:\s*var\(--card-background-color/);
   });
 });
+
+describe("neutral no-basemap label placement (#133)", () => {
+  const css = styles.cssText;
+  it("sits bottom-left below the controls, non-interactive, clear of attribution and the badge", () => {
+    const note = declarationsFor(css, ".basemap-neutral");
+    expect(note).toMatch(/pointer-events:\s*none/);
+    expect(note).toMatch(/bottom:\s*8px/);
+    expect(note).toMatch(/max-width:\s*calc\(100% - 110px\)/);
+    expect(declarationsFor(css, ".map-wrapper:has(.basemap-neutral:not(.is-visually-hidden)) > .badge-bottom-left")).toMatch(/bottom:\s*52px/);
+    expect(declarationsFor(css, ".basemap-neutral.is-visually-hidden")).toMatch(/clip-path/);
+  });
+});
+
+describe("one scrolling handoff flow (#139 rework)", () => {
+  const css = styles.cssText;
+  it("pins only the footer with Cancel and the cue", () => {
+    const footer = declarationsFor(css, ".map-handoff-footer") ?? "";
+    expect(footer).toMatch(/position:\s*sticky/);
+    expect(footer).toMatch(/bottom:\s*0/);
+    expect(footer).toMatch(/background:\s*var\(--card-background-color/);
+    expect(declarationsFor(css, ".map-handoff-panel") ?? "").not.toMatch(/position:\s*sticky/);
+    expect(declarationsFor(css, ".map-handoff-heading") ?? "").not.toMatch(/position:\s*sticky/);
+    expect(declarationsFor(css, ".map-handoff-cancel")).toMatch(/width:\s*100%/);
+  });
+  it("keeps the cue space reserved and readable", () => {
+    expect(declarationsFor(css, ".map-handoff-cue")).toMatch(/min-height:\s*22px/);
+    expect(declarationsFor(css, ".map-handoff-cue[hidden]")).toMatch(/visibility:\s*hidden/);
+  });
+  it("hides Fit all while a handoff panel is open, and keeps focused links clear of the footer", () => {
+    expect(declarationsFor(css, ".leaflet-container:has(.map-handoff-panel) .fit-control")).toMatch(/display:\s*none/);
+    expect(declarationsFor(css, ".leaflet-popup-content:has(.map-handoff-panel)")).toMatch(/scroll-padding-bottom:\s*\d+px/);
+  });
+  it("wraps a long device label in full", () => {
+    expect(declarationsFor(css, ".entity-popup-title")).toMatch(/overflow-wrap:\s*anywhere/);
+    expect(declarationsFor(css, ".zone-popup strong")).toMatch(/overflow-wrap:\s*anywhere/);
+  });
+});
