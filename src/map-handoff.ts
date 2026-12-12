@@ -44,7 +44,7 @@ function syncCue(content: HTMLElement | null | undefined): void {
 }
 
 /**
- * Keeps an expanded handoff popup inside the map: the popup content scrolls
+ * Keeps a handoff popup, collapsed or expanded, inside the map: the popup content scrolls
  * within the map height, and the map pans down when the popup top is cut off.
  * Autopan is off at narrow width (#209), so this does not depend on it.
  */
@@ -53,10 +53,11 @@ export function fitHandoffPopup(map: FitMap, popupEl: HTMLElement): void {
   const content = popupEl.querySelector<HTMLElement>(".leaflet-popup-content");
   if (!container || !content) return;
   const mapRect = container.getBoundingClientRect();
-  const expanded = !!popupEl.querySelector(".map-handoff-panel");
-  content.style.maxHeight = expanded && mapRect.height > 0 ? `${Math.round(mapRect.height) - FIT_CHROME_PX}px` : "";
-  content.style.overflowY = expanded ? "auto" : "";
-  if (!expanded) return;
+  // Collapsed and expanded popups with a handoff share one placement: a long
+  // title and the Close control must never sit above the map top (#139).
+  if (!popupEl.querySelector(".map-handoff")) return;
+  content.style.maxHeight = mapRect.height > 0 ? `${Math.round(mapRect.height) - FIT_CHROME_PX}px` : "";
+  content.style.overflowY = "auto";
   syncCue(content);
   const popupRect = popupEl.getBoundingClientRect();
   let floor = mapRect.top + FIT_TOP_PX;
@@ -77,19 +78,20 @@ export function fitHandoffPopup(map: FitMap, popupEl: HTMLElement): void {
 /** Call on each popup open. Resets the size and follows panel changes once per popup. */
 export function bindHandoffFit(map: FitMap, popupEl: HTMLElement | undefined): void {
   if (!popupEl) return;
-  fitHandoffPopup(map, popupEl);
-  if (fitBound.has(popupEl)) return;
-  fitBound.add(popupEl);
-  popupEl.addEventListener(HANDOFF_RESIZE_EVENT, () => {
+  // Fit again after the next layout, in case the popup size was not final
+  // at open or click time. A popup that has left the DOM is skipped.
+  const refit = () => {
     fitHandoffPopup(map, popupEl);
-    // Fit again after the next layout, in case the popup size was not final
-    // at click time. A popup that has left the DOM is skipped.
     if (typeof requestAnimationFrame === "function") {
       requestAnimationFrame(() => {
         if (popupEl.isConnected) fitHandoffPopup(map, popupEl);
       });
     }
-  });
+  };
+  refit();
+  if (fitBound.has(popupEl)) return;
+  fitBound.add(popupEl);
+  popupEl.addEventListener(HANDOFF_RESIZE_EVENT, refit);
 }
 
 /**

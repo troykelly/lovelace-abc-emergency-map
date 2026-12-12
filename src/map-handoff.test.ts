@@ -162,7 +162,9 @@ describe("createMapHandoff (#139)", () => {
     const map = { getContainer: () => container, panBy: vi.fn() };
     bindHandoffFit(map, popup);
     bindHandoffFit(map, popup);
-    expect(map.panBy).not.toHaveBeenCalled();
+    // The collapsed popup is placed on open too, once per open (#139 collapsed rework).
+    expect(map.panBy).toHaveBeenCalledTimes(2);
+    map.panBy.mockClear();
     const trigger = content.querySelector("button.map-handoff-trigger") as HTMLButtonElement;
     trigger.click();
     expect(content.style.maxHeight).toBe("344px");
@@ -170,7 +172,8 @@ describe("createMapHandoff (#139)", () => {
     expect(map.panBy).toHaveBeenCalledTimes(1);
     expect(map.panBy).toHaveBeenCalledWith([0, -388], { animate: false });
     trigger.click();
-    expect(content.style.maxHeight).toBe("");
+    // Collapsed keeps the same height cap, so a long title never outgrows the map (#139 collapsed rework).
+    expect(content.style.maxHeight).toBe("344px");
     popup.remove();
   });
 
@@ -497,6 +500,88 @@ describe("one scrolling disclosure flow (#139 rework)", () => {
     expect(outer).toHaveBeenCalledTimes(1);
     expect(second.defaultPrevented).toBe(false);
     document.body.removeEventListener("keydown", outer);
+    popup.remove();
+  });
+});
+
+describe("collapsed placement at 320x320 (#139 collapsed rework)", () => {
+  const LONG = "Kitchen tablet in the downstairs hallway of the family home";
+  function setup(top: () => number) {
+    const popup = mount(document.createElement("div"));
+    const content = document.createElement("div");
+    content.className = "leaflet-popup-content";
+    const title = document.createElement("h3");
+    title.textContent = LONG;
+    content.append(title, createMapHandoff(LAT, LON, undefined, "other"));
+    popup.appendChild(content);
+    popup.getBoundingClientRect = () => ({ top: top(), left: 40, right: 240 }) as DOMRect;
+    const container = document.createElement("div");
+    container.getBoundingClientRect = () => ({ top: 100, height: 320 }) as DOMRect;
+    const map = { getContainer: () => container, panBy: vi.fn() };
+    return { popup, content, map };
+  }
+
+  it("pans the initial collapsed popup below the map top and caps its height", () => {
+    const { popup, content, map } = setup(() => 20);
+    bindHandoffFit(map, popup);
+    expect(map.panBy).toHaveBeenCalledWith([0, -88], { animate: false });
+    expect(content.style.maxHeight).toBe("264px");
+    expect(content.style.overflowY).toBe("auto");
+    expect(content.hasAttribute("tabindex")).toBe(false);
+    popup.remove();
+  });
+
+  it("leaves a collapsed popup that already fits where it is", () => {
+    const { popup, map } = setup(() => 150);
+    bindHandoffFit(map, popup);
+    expect(map.panBy).not.toHaveBeenCalled();
+    popup.remove();
+  });
+
+  it("re-fits after Cancel and after the first Escape, with the same tab targets and no coordinates", () => {
+    for (const how of ["cancel", "escape"]) {
+      let top = 150;
+      const { popup, content, map } = setup(() => top);
+      bindHandoffFit(map, popup);
+      (content.querySelector(".map-handoff-trigger") as HTMLButtonElement).click();
+      map.panBy.mockClear();
+      top = 30; // collapsed layout puts the popup top above the map top
+      if (how === "cancel") (content.querySelector(".map-handoff-cancel") as HTMLButtonElement).click();
+      else content.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      expect(map.panBy).toHaveBeenCalledWith([0, -78], { animate: false });
+      expect(content.style.maxHeight).toBe("264px");
+      expect(document.activeElement).toBe(content.querySelector(".map-handoff-trigger"));
+      expect(content.querySelectorAll("button, a, [tabindex]")).toHaveLength(1);
+      expect(content.hasAttribute("tabindex")).toBe(false);
+      expect(coordinatesInAttributes(popup)).toBe(false);
+      popup.remove();
+    }
+  });
+
+  it("fits the initial collapsed popup again on the next frame", () => {
+    vi.useFakeTimers();
+    let top = 150;
+    const { popup, map } = setup(() => top);
+    bindHandoffFit(map, popup);
+    top = -40;
+    vi.advanceTimersToNextFrame();
+    expect(map.panBy).toHaveBeenCalledWith([0, -148], { animate: false });
+    vi.useRealTimers();
+    popup.remove();
+  });
+
+  it("does nothing to a popup with no handoff", () => {
+    const popup = mount(document.createElement("div"));
+    const content = document.createElement("div");
+    content.className = "leaflet-popup-content";
+    popup.appendChild(content);
+    popup.getBoundingClientRect = () => ({ top: -50 }) as DOMRect;
+    const container = document.createElement("div");
+    container.getBoundingClientRect = () => ({ top: 100, height: 320 }) as DOMRect;
+    const map = { getContainer: () => container, panBy: vi.fn() };
+    bindHandoffFit(map, popup);
+    expect(map.panBy).not.toHaveBeenCalled();
+    expect(content.style.maxHeight).toBe("");
     popup.remove();
   });
 });
