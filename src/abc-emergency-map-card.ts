@@ -31,7 +31,7 @@ import { HistoryTrailManager } from "./history-trails";
 import { IncidentPolygonManager } from "./incident-polygons";
 import { IncidentBadgeTracker, badgeLabel, resolveBadgePosition, type IncidentBadgeState } from "./incident-badge";
 import { DEFAULT_SHOW_BADGE, DEFAULT_SHOW_NEW_INDICATOR } from "./types";
-import { clearControlColumn, isNarrowMap } from "./control-clearance";
+import { clearControlColumn, fitControlCrowdsPopup, isNarrowMap } from "./control-clearance";
 import { buildIncidentRows, isIncidentListEnabled, renderIncidentList, type IncidentListRow } from "./incident-list";
 import { cardNumber, french, localizeLeafletZoom } from "./ha-locale";
 import { StateUpdateTracker, type StateChangedEventLike } from "./state-update-tracker";
@@ -380,7 +380,8 @@ export class ABCEmergencyMapCard extends LitElement {
     if (!container) return;
     const popup = this._fitPopup;
     const live = !!popup && popup.isOpen?.() !== false;
-    const eligible = live && !!popup?.getElement?.()?.querySelector?.(".map-handoff");
+    const eligible = live && (!!popup?.getElement?.()?.querySelector?.(".map-handoff") ||
+      fitControlCrowdsPopup(this._map as never));
     container.classList.toggle("fit-control-suppressed",
       eligible && isNarrowMap(this._map as never));
   }
