@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.49] - 2026-12-12
+
+### Changed
+
+- The card layout now follows the card width, not the browser window. The default map is 300 px (before: 250, 350 or 400 px by window height). In Sections and panel views the map fills the space that Home Assistant assigns, at least 200 px (#129).
+- The card gives Sections view grid options (full width, automatic height) and a masonry size estimate that matches its title and incident list. A long incident popup scrolls inside the map (#129).
+
 ## [1.2.48] - 2026-12-12
 
 ### Changed
