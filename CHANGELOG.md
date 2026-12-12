@@ -7,9 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.41] - 2026-12-12
+
 ### Fixed
 
-- Incident list rows now show the authority `updated` time (explicit zone, validated, localized with a correct zone label) and `Unknown` when it is missing or invalid. They no longer fall back to the Home Assistant state time (#122).
+- Let the incident list scroll inside the card, then hand wheel and touch scrolling to the dashboard at the top or bottom, and show the "More incidents below" cue as a separate line under the list. Long rows stay keyboard reachable (#297).
+- Incident list rows now show the authority `updated` time (explicit zone, validated, localized with a correct zone label) and `Unknown` when it is missing or invalid. They no longer fall back to the Home Assistant state time (#122, #301; merge `f4bac4b`).
 
 ## [1.2.40] - 2026-12-12
 

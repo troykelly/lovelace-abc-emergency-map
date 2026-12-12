@@ -261,6 +261,23 @@ describe("renderIncidentList more-incidents cue (#122 r3)", () => {
     const list = container.querySelector("ul.incident-list");
     expect(list!.compareDocumentPosition(cue!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
+
+  it("cue is not a live region and is hidden from assistive tech (#297)", () => {
+    const container = document.createElement("div");
+    render(renderIncidentList(cfg, rows, () => {}, true), container);
+    const cue = container.querySelector(".incident-list-more")!;
+    expect(cue.getAttribute("aria-hidden")).toBe("true");
+    expect(cue.getAttribute("role")).toBeNull();
+    expect(cue.getAttribute("aria-live")).toBeNull();
+  });
+
+  it("forwards list scroll events to the callback (#297)", () => {
+    const container = document.createElement("div");
+    const onScroll = vi.fn();
+    render(renderIncidentList(cfg, rows, () => {}, false, undefined, undefined, onScroll), container);
+    container.querySelector("ul.incident-list")!.dispatchEvent(new Event("scroll"));
+    expect(onScroll).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("authority time in list rows (#122)", () => {

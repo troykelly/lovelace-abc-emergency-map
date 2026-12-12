@@ -135,7 +135,8 @@ export function renderIncidentList(
   onSelect: (id: string) => void,
   showMoreCue = false,
   locale?: CardLocale,
-  serverTimeZone?: string
+  serverTimeZone?: string,
+  onScroll?: () => void
 ): TemplateResult | typeof nothing {
   if (!isIncidentListEnabled(config)) return nothing;
   const isFrench = french(locale);
@@ -145,7 +146,7 @@ export function renderIncidentList(
   }
 
   return html`
-    <ul class="incident-list" data-incident-list aria-label="Incidents">
+    <ul class="incident-list" data-incident-list aria-label="Incidents" @scroll=${() => onScroll?.()}>
       ${repeat(
         rows,
         (row) => row.id,
@@ -168,7 +169,7 @@ export function renderIncidentList(
       )}
     </ul>
     ${showMoreCue
-      ? html`<div class="incident-list-more">${isFrench ? "Autres incidents ci-dessous" : "More incidents below"}</div>`
+      ? html`<div class="incident-list-more" aria-hidden="true">${isFrench ? "Autres incidents ci-dessous" : "More incidents below"}</div>`
       : nothing}
   `;
 }
