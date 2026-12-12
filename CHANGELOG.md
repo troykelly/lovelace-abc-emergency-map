@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.42] - 2026-12-12
+
+### Fixed
+
+- Keep keyboard focus outlines inside incident list rows, with a system-colour pair in forced colors (#296, #303).
+
 ## [1.2.41] - 2026-12-12
 
 ### Fixed

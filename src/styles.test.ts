@@ -319,10 +319,20 @@ describe("incident list layout (#122)", () => {
     expect(block).toMatch(/word-break:\s*break-word/);
   });
 
-  it("keeps the focus outline on the row (no outline: none)", () => {
-    const block = declarationsFor(css, ".incident-row");
+  it("uses a full inset focus outline with theme text contrast", () => {
+    const block = declarationsFor(css, ".incident-row:focus-visible");
     expect(block).toBeDefined();
-    expect(block).not.toMatch(/outline:\s*none/);
+    expect(block).toMatch(/outline:\s*2px\s+solid\s+var\(--primary-text-color,\s*#212121\)/);
+    expect(block).toMatch(/outline-offset:\s*-3px/);
+  });
+
+  it("uses the system Canvas pair for forced-colors focus", () => {
+    const mediaStart = css.indexOf("@media (forced-colors: active)");
+    expect(mediaStart).toBeGreaterThanOrEqual(0);
+    const media = css.slice(mediaStart, css.indexOf("}", css.indexOf(".incident-row:focus-visible", mediaStart)) + 1);
+    expect(media).toMatch(/outline:\s*2px\s+solid\s+CanvasText/);
+    expect(media).toMatch(/background-color:\s*Canvas/);
+    expect(media).toMatch(/outline-offset:\s*-3px/);
   });
 
   it("shows a visible scrollbar or bottom fade on the list so scrolling is obvious", () => {
