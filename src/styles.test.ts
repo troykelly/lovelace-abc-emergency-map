@@ -345,6 +345,19 @@ describe("incident list layout (#122)", () => {
     expect(declarationsFor(css, ".incident-row")).not.toMatch(/scroll-snap/);
   });
 
+  it("does not block scroll chaining to the scrollable parent at either end (#297)", () => {
+    const list = declarationsFor(css, ".incident-list");
+    expect(list).not.toMatch(/overscroll-behavior/);
+    expect(css).not.toMatch(/\.incident-list[^{}]*\{[^}]*overscroll-behavior:\s*(contain|none)/);
+  });
+
+  it("separates the cue from the clipped list with its own spacing (#297)", () => {
+    const cue = declarationsFor(css, ".incident-list-more");
+    expect(cue).toMatch(/margin-top:\s*(?:[89]|\d{2,})px/);
+    expect(cue).toMatch(/padding:\s*[1-9]/);
+    expect(cue).not.toMatch(/position:\s*(absolute|fixed|sticky)/);
+  });
+
   it("sets scroll-padding so native focus scrolling reveals the whole row (#297)", () => {
     expect(declarationsFor(css, ".incident-list")).toMatch(/scroll-padding:\s*[1-9]/);
   });

@@ -957,7 +957,7 @@ export const styles = css`
     /* Native scrolling only: mandatory snapping can trap a long row (#297).
        scroll-padding lets keyboard focus reveal the whole row and its focus ring. */
     scroll-padding: 4px;
-    overscroll-behavior: contain;
+    /* Scroll chaining stays at the browser default: wheel and touch scrolling chain to the dashboard at both ends (#297). */
     /* Bottom padding keeps the last visible row from being cut mid-line. */
     padding: 0 0 8px;
     /* Visible scrollbar so scrolling is obvious (Firefox and WebKit). */
@@ -992,7 +992,8 @@ export const styles = css`
 
   /* Cue below the list, shown only when the list scrolls (#122). Not an overlay. */
   .incident-list-more {
-    margin-top: 4px;
+    margin-top: 8px;
+    padding: 2px 0 4px;
     font-size: 0.8em;
     color: var(--secondary-text-color, #727272);
   }

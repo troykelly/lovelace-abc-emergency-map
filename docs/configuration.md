@@ -120,6 +120,7 @@ sources can also require configuration changes. Camera retention is not guarante
 when automatic fit is enabled and the displayed extent changes.
 An explanation above the map shows the excluded event types. On narrow maps, popups adapt their
 width and position to keep the actual control footprint clear.
+The incident list scrolls inside the card. When it reaches the top or bottom, wheel and touch scrolling continue to the dashboard. The "More incidents below" cue is a separate line under the list.
 Selecting an incident from the list centres an offscreen location before it opens
 the details popup. **Fit local** (also the map's Home key) uses eligible incidents plus zones
 and trackers. **Fit all** includes every displayed incident regardless of `auto_fit`.
