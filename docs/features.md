@@ -242,6 +242,26 @@ Markers show current state:
 
 ---
 
+### View in another map
+
+Person, `device_tracker` and zone popups have a **View in another map** button.
+It opens a panel inside the popup with:
+
+- a fixed caution: the card does **not** check whether the place, or a route to
+  it, is safe;
+- a note that the chosen map service receives the coordinates (the name and
+  entity ID are not sent);
+- view-only links. On iOS, Apple Maps; on Android, the installed maps app
+  (`geo:` link); on every device, OpenStreetMap in the browser. If no maps app
+  opens, use the browser link.
+- **Cancel** (or `Esc`), which removes the links and returns focus to the button.
+
+No link holds the coordinates until you press the button. The card never asks
+for directions. Warning and incident areas never get this action and no centre
+point of an area is offered as a destination: use the official **More Info**
+link in the incident popup. A zone with invalid coordinates shows
+"No map link: coordinates are not valid." instead of the button.
+
 ## Zone Rendering
 
 Display Home Assistant zones on the map.

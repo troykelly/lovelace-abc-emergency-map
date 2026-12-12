@@ -498,6 +498,52 @@ describe("narrow popup is compact without hiding fields (#116 Gate 2 round 4)", 
   });
 });
 
+describe("map handoff contrast (#139 Gate 2)", () => {
+  const css = () => styles.cssText;
+  const themes = [
+    { name: "light", text: "#212121", card: "#ffffff", primary: "#03a9f4" },
+    { name: "dark", text: "#e1e1e1", card: "#1c1c1c", primary: "#03a9f4" },
+  ];
+  const lum = (hex: string) => {
+    const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  };
+  const ratio = (a: string, b: string) => {
+    const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
+    return (hi + 0.05) / (lo + 0.05);
+  };
+
+  it("keeps the collapsed trigger pinned at the popup bottom so a tall title scrolls, not the trigger (#139)", () => {
+    const block = declarationsFor(css(), ".map-handoff:not(:has(.map-handoff-panel))") ?? "";
+    expect(block).toMatch(/position:\s*sticky/);
+    expect(block).toMatch(/bottom:\s*0/);
+  });
+
+  it("never sets handoff text from the theme primary colour", () => {
+    for (const sel of [".map-handoff-trigger", ".map-handoff-link", ".map-handoff-link.primary"]) {
+      const block = declarationsFor(css(), sel) ?? "";
+      expect(block, sel).not.toMatch(/(^|[;\s])color:\s*var\(--primary-color/);
+      expect(block, sel).not.toMatch(/background:\s*var\(--primary-color/);
+    }
+  });
+  it("pairs text with the card background so every theme gets 4.5:1", () => {
+    expect(declarationsFor(css(), ".map-handoff-trigger")).toMatch(/color:\s*var\(--primary-text-color/);
+    expect(declarationsFor(css(), ".map-handoff-link")).toMatch(/color:\s*var\(--primary-text-color/);
+    const filled = declarationsFor(css(), ".map-handoff-link.primary") ?? "";
+    expect(filled).toMatch(/background:\s*var\(--primary-text-color/);
+    expect(filled).toMatch(/color:\s*var\(--card-background-color/);
+    for (const t of themes) expect(ratio(t.text, t.card), t.name).toBeGreaterThanOrEqual(4.5);
+  });
+  it("out-ranks Leaflet's .leaflet-container a colour for both link variants", () => {
+    // Leaflet CSS sets `.leaflet-container a { color: #0078A8 }` (specificity 0,1,1),
+    // which beats a bare class selector and fails 4.5:1 on the dark card.
+    const outlined = declarationsFor(css(), ".leaflet-container a.map-handoff-link") ?? "";
+    expect(outlined).toMatch(/color:\s*var\(--primary-text-color/);
+    const filled = declarationsFor(css(), ".leaflet-container a.map-handoff-link.primary") ?? "";
+    expect(filled).toMatch(/color:\s*var\(--card-background-color/);
+  });
+});
+
 describe("neutral no-basemap label placement (#133)", () => {
   const css = styles.cssText;
   it("sits bottom-left below the controls, non-interactive, clear of attribution and the badge", () => {
@@ -507,5 +553,34 @@ describe("neutral no-basemap label placement (#133)", () => {
     expect(note).toMatch(/max-width:\s*calc\(100% - 110px\)/);
     expect(declarationsFor(css, ".map-wrapper:has(.basemap-neutral:not(.is-visually-hidden)) > .badge-bottom-left")).toMatch(/bottom:\s*52px/);
     expect(declarationsFor(css, ".basemap-neutral.is-visually-hidden")).toMatch(/clip-path/);
+  });
+});
+
+describe("one scrolling handoff flow (#139 rework)", () => {
+  const css = styles.cssText;
+  it("pins only the footer with Cancel and the cue", () => {
+    const footer = declarationsFor(css, ".map-handoff-footer") ?? "";
+    expect(footer).toMatch(/position:\s*sticky/);
+    expect(footer).toMatch(/bottom:\s*0/);
+    expect(footer).toMatch(/background:\s*var\(--card-background-color/);
+    expect(declarationsFor(css, ".map-handoff-panel") ?? "").not.toMatch(/position:\s*sticky/);
+    expect(declarationsFor(css, ".map-handoff-heading") ?? "").not.toMatch(/position:\s*sticky/);
+    expect(declarationsFor(css, ".map-handoff-cancel")).toMatch(/width:\s*100%/);
+    expect(declarationsFor(css, ".map-handoff:has(.map-handoff-panel)")).toMatch(/display:\s*contents/);
+  });
+  it("keeps the cue space reserved and readable", () => {
+    expect(declarationsFor(css, ".map-handoff-cue")).toMatch(/min-height:\s*22px/);
+    expect(declarationsFor(css, ".map-handoff-cue[hidden]")).toMatch(/visibility:\s*hidden/);
+  });
+  it("hides Fit all while a handoff panel is open, and keeps focused links clear of the footer", () => {
+    expect(declarationsFor(css, ".leaflet-container:has(.map-handoff-panel) .fit-control")).toMatch(/display:\s*none/);
+    expect(declarationsFor(css, ".leaflet-popup-content:has(.map-handoff-panel)")).toMatch(/scroll-padding-bottom:\s*\d+px/);
+  });
+  it("hides Fit all on narrow maps while a handoff popup, collapsed or expanded, is open", () => {
+    expect(declarationsFor(css, ".leaflet-container.fit-control-suppressed .fit-control")).toMatch(/visibility:\s*hidden/);
+  });
+  it("wraps a long device label in full", () => {
+    expect(declarationsFor(css, ".entity-popup-title")).toMatch(/overflow-wrap:\s*anywhere/);
+    expect(declarationsFor(css, ".zone-popup strong")).toMatch(/overflow-wrap:\s*anywhere/);
   });
 });

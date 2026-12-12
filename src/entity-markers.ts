@@ -18,6 +18,7 @@ import { createElement as createSafeElement, finiteNumber, safeUrl } from "./saf
 import { clearControlColumn, popupAutoPanOptions } from "./control-clearance";
 import { createIncidentPopup, extractIncidentDetails } from "./incident-popup";
 import { cardNumber, french, localizeLeafletPopupClose, type CardLocale } from "./ha-locale";
+import { bindHandoffFit, createMapHandoff } from "./map-handoff";
 
 /** Domains that support location tracking */
 const LOCATION_DOMAINS: MarkerEntityDomain[] = [
@@ -524,7 +525,43 @@ export function createPopupContent(
   }
 
   article.appendChild(list);
+  // View-only map handoff for explicitly selected places (#139). Incidents and
+  // other geo_location entities never get it: no warning-area destination.
+  if (data.domain === "person" || data.domain === "device_tracker") {
+    article.appendChild(createMapHandoff(data.latitude, data.longitude, locale));
+  }
   return article;
+}
+
+/**
+ * Serialises every input that createPopupContent renders, for change detection
+ * (#139). `lastUpdated` is the HA state timestamp: no popup renders it (the
+ * incident "Source updated" line comes from incidentDetails.updated, which is
+ * in the key), so a refresh that changes only it keeps the open popup DOM.
+ */
+export function popupKey(data: EntityMarkerData, config?: unknown, locale?: unknown, serverTimeZone?: string): string {
+  const { lastUpdated: _unrendered, ...rendered } = data;
+  void _unrendered;
+  return JSON.stringify([rendered, config ?? null, locale ?? null, serverTimeZone ?? null]);
+}
+
+/**
+ * Replaces popup content. If keyboard focus was inside the old content, it
+ * moves to the new content's map-handoff trigger, or the popup root (#139).
+ */
+export function replacePopupContent(
+  layer: { setPopupContent: (content: HTMLElement) => unknown; getPopup?: () => { getContent?: () => unknown } | undefined },
+  content: HTMLElement
+): void {
+  const old = layer.getPopup?.()?.getContent?.();
+  const active = (old as HTMLElement | undefined)?.getRootNode?.() as Document | ShadowRoot | undefined;
+  const hadFocus = old instanceof HTMLElement && !!active && "activeElement" in active && !!active.activeElement && old.contains(active.activeElement);
+  layer.setPopupContent(content);
+  if (hadFocus) {
+    const target = content.querySelector<HTMLElement>(".map-handoff-trigger") ?? content;
+    if (target === content && !content.hasAttribute("tabindex")) content.tabIndex = -1;
+    target.focus();
+  }
 }
 
 /**
@@ -533,6 +570,8 @@ export function createPopupContent(
 export class EntityMarkerManager {
   private _map: LeafletMap;
   private _markers: Map<string, Marker> = new Map();
+  /** Last popup inputs per entity; unchanged inputs keep the open popup DOM (#139). */
+  private _popupKeys: Map<string, string> = new Map();
   private _markerSize = 40;
   /** Card config for incident severity colours (#116 Gate 2). */
   private _colorConfig?: Parameters<typeof createIncidentPopup>[3];
@@ -562,6 +601,7 @@ export class EntityMarkerManager {
       if (!currentIds.has(entityId)) {
         marker.remove();
         this._markers.delete(entityId);
+        this._popupKeys.delete(entityId);
       }
     }
 
@@ -594,8 +634,13 @@ export class EntityMarkerManager {
       // the entity ID (for example, after a user rename).
       existingMarker.setTooltipContent?.(data.name);
 
-      // Update popup content
-      existingMarker.setPopupContent(createPopupContent(data, this._colorConfig, this._locale, this._serverTimeZone));
+      // Update popup content only when its inputs change, so an unrelated
+      // state update does not reset an open map-handoff panel (#139).
+      const key = popupKey(data, this._colorConfig, this._locale, this._serverTimeZone);
+      if (this._popupKeys.get(data.entityId) !== key) {
+        this._popupKeys.set(data.entityId, key);
+        replacePopupContent(existingMarker, createPopupContent(data, this._colorConfig, this._locale, this._serverTimeZone));
+      }
     } else {
       // Create new marker
       const icon = this._createIcon(data);
@@ -616,6 +661,7 @@ export class EntityMarkerManager {
       marker.on("popupopen", (e: { popup: { getElement?: () => HTMLElement | undefined } }) => {
         localizeLeafletPopupClose(e.popup.getElement?.(), this._locale);
         clearControlColumn(this._map, e.popup);
+        bindHandoffFit(this._map, e.popup.getElement?.());
       });
 
       // Add tooltip with entity name on hover
@@ -626,6 +672,7 @@ export class EntityMarkerManager {
       });
 
       this._markers.set(data.entityId, marker);
+      this._popupKeys.set(data.entityId, popupKey(data, this._colorConfig, this._locale, this._serverTimeZone));
     }
   }
 
@@ -702,6 +749,7 @@ export class EntityMarkerManager {
       marker.remove();
     }
     this._markers.clear();
+    this._popupKeys.clear();
   }
 
   /**

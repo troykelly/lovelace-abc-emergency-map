@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.43] - 2026-12-12
+
+### Added
+
+- Add a view-only "View in another map" action to person, device tracker and zone popups. It sends only coordinates, after you open it, and never for warning areas (#139, #284).
+
+### Fixed
+
+- Keep a long device title and the Close control inside the map at 320×320 when the map handoff popup is collapsed, on open and after Cancel or the first Escape (#139, #284).
+
 ## [1.2.42] - 2026-12-12
 
 ### Fixed

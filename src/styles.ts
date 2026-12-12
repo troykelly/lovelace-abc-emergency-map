@@ -352,6 +352,7 @@ export const styles = css`
   }
 
   .entity-popup-title {
+    overflow-wrap: anywhere;
     margin: 0 0 4px 0;
     font-size: 14px;
     font-weight: 600;
@@ -435,6 +436,7 @@ export const styles = css`
 
   .zone-popup strong {
     color: var(--primary-text-color, #333);
+    overflow-wrap: anywhere;
   }
 
   .zone-popup small {
@@ -444,6 +446,171 @@ export const styles = css`
   .zone-popup em {
     color: var(--secondary-text-color, #888);
     font-style: italic;
+  }
+
+  /* View-only map handoff (#139) */
+  .map-handoff-trigger {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    min-height: 44px;
+    margin-top: 10px;
+    padding: 0 10px;
+    border: 1px solid var(--primary-text-color, #212121);
+    border-radius: 6px;
+    background: none;
+    color: var(--primary-text-color, #212121);
+    font: inherit;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .map-handoff-chevron {
+    margin-left: auto;
+  }
+
+  .map-handoff-trigger:focus-visible,
+  .map-handoff-link:focus-visible,
+  .map-handoff-cancel:focus-visible,
+  .map-handoff-heading:focus-visible {
+    outline: 3px solid var(--primary-text-color, #212121);
+    outline-offset: 2px;
+  }
+
+  .map-handoff-panel {
+    margin-top: 8px;
+    padding: 10px;
+    border: 1px solid var(--divider-color, #d6d6d6);
+    border-radius: 6px;
+  }
+
+  .map-handoff-heading {
+    margin: 0 0 6px;
+    font-size: 13px;
+    color: var(--primary-text-color, #212121);
+  }
+
+  .map-handoff-caution {
+    margin: 0 0 8px;
+    padding: 8px;
+    border-left: 4px solid var(--primary-text-color, #212121);
+    background: var(--secondary-background-color, #f0f0f0);
+    color: var(--primary-text-color, #212121);
+    font-weight: 600;
+  }
+
+  .map-handoff-note,
+  .map-handoff-reason {
+    margin: 6px 0;
+    color: var(--secondary-text-color, #5f5f5f);
+    font-size: 12px;
+  }
+
+  .map-handoff-link {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    margin-top: 6px;
+    padding: 0 10px;
+    border: 1px solid var(--primary-text-color, #212121);
+    border-radius: 6px;
+    color: var(--primary-text-color, #212121);
+    font-weight: 600;
+    text-decoration: none;
+  }
+
+  .map-handoff-link.primary {
+    background: var(--primary-text-color, #212121);
+    color: var(--card-background-color, #fff);
+  }
+
+  .leaflet-container a.map-handoff-link {
+    color: var(--primary-text-color, #212121);
+  }
+
+  .leaflet-container a.map-handoff-link.primary {
+    color: var(--card-background-color, #fff);
+  }
+
+  .map-handoff-footer {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    margin: 0;
+    padding: 8px 0 0;
+    background: var(--card-background-color, #fff);
+    border-top: 1px solid var(--divider-color, #d6d6d6);
+  }
+
+  /* Lets the pinned footer stick to the popup scroll area, not to the panel. */
+  .map-handoff:has(.map-handoff-panel) {
+    display: contents;
+  }
+
+  /* Collapsed: a tall title scrolls, while the trigger stays pinned inside the map (#139). */
+  .map-handoff:not(:has(.map-handoff-panel)) {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    padding-top: 1px;
+    background: var(--card-background-color, #fff);
+  }
+
+  .map-handoff-cue {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 22px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--primary-text-color, #212121);
+    background: var(--secondary-background-color, #f0f0f0);
+  }
+
+  .map-handoff-cue[hidden] {
+    display: flex;
+    visibility: hidden;
+  }
+
+  /* One scroll area: focus rings and link jumps stay clear of the pinned footer. */
+  .leaflet-popup-content:has(.map-handoff-panel) {
+    scroll-padding-bottom: 96px;
+    overscroll-behavior: contain;
+  }
+
+  .leaflet-popup-content:has(.map-handoff-panel):focus-visible {
+    outline: 3px solid var(--primary-text-color, #212121);
+    outline-offset: -3px;
+  }
+
+  /* No Fit all overlap while a handoff is expanded. */
+  .leaflet-container:has(.map-handoff-panel) .fit-control {
+    display: none;
+  }
+
+  /* Narrow maps: no Fit all beside a collapsed or expanded place popup (#139). */
+  /* visibility keeps the control geometry, so popup width and clearance maths do not change. */
+  .leaflet-container.fit-control-suppressed .fit-control {
+    visibility: hidden;
+  }
+
+  .map-handoff-cancel {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-height: 44px;
+    margin-top: 6px;
+    padding: 0 14px;
+    border: 1px solid var(--primary-text-color, #212121);
+    border-radius: 6px;
+    background: none;
+    color: var(--primary-text-color, #212121);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
   }
 
   /* Fit to entities control button */

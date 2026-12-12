@@ -31,7 +31,7 @@ import { HistoryTrailManager } from "./history-trails";
 import { IncidentPolygonManager } from "./incident-polygons";
 import { IncidentBadgeTracker, badgeLabel, resolveBadgePosition, type IncidentBadgeState } from "./incident-badge";
 import { DEFAULT_SHOW_BADGE, DEFAULT_SHOW_NEW_INDICATOR } from "./types";
-import { clearControlColumn } from "./control-clearance";
+import { clearControlColumn, isNarrowMap } from "./control-clearance";
 import { buildIncidentRows, isIncidentListEnabled, renderIncidentList, type IncidentListRow } from "./incident-list";
 import { cardNumber, french } from "./ha-locale";
 import { StateUpdateTracker, type StateChangedEventLike } from "./state-update-tracker";
@@ -118,6 +118,9 @@ export class ABCEmergencyMapCard extends LitElement {
 
   /** Incident polygon manager */
   private _incidentManager?: IncidentPolygonManager;
+
+  /** Popup that last opened, tracked for Fit all suppression (#139) */
+  private _fitPopup?: { getElement?: () => HTMLElement | undefined; isOpen?: () => boolean };
 
   /** ResizeObserver for container size changes */
   private _resizeObserver?: ResizeObserver;
@@ -352,8 +355,34 @@ export class ABCEmergencyMapCard extends LitElement {
   /** Keeps basemap announcements in the accessibility tree while giving popups visual priority. */
   private _bindPopupLifecycle(): void {
     if (!this._map) return;
-    this._map.on("popupopen", () => { this._popupOpen = true; });
-    this._map.on("popupclose", () => { this._popupOpen = false; this._restoreListFocus(); });
+    this._map.on("popupopen", (e?: { popup?: { getElement?: () => HTMLElement | undefined; isOpen?: () => boolean } }) => {
+      this._popupOpen = true;
+      // A narrow map has no room for Fit all beside an eligible place popup (#139).
+      // Popups without a handoff, such as warnings, never suppress it.
+      this._fitPopup = e?.popup;
+      this._syncFitSuppression();
+    });
+    this._map.on("popupclose", () => {
+      this._popupOpen = false;
+      this._fitPopup = undefined;
+      this._map?.getContainer?.()?.classList.remove("fit-control-suppressed");
+      this._restoreListFocus();
+    });
+  }
+
+  /**
+   * Recomputes Fit all suppression from the live popup and the current map
+   * width, so a resize with the popup open cannot leave it stale (#139).
+   * Class-only: focus and popup DOM are untouched.
+   */
+  private _syncFitSuppression(): void {
+    const container = this._map?.getContainer?.();
+    if (!container) return;
+    const popup = this._fitPopup;
+    const live = !!popup && popup.isOpen?.() !== false;
+    const eligible = live && !!popup?.getElement?.()?.querySelector?.(".map-handoff");
+    container.classList.toggle("fit-control-suppressed",
+      eligible && isNarrowMap(this._map as never));
   }
 
   /** Returns focus to the list row that opened the popup, if it is still rendered. */
@@ -1126,6 +1155,7 @@ export class ABCEmergencyMapCard extends LitElement {
       if (popup?.isOpen()) clearControlColumn(this._map!, popup);
     });
     this._lastInvalidatedSize = key;
+    this._syncFitSuppression();
     // A size change can flip list overflow without a card update (#122).
     this._measureListOverflow();
   }

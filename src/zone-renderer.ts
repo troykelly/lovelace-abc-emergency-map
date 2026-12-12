@@ -15,6 +15,8 @@ import {
   DEFAULT_ZONE_BORDER_OPACITY,
 } from "./types";
 import { cardNumber, french, type CardLocale } from "./ha-locale";
+import { bindHandoffFit, createMapHandoff } from "./map-handoff";
+import { replacePopupContent } from "./entity-markers";
 
 /** Default zone radius in meters when not specified */
 const DEFAULT_ZONE_RADIUS = 100;
@@ -108,6 +110,9 @@ export function createZonePopup(zone: ZoneData, locale?: CardLocale): HTMLElemen
     root.appendChild(passive);
   }
 
+  // View-only map handoff (#139). Invalid coordinates give a reason, no link.
+  root.appendChild(createMapHandoff(zone.latitude, zone.longitude, locale));
+
   return root;
 }
 
@@ -117,6 +122,7 @@ export function createZonePopup(zone: ZoneData, locale?: CardLocale): HTMLElemen
 export class ZoneManager {
   private _map: LeafletMap;
   private _circles: Map<string, Circle> = new Map();
+  private _popupKeys: Map<string, string> = new Map();
   private _config: ABCEmergencyMapCardConfig;
   private _locale?: CardLocale;
 
@@ -157,6 +163,7 @@ export class ZoneManager {
       if (!currentIds.has(entityId)) {
         circle.remove();
         this._circles.delete(entityId);
+        this._popupKeys.delete(entityId);
       }
     }
 
@@ -192,7 +199,12 @@ export class ZoneManager {
       existingCircle.setLatLng(center);
       existingCircle.setRadius(zone.radius);
       existingCircle.setStyle(style);
-      existingCircle.setPopupContent(createZonePopup(zone, this._locale));
+      // Keep the open popup DOM when nothing shown changed (#139).
+      const key = JSON.stringify([zone, this._locale ?? null]);
+      if (this._popupKeys.get(zone.entityId) !== key) {
+        this._popupKeys.set(zone.entityId, key);
+        replacePopupContent(existingCircle, createZonePopup(zone, this._locale));
+      }
     } else {
       // Create new circle
       const circle = L.circle(center, {
@@ -206,7 +218,13 @@ export class ZoneManager {
         })
         .addTo(this._map);
 
+      // Keep the expanded map-handoff panel inside the map (#139).
+      circle.on?.("popupopen", (e: { popup: { getElement?: () => HTMLElement | undefined } }) =>
+        bindHandoffFit(this._map, e.popup.getElement?.())
+      );
+
       this._circles.set(zone.entityId, circle);
+      this._popupKeys.set(zone.entityId, JSON.stringify([zone, this._locale ?? null]));
     }
   }
 
@@ -237,6 +255,7 @@ export class ZoneManager {
       circle.remove();
     }
     this._circles.clear();
+    this._popupKeys.clear();
   }
 
   /**
