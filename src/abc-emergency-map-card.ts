@@ -42,7 +42,7 @@ import {
   classifyCastError,
   getCastErrorMessage,
 } from "./cast-compat";
-import type { Map as LeafletMap, TileLayer } from "leaflet";
+import type { LatLng, Map as LeafletMap, TileLayer } from "leaflet";
 
 // The editor loads on demand through the loader (#137).
 import "./editor-loader";
@@ -452,6 +452,29 @@ export class ABCEmergencyMapCard extends LitElement {
    */
   private _handleMapKeydown(e: KeyboardEvent): void {
     if (!this._map) return;
+
+    // Escape closes an open incident popup (#299). Listen on the map container
+    // only, so no global listener leaks across cards, and leave an Escape that
+    // an inner control already handled alone.
+    if (e.key === "Escape" && !e.defaultPrevented && !e.isComposing) {
+      // Leaflet keeps map._popup after close, so require the layer to be on the map.
+      const popup = (this._map as unknown as { _popup?: { _source?: { getElement?: () => HTMLElement | undefined; getLatLng?: () => LatLng } } })._popup;
+      if (!popup || !this._map.hasLayer(popup as unknown as import("leaflet").Layer)) return;
+      const source = popup._source?.getElement?.();
+      e.preventDefault();
+      e.stopPropagation();
+      const fromList = this._listOpenerId !== undefined;
+      this._map.closePopup();
+      // A list opener is restored by popupclose; otherwise return to the opener marker.
+      if (!fromList && source?.isConnected) {
+        // The popup's autopan can push a low marker out of the map; bring it back
+        // before focus so the focused opener stays visible. Only this path moves the camera.
+        const ll = popup._source?.getLatLng?.();
+        if (ll && !this._map.getBounds().contains(ll)) this._map.panInside(ll, { padding: [24, 24], animate: false });
+        source.focus({ preventScroll: true });
+      }
+      return;
+    }
 
     const panAmount = 100; // pixels
     const zoomAmount = 1;
