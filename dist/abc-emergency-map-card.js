@@ -1037,6 +1037,26 @@ function t(t,e){return e.forEach(function(e){e&&"string"!=typeof e&&!Array.isArr
     color: var(--secondary-text-color, #727272);
   }
 
+  /*
+   * Row focus uses the HA primary text colour against the theme's card surface.
+   * This assumes HA light and dark theme text tokens keep at least 3:1 contrast
+   * against their adjacent card/row colours. The inset outline stays inside
+   * the scrollport, including at the first and last visible rows.
+   */
+  .incident-row:focus-visible {
+    outline: 2px solid var(--primary-text-color, #212121);
+    outline-offset: -3px;
+  }
+
+  @media (forced-colors: active) {
+    .incident-row:focus-visible {
+      color: CanvasText;
+      background-color: Canvas;
+      outline: 2px solid CanvasText;
+      outline-offset: -3px;
+    }
+  }
+
   /* Each row is a full-width button; text wraps inside the card. */
   .incident-row {
     display: block;
