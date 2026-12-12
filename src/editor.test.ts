@@ -37,6 +37,34 @@ describe("explicit OSM request fixture (#287)", () => {
   });
 });
 
+describe("native cross-version provider selector (#131)", () => {
+  it("has accessible help, defaults to no tiles, emits one valid provider config change and restores it", async () => {
+    const el = await mountEditor();
+    const select = el.shadowRoot!.querySelector<HTMLSelectElement>("#tile-provider")!;
+    expect(select.tagName).toBe("SELECT");
+    expect(select.value).toBe("none");
+    expect(Array.from(select.options, (option) => option.value)).toEqual(["none", "osm", "cartodb", "mapbox", "custom"]);
+    expect(select.getAttribute("aria-describedby")).toBe("tile-provider-help");
+    expect(el.shadowRoot!.querySelector("#tile-provider-help")?.textContent).toContain("usage policy");
+    let count = 0;
+    let config: Record<string, unknown> | undefined;
+    el.addEventListener("config-changed", ((event: CustomEvent) => { count++; config = event.detail.config; }) as EventListener);
+    select.value = "osm";
+    select.dispatchEvent(new Event("change", { bubbles: true, composed: true }));
+    await el.updateComplete;
+    expect(count).toBe(1);
+    expect(config?.tile_provider).toBe("osm");
+    const restored = document.createElement("abc-emergency-map-card-editor") as ABCEmergencyMapCardEditor;
+    (restored as unknown as { hass: unknown }).hass = { states: {} };
+    (restored as unknown as { _config: unknown })._config = config;
+    document.body.appendChild(restored);
+    await restored.updateComplete;
+    expect(restored.shadowRoot!.querySelector<HTMLSelectElement>("#tile-provider")!.value).toBe("osm");
+    restored.remove();
+    el.remove();
+  });
+});
+
 describe("editor control names (#123)", () => {
   it("gives every switch an accessible name equal to its caption", async () => {
     const el = await mountEditor();

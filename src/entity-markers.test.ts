@@ -344,12 +344,12 @@ describe("badge entity IDs (#128)", () => {
     expect(ids).toEqual(["geo_location.poly_fire"]);
   });
 
-  it("includes a geo_location whose state is unavailable", () => {
+  it("excludes a geo_location whose stale state is unavailable", () => {
     const hass = hassWith({
       "geo_location.gone": geoState("ABC", { latitude: -33.8, longitude: 151.2 }, "unavailable"),
     });
     const ids = getBadgeEntityIds(hass, { ...baseConfig, entities: ["geo_location.gone"] });
-    expect(ids).toEqual(["geo_location.gone"]);
+    expect(ids).toEqual([]);
   });
 
   it("excludes zones and device trackers", () => {
@@ -382,7 +382,7 @@ describe("badge entity IDs (#128)", () => {
       },
       index
     ).sort();
-    expect(ids).toEqual(["geo_location.a", "geo_location.b"]);
+    expect(ids).toEqual(["geo_location.a"]);
   });
 
   it("counts an incident reachable only through its native source name", () => {

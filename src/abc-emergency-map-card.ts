@@ -26,10 +26,12 @@ import { EntityMarkerManager, getAllEntities, getBadgeEntityIds, NativeGeoLocati
 import { NativeSourceSubscription } from "./native-source-subscription";
 import { ZoneManager, getAllZones } from "./zone-renderer";
 import { BoundsManager } from "./bounds-manager";
+import { participatesInLocalFit } from "./fit-policy";
 import { HistoryTrailManager } from "./history-trails";
 import { IncidentPolygonManager } from "./incident-polygons";
 import { IncidentBadgeTracker, badgeLabel, resolveBadgePosition, type IncidentBadgeState } from "./incident-badge";
 import { DEFAULT_SHOW_BADGE, DEFAULT_SHOW_NEW_INDICATOR } from "./types";
+import { clearControlColumn } from "./control-clearance";
 import { buildIncidentRows, isIncidentListEnabled, renderIncidentList, type IncidentListRow } from "./incident-list";
 import { cardNumber, french } from "./ha-locale";
 import { StateUpdateTracker, type StateChangedEventLike } from "./state-update-tracker";
@@ -52,8 +54,8 @@ import { EDITOR_LOADER_TAG } from "./editor-loader";
 /** Default center point for Australia */
 const DEFAULT_CENTER: [number, number] = [-25.2744, 133.7751];
 
-/** Default zoom level showing most of Australia */
-const DEFAULT_ZOOM = 4;
+/** Default initial zoom; kept separate from an explicitly configured zoom. */
+const DEFAULT_ZOOM = 10;
 
 /** Card loading states */
 type LoadingState = "loading" | "ready" | "error";
@@ -81,6 +83,7 @@ export class ABCEmergencyMapCard extends LitElement {
   /** Current tile provider configuration for change detection */
   private _currentTileConfig?: TileProviderConfig;
   @state() private _basemapMessage?: string;
+  @state() private _popupOpen = false;
   private _failedTileUrl?: string;
   private _tileErrors = 0;
 
@@ -182,9 +185,14 @@ export class ABCEmergencyMapCard extends LitElement {
       }
     });
 
+    if (config.fit_excluded_event_types !== undefined &&
+      (!Array.isArray(config.fit_excluded_event_types) ||
+        !config.fit_excluded_event_types.every(type => typeof type === "string"))) {
+      throw new Error("fit_excluded_event_types must be a list of exact event_type strings");
+    }
+
     this._config = {
       title: "ABC Emergency Map",
-      default_zoom: 10,
       hours_to_show: 24,
       dark_mode: DEFAULT_DARK_MODE,
       show_warning_levels: true,
@@ -264,8 +272,12 @@ export class ABCEmergencyMapCard extends LitElement {
         ${this._sourceStatusMessage
           ? html`<div class="source-status" part="source-status source-status-${this._sourceStatusState ?? "none"}" role="status" data-testid="source-status" data-state="${this._sourceStatusState ?? ""}">
               <ha-icon aria-hidden="true" icon="${sourceStatusIcon(this._sourceStatusState)}"></ha-icon>
-              <span>${this._sourceStatusMessage}</span>
+              <span>${this._sourceStatusMessage}${this._sourceStatusState === "unavailable" || this._sourceStatusState === "partial"
+                ? " Incident coverage may be incomplete." : ""}</span>
             </div>`
+          : ""}
+        ${this._config.fit_excluded_event_types?.length
+          ? html`<div class="fit-control-explanation">Local view excludes ${this._config.fit_excluded_event_types.join(", ")} from camera fit, not from the map or list.</div>`
           : ""}
         <div
           class="map-wrapper"
@@ -274,14 +286,16 @@ export class ABCEmergencyMapCard extends LitElement {
         >
           ${this._renderMapContent()}
           ${this._basemapMessage && this._loadingState === "ready"
-            ? html`<div class="basemap-status" role="status" aria-live="polite" data-testid="basemap-status">
+            ? html`<div class="basemap-status ${this._popupOpen ? "is-visually-hidden" : ""}" role="status" aria-live="polite" data-testid="basemap-status">
                 <strong>Basemap unavailable</strong>
                 <span>${this._basemapMessage}</span>
               </div>`
             : ""}
           ${this._renderBadge()}
         </div>
-        ${renderIncidentList(this._config, this._incidentRows, (id) => this._selectIncident(id), this._incidentOverflow, this.hass?.locale, this.hass?.config?.time_zone)}
+        ${this._loadingState === "ready"
+          ? renderIncidentList(this._config, this._incidentRows, (id) => this._selectIncident(id), this._incidentOverflow, this.hass?.locale, this.hass?.config?.time_zone)
+          : ""}
 
         <!-- Live region for screen reader announcements -->
         <div
@@ -311,12 +325,30 @@ export class ABCEmergencyMapCard extends LitElement {
 
   /**
    * Opens the details of an incident chosen from the list (#122). Focus moves to
-   * the matching marker or polygon, then its popup opens. No pan is requested.
+   * the matching marker or polygon, then its popup opens. Move the incident
+   * into view first: Leaflet cannot auto-pan a popup whose anchor is offscreen.
    */
   private _selectIncident(id: string): void {
+    const entity = this.hass?.states[id];
+    const latitude = entity?.attributes.latitude;
+    const longitude = entity?.attributes.longitude;
+    if (this._map && typeof latitude === "number" && typeof longitude === "number" &&
+      Number.isFinite(latitude) && Number.isFinite(longitude) &&
+      !this._map.getBounds().contains([latitude, longitude])) {
+      // A synchronous move makes the popup anchor visible before Leaflet measures
+      // its dimensions; the popup's own autoPan then clears the map edges.
+      this._map.panTo([latitude, longitude], { animate: false });
+    }
     this._listOpenerId = id;
     if (this._markerManager?.openMarkerPopup(id)) return;
     this._incidentManager?.openPolygonPopup(id);
+  }
+
+  /** Keeps basemap announcements in the accessibility tree while giving popups visual priority. */
+  private _bindPopupLifecycle(): void {
+    if (!this._map) return;
+    this._map.on("popupopen", () => { this._popupOpen = true; });
+    this._map.on("popupclose", () => { this._popupOpen = false; this._restoreListFocus(); });
   }
 
   /** Returns focus to the list row that opened the popup, if it is still rendered. */
@@ -450,11 +482,7 @@ export class ABCEmergencyMapCard extends LitElement {
         e.preventDefault();
         // Trigger fit to bounds
         if (this._boundsManager) {
-          const positions: [number, number][] = [];
-          if (this._markerManager) positions.push(...this._markerManager.getMarkerPositions());
-          if (this._zoneManager) positions.push(...this._zoneManager.getZonePositions());
-          if (this._incidentManager) positions.push(...this._incidentManager.getIncidentPositions());
-          this._boundsManager.fitToPositions(positions, true);
+          this._boundsManager.fitCurrent(false);
         }
         break;
     }
@@ -810,8 +838,7 @@ export class ABCEmergencyMapCard extends LitElement {
       // Initialize incident polygon manager for ABC Emergency
       this._incidentManager = new IncidentPolygonManager(this._map, this._config!);
 
-      // Return focus to the list row when its popup closes (#122)
-      this._map.on("popupclose", () => this._restoreListFocus());
+      this._bindPopupLifecycle();
 
       // Set up zoom event listener for marker visibility control
       if (this._config?.marker_min_zoom !== undefined) {
@@ -964,7 +991,8 @@ export class ABCEmergencyMapCard extends LitElement {
     if (
       this._currentTileConfig &&
       this._currentTileConfig.url === tileConfig.url &&
-      this._currentTileConfig.attribution === tileConfig.attribution
+      this._currentTileConfig.attribution === tileConfig.attribution &&
+      this._currentTileConfig.referrerPolicy === tileConfig.referrerPolicy
     ) {
       return;
     }
@@ -978,6 +1006,9 @@ export class ABCEmergencyMapCard extends LitElement {
     const layer = L.tileLayer(tileConfig.url, {
       attribution: tileConfig.attribution,
       maxZoom: tileConfig.maxZoom,
+      ...(tileConfig.referrerPolicy !== undefined
+        ? { referrerPolicy: tileConfig.referrerPolicy }
+        : {}),
       // Omit undefined so Leaflet can apply its default subdomain list.
       ...(tileConfig.subdomains !== undefined
         ? { subdomains: tileConfig.subdomains }
@@ -1042,6 +1073,10 @@ export class ABCEmergencyMapCard extends LitElement {
 
     // invalidateSize tells Leaflet to recalculate its size
     this._map.invalidateSize({ animate: false });
+    this._map.eachLayer?.((layer) => {
+      const popup = layer.getPopup?.();
+      if (popup?.isOpen()) clearControlColumn(this._map!, popup);
+    });
     this._lastInvalidatedSize = key;
     // A size change can flip list overflow without a card update (#122).
     this._measureListOverflow();
@@ -1207,8 +1242,8 @@ export class ABCEmergencyMapCard extends LitElement {
 
     // Badge (#128): count unique incident (geo_location) IDs only, never
     // device trackers or zones. "new" applies only after the first render.
-    // The ID set has no coordinate filter, so a polygon-only or unavailable
-    // incident is still counted (#128 finding 1).
+    // The ID set has no coordinate filter, so polygon-only incidents count;
+    // unavailable incidents are withheld until the source recovers (#94).
     const badgeIds = this._markerManager
       ? getBadgeEntityIds(this.hass, this._config, this._nativeSourceIndex)
       : [];
@@ -1321,8 +1356,13 @@ export class ABCEmergencyMapCard extends LitElement {
       // Note: History trail positions are not included in bounds calculation
       // to avoid sudden map jumps when history loads
 
-      // Fit bounds to show all positions, including polygon bounds
-      this._boundsManager.fitToPositionsAndBounds(positions, polygonBounds);
+      const include = (entityId: string) => !entityId.startsWith("geo_location.") || participatesInLocalFit(
+        this.hass!.states[entityId]?.attributes ?? {}, this._config!
+      );
+      const localPositions = this._markerManager?.getMarkerPositions(include) ?? [];
+      localPositions.push(...(this._zoneManager?.getZonePositions() ?? []));
+      const localBounds = this._incidentManager?.getPolygonBounds(include);
+      this._boundsManager.updateFitInputs(localPositions, localBounds, positions, polygonBounds);
     }
   }
 
