@@ -194,7 +194,7 @@ describe("renderIncidentList", () => {
     render(renderIncidentList({ show_incident_list: true } as ABCEmergencyMapCardConfig, [r], () => {}), container);
     const timeEl = container.querySelector(".incident-row-time");
     expect(timeEl).not.toBeNull();
-    expect(timeEl?.textContent?.trim()).toBe("00:00 1 Jan 2026");
+    expect(timeEl?.textContent?.trim()).toBe("00:00 1 Jan 2026 UTC");
     const headline = container.querySelector(".incident-row-headline");
     expect(headline).not.toBeNull();
     const pos = headline!.compareDocumentPosition(timeEl!);
@@ -215,7 +215,7 @@ describe("renderIncidentList", () => {
 
 describe("formatIncidentTime", () => {
   it("formats an ISO time as UTC hh:mm, day, short month, year", () => {
-    expect(formatIncidentTime("2026-12-06T14:59:34.326Z")).toBe("14:59 6 Dec 2026");
+    expect(formatIncidentTime("2026-12-06T14:59:34.326Z")).toBe("14:59 6 Dec 2026 UTC");
   });
 
   it("returns the input unchanged when it does not parse", () => {
@@ -259,5 +259,47 @@ describe("renderIncidentList more-incidents cue (#122 r3)", () => {
     expect(cue?.textContent?.trim()).toBe("More incidents below");
     const list = container.querySelector("ul.incident-list");
     expect(list!.compareDocumentPosition(cue!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});
+
+describe("authority time in list rows (#122)", () => {
+  const cfg = { show_incident_list: true } as ABCEmergencyMapCardConfig;
+  const build = (attrs: Record<string, unknown>) => buildIncidentRows(
+    hassWith([entity("geo_location.a", { latitude: -33, longitude: 150, ...attrs })]), ["geo_location.a"])[0];
+
+  it("uses only attributes.updated, normalised to UTC ISO", () => {
+    expect(build({ updated: "2026-12-07T16:30:15+02:00" }).updated).toBe("2026-12-07T14:30:15.000Z");
+    expect(build({ updated: " 2026-12-07T14:30:00Z " }).updated).toBe("2026-12-07T14:30:00.000Z");
+  });
+
+  it.each([undefined, "", "garbage", "2026-12-07T14:30:00", "2026-12-07", "2026-13-45T99:00:00Z", 42, null])(
+    "has no time and never falls back to HA state time for %j", (bad) => {
+      expect(build({ updated: bad }).updated).toBeUndefined();
+    });
+
+  it("renders valid time as ISO dateTime with a UTC label, else the same Unknown text", () => {
+    const c = document.createElement("div");
+    const good = build({ updated: "2026-12-07T14:30:00Z" });
+    render(renderIncidentList(cfg, [good], () => {}), c);
+    expect(c.querySelector("time")?.getAttribute("datetime")).toBe("2026-12-07T14:30:00.000Z");
+    expect(c.querySelector("time")?.textContent).toContain("UTC");
+    const texts = [undefined, "garbage", "2026-12-07T14:30:00"].map((u) => {
+      const d = document.createElement("div");
+      render(renderIncidentList(cfg, [build({ updated: u })], () => {}), d);
+      expect(d.querySelector("time")).toBeNull();
+      return d.querySelector(".incident-row-time")?.textContent?.trim();
+    });
+    expect(new Set(texts).size).toBe(1);
+    expect(texts[0]).toContain("Unknown");
+    const fr = document.createElement("div");
+    render(renderIncidentList(cfg, [build({})], () => {}, false, { language: "fr", time_format: "24", time_zone: "server" } as never), fr);
+    expect(fr.querySelector(".incident-row-time")?.textContent).toContain("Inconnu");
+  });
+
+  it("shows the server zone label, not a wrong one, in HA locale", () => {
+    const c = document.createElement("div");
+    render(renderIncidentList(cfg, [build({ updated: "2026-12-07T14:30:00Z" })], () => {}, false,
+      { language: "en", time_format: "24", time_zone: "server" } as never, "Australia/Sydney"), c);
+    expect(c.querySelector("time")?.textContent).toMatch(/9 Dec 2026.*(GMT\+11|AEDT)|2:30|01:30/);
   });
 });

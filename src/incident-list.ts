@@ -21,7 +21,7 @@ export interface IncidentListRow {
   severity: EmergencyIncident["alert_level"];
   /** Text severity shown to the user, e.g. "Extreme". */
   severityText: string;
-  /** Authority time from the entity, when present. */
+  /** Validated authority time (UTC ISO) from attributes.updated; undefined when missing or invalid. */
   updated: string | undefined;
 }
 
@@ -54,7 +54,20 @@ export function formatIncidentTime(iso: string): string {
   const d = new Date(ms);
   const hh = String(d.getUTCHours()).padStart(2, "0");
   const mm = String(d.getUTCMinutes()).padStart(2, "0");
-  return `${hh}:${mm} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+  return `${hh}:${mm} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()} UTC`;
+}
+
+/**
+ * Validates the authority time (`attributes.updated`). Requires an ISO 8601
+ * date-time with an explicit zone (Z or +hh:mm); never guesses a zone and never
+ * uses the Home Assistant state time. Returns a normalised UTC ISO string.
+ */
+export function authorityTime(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const text = value.trim();
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/i.test(text)) return undefined;
+  const ms = Date.parse(text);
+  return Number.isFinite(ms) ? new Date(ms).toISOString() : undefined;
 }
 
 /** Returns true only when the optional list is explicitly turned on. */
@@ -82,7 +95,7 @@ export function buildIncidentRows(hass: HomeAssistant, entityIds: string[]): Inc
   for (const id of new Set(entityIds)) {
     const entity: HassEntity | undefined = hass.states[id];
     if (!entity) continue;
-    const { latitude, longitude, alert_level, friendly_name } = entity.attributes;
+    const { latitude, longitude, alert_level, friendly_name, updated } = entity.attributes;
     if (typeof latitude !== "number" || typeof longitude !== "number") continue;
 
     const raw = typeof alert_level === "string" ? alert_level.toLowerCase() : "";
@@ -96,7 +109,7 @@ export function buildIncidentRows(hass: HomeAssistant, entityIds: string[]): Inc
       headline: typeof friendly_name === "string" && friendly_name ? friendly_name : id,
       severity,
       severityText: SEVERITY_TEXT[severity],
-      updated: entity.last_updated || entity.last_changed,
+      updated: authorityTime(updated),
     });
   }
   return sortIncidentRows(rows);
@@ -138,9 +151,9 @@ export function renderIncidentList(
             >
               <span class="incident-row-severity">${isFrench ? ({ unknown: "Inconnu", minor: "Mineur", moderate: "Modéré", severe: "Grave", extreme: "Extrême" }[row.severity]) : row.severityText}</span>
               <span class="incident-row-headline" lang=${isFrench ? "en" : ""}>${row.headline}</span>
-              ${row.updated
-                ? html`<time class="incident-row-time" datetime=${row.updated}>${locale && !Number.isNaN(Date.parse(row.updated)) ? cardDate(new Date(row.updated), locale, serverTimeZone) : formatIncidentTime(row.updated)}</time>`
-                : nothing}
+              ${row.updated && !Number.isNaN(Date.parse(row.updated))
+                ? html`<time class="incident-row-time" datetime=${row.updated}>${locale ? cardDate(new Date(row.updated), locale, serverTimeZone) : formatIncidentTime(row.updated)}</time>`
+                : html`<span class="incident-row-time">${isFrench ? "Inconnu" : "Unknown"}</span>`}
             </button>
           </li>
         `

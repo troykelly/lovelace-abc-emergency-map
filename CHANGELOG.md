@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Incident list rows now show the authority `updated` time (explicit zone, validated, localized with a correct zone label) and `Unknown` when it is missing or invalid. They no longer fall back to the Home Assistant state time (#122).
+
 ## [1.2.39] - 2026-12-12
 
 ### Fixed
