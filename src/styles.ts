@@ -156,6 +156,43 @@ export const styles = css`
     pointer-events: none;
   }
 
+  /* Neutral, non-live label for a deliberate "no basemap" choice (#133).
+     Bottom-left, clear of the top-left controls, bottom-right attribution and popups. */
+  .basemap-neutral {
+    position: absolute;
+    z-index: 700;
+    left: 8px;
+    bottom: 8px;
+    max-width: calc(100% - 110px);
+    box-sizing: border-box;
+    padding: 3px 8px;
+    border: 1px solid var(--divider-color, #9aa5ab);
+    border-radius: 10px;
+    background: var(--card-background-color, #fff);
+    color: var(--secondary-text-color, #334b59);
+    font-size: 12px;
+    line-height: 1.3;
+    pointer-events: none;
+  }
+
+  /* A configured bottom-left badge moves above the label rather than overlapping it. */
+  .map-wrapper:has(.basemap-neutral:not(.is-visually-hidden)) > .badge-bottom-left {
+    bottom: 52px;
+  }
+
+  .basemap-neutral.is-visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+
   .basemap-status.is-visually-hidden {
     position: absolute;
     width: 1px;
@@ -954,8 +991,10 @@ export const styles = css`
     box-sizing: border-box;
     max-height: 148.7px;
     overflow-y: auto;
-    /* Rest the scroll on row boundaries so no row is left cut at the list edge (#122). */
-    scroll-snap-type: y mandatory;
+    /* Native scrolling only: mandatory snapping can trap a long row (#297).
+       scroll-padding lets keyboard focus reveal the whole row and its focus ring. */
+    scroll-padding: 4px;
+    /* Scroll chaining stays at the browser default: wheel and touch scrolling chain to the dashboard at both ends (#297). */
     /* Bottom padding keeps the last visible row from being cut mid-line. */
     padding: 0 0 8px;
     /* Visible scrollbar so scrolling is obvious (Firefox and WebKit). */
@@ -990,7 +1029,8 @@ export const styles = css`
 
   /* Cue below the list, shown only when the list scrolls (#122). Not an overlay. */
   .incident-list-more {
-    margin-top: 4px;
+    margin-top: 8px;
+    padding: 2px 0 4px;
     font-size: 0.8em;
     color: var(--secondary-text-color, #727272);
   }
@@ -1030,8 +1070,6 @@ export const styles = css`
     box-sizing: border-box;
     margin: 0 0 4px 0;
     padding: 4px 8px;
-    /* Each row is a snap point, so the list scroll stops on a whole row (#122). */
-    scroll-snap-align: start;
     font: inherit;
     color: var(--primary-text-color, #212121);
     background: transparent;

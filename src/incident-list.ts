@@ -21,7 +21,7 @@ export interface IncidentListRow {
   severity: EmergencyIncident["alert_level"];
   /** Text severity shown to the user, e.g. "Extreme". */
   severityText: string;
-  /** Authority time from the entity, when present. */
+  /** Validated authority time (UTC ISO) from attributes.updated; undefined when missing or invalid. */
   updated: string | undefined;
 }
 
@@ -54,7 +54,28 @@ export function formatIncidentTime(iso: string): string {
   const d = new Date(ms);
   const hh = String(d.getUTCHours()).padStart(2, "0");
   const mm = String(d.getUTCMinutes()).padStart(2, "0");
-  return `${hh}:${mm} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+  return `${hh}:${mm} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()} UTC`;
+}
+
+/**
+ * Validates the authority time (`attributes.updated`). Requires an ISO 8601
+ * date-time with an explicit zone (Z or +hh:mm); never guesses a zone and never
+ * uses the Home Assistant state time. Returns a normalised UTC ISO string.
+ */
+export function authorityTime(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const text = value.trim();
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(?:Z|[+-](\d{2}):(\d{2}))$/i.exec(text);
+  if (!m) return undefined;
+  // Check the input's own Gregorian date first: Date.parse rolls 30 Feb into March.
+  const [year, month, day, hour, minute, second] = m.slice(1, 7).map(Number);
+  const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  const daysInMonth = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  if (month < 1 || month > 12 || day < 1 || day > daysInMonth) return undefined;
+  if (hour > 23 || minute > 59 || second > 59) return undefined;
+  if (m[7] !== undefined && (Number(m[7]) > 23 || Number(m[8]) > 59)) return undefined;
+  const ms = Date.parse(text);
+  return Number.isFinite(ms) ? new Date(ms).toISOString() : undefined;
 }
 
 /** Returns true only when the optional list is explicitly turned on. */
@@ -82,7 +103,7 @@ export function buildIncidentRows(hass: HomeAssistant, entityIds: string[]): Inc
   for (const id of new Set(entityIds)) {
     const entity: HassEntity | undefined = hass.states[id];
     if (!entity) continue;
-    const { latitude, longitude, alert_level, friendly_name } = entity.attributes;
+    const { latitude, longitude, alert_level, friendly_name, updated } = entity.attributes;
     if (typeof latitude !== "number" || typeof longitude !== "number") continue;
 
     const raw = typeof alert_level === "string" ? alert_level.toLowerCase() : "";
@@ -96,7 +117,7 @@ export function buildIncidentRows(hass: HomeAssistant, entityIds: string[]): Inc
       headline: typeof friendly_name === "string" && friendly_name ? friendly_name : id,
       severity,
       severityText: SEVERITY_TEXT[severity],
-      updated: entity.last_updated || entity.last_changed,
+      updated: authorityTime(updated),
     });
   }
   return sortIncidentRows(rows);
@@ -114,7 +135,8 @@ export function renderIncidentList(
   onSelect: (id: string) => void,
   showMoreCue = false,
   locale?: CardLocale,
-  serverTimeZone?: string
+  serverTimeZone?: string,
+  onScroll?: () => void
 ): TemplateResult | typeof nothing {
   if (!isIncidentListEnabled(config)) return nothing;
   const isFrench = french(locale);
@@ -124,7 +146,7 @@ export function renderIncidentList(
   }
 
   return html`
-    <ul class="incident-list" data-incident-list aria-label="Incidents">
+    <ul class="incident-list" data-incident-list aria-label="Incidents" @scroll=${() => onScroll?.()}>
       ${repeat(
         rows,
         (row) => row.id,
@@ -138,16 +160,16 @@ export function renderIncidentList(
             >
               <span class="incident-row-severity">${isFrench ? ({ unknown: "Inconnu", minor: "Mineur", moderate: "Modéré", severe: "Grave", extreme: "Extrême" }[row.severity]) : row.severityText}</span>
               <span class="incident-row-headline" lang=${isFrench ? "en" : ""}>${row.headline}</span>
-              ${row.updated
-                ? html`<time class="incident-row-time" datetime=${row.updated}>${locale && !Number.isNaN(Date.parse(row.updated)) ? cardDate(new Date(row.updated), locale, serverTimeZone) : formatIncidentTime(row.updated)}</time>`
-                : nothing}
+              ${row.updated && !Number.isNaN(Date.parse(row.updated))
+                ? html`<time class="incident-row-time" datetime=${row.updated}>${isFrench ? "Mis à jour " : "Updated "}${locale ? cardDate(new Date(row.updated), locale, serverTimeZone) : formatIncidentTime(row.updated)}</time>`
+                : html`<span class="incident-row-time">${isFrench ? "Heure de mise à jour non disponible" : "Update time not available"}</span>`}
             </button>
           </li>
         `
       )}
     </ul>
     ${showMoreCue
-      ? html`<div class="incident-list-more">${isFrench ? "Autres incidents ci-dessous" : "More incidents below"}</div>`
+      ? html`<div class="incident-list-more" aria-hidden="true">${isFrench ? "Autres incidents ci-dessous" : "More incidents below"}</div>`
       : nothing}
   `;
 }
