@@ -15,7 +15,7 @@ Choose **one** method. Do not register the card twice.
 | [HACS](#hacs-legacy) | Use on older Home Assistant installations that already run HACS. No separate Marketplace add-on is needed on newer versions. |
 | [Manual installation](#manual-installation) | Use if you prefer to install and update the standalone JavaScript file yourself. |
 
-The project declares `2024.1.0` as the minimum for the legacy build in its release metadata. This is not a verified compatibility range. It does not make Marketplace available before 2026.11.
+The project declares `2024.1.0` as the minimum for the legacy build in its release metadata. This is not a verified compatibility range. It does not make Marketplace available before 2026.11. See [Tested versions](#tested-versions) for the versions that were tested.
 
 ### Home Assistant Marketplace (recommended)
 
@@ -70,6 +70,35 @@ Use HACS to update the card until you upgrade to Marketplace. The legacy downloa
 To update manually, replace the JavaScript file with the new release asset. Change a version query string on the existing URL (for example, `?v=2`) to avoid a cached copy, then reload the browser. If you already use a different manual resource path, keep it unless you also move the file.
 
 ---
+
+## Tested versions
+
+The published [v1.2.47 release](https://github.com/troykelly/lovelace-abc-emergency-map/releases/tag/v1.2.47) files were tested on 2026-12-12 in these Home Assistant versions. These are two tested points, **not a supported range or a minimum version**. Other versions were not tested. Later card releases, including the one that adds this section, were not part of this test.
+
+| Home Assistant Core | Frontend | Single JavaScript file | ZIP contents | Viewports |
+| --- | --- | --- | --- | --- |
+| 2026.2.3 | 20260128.6 | Passed | Passed | 390×844 and 1280×900 |
+| 2026.12.0 | 20261125.4 | Passed | Passed | 390×844 and 1280×900 |
+
+The test used headless Chrome 158.0.8127.91 and synthetic incident states. The files (the single `.js`, or the extracted contents of the ZIP) were copied into `www` and registered by hand as a `/local/` JavaScript module resource on a storage-mode dashboard.
+
+A pass means:
+
+- The served files matched the release files.
+- The card showed three markers and at least one polygon, and was listed in the custom card registry.
+- With the first marker focused, **Enter** opened its popup.
+- The visual editor mounted. With the ZIP contents, the separate editor chunk was requested only when the editor was opened.
+
+Each page also logged one unhandled `recorder/info: unknown_command` rejection from the Home Assistant frontend (the recorder was not loaded) and a `favicon.ico` 404.
+
+Not tested: installation or update through Marketplace or HACS (including which release file they select), upgrade from an earlier card version, YAML-mode dashboards, the ABC Emergency integration or live data, map tiles, dark theme, pointer activation of markers, editing or saving in the visual editor, other browsers, the companion apps and Cast.
+
+### Automated checks
+
+The project's [CI workflow](../.github/workflows/ci.yml) uses Node.js 20 and pnpm 9. It does not run Home Assistant.
+
+- The dependency upgrade gate (Dependabot branches only) passed for [#265](https://github.com/troykelly/lovelace-abc-emergency-map/actions/runs/48087314272/job/147551207253) and [#266](https://github.com/troykelly/lovelace-abc-emergency-map/actions/runs/48084887606/job/147542595310).
+- A throwaway pull request, [#182](https://github.com/troykelly/lovelace-abc-emergency-map/pull/182), added the unit test step and a deliberately wrong assertion. Its [hosted Build and Test job failed](https://github.com/troykelly/lovelace-abc-emergency-map/actions/runs/47578888834/job/145858539161) on that assertion, as intended. It was closed without merge. This shows that a failing test fails the check; it does not show that branch protection blocks a merge.
 
 ## Adding the Card to Your Dashboard
 
