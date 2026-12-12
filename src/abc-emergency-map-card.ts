@@ -307,7 +307,7 @@ export class ABCEmergencyMapCard extends LitElement {
           ${this._renderBadge()}
         </div>
         ${this._loadingState === "ready"
-          ? renderIncidentList(this._config, this._incidentRows, (id) => this._selectIncident(id), this._incidentOverflow, this.hass?.locale, this.hass?.config?.time_zone, () => this._measureListOverflow())
+          ? renderIncidentList(this._config, this._incidentRows, (id) => this._selectIncident(id), this._incidentOverflow, this.hass?.locale, this.hass?.config?.time_zone, () => this._measureListOverflow(), (e, id) => this._handleRowKeydown(e, id))
           : ""}
 
         <!-- Live region for screen reader announcements -->
@@ -353,7 +353,7 @@ export class ABCEmergencyMapCard extends LitElement {
       this._map.panTo([latitude, longitude], { animate: false });
     }
     this._openFrom(id, undefined, () => {
-      if (!this._markerManager?.openMarkerPopup(id)) this._incidentManager?.openPolygonPopup(id);
+      return !!(this._markerManager?.openMarkerPopup(id) || this._incidentManager?.openPolygonPopup(id));
     });
   }
 
@@ -361,16 +361,35 @@ export class ABCEmergencyMapCard extends LitElement {
    * Opens a popup and ties its list row or keyboard opener to it. Leaflet closes
    * the previous popup while opening the next one, so the openers stay empty
    * during the open and are bound afterwards to the popup that is then current
-   * (also when it was already open).
+   * (also when it was already open). An open that reports `false` opened
+   * nothing, so the popup already on the map keeps its own openers (#309).
    */
-  private _openFrom(listId: string | undefined, keyboard: (() => HTMLElement | undefined) | undefined, open: () => void): void {
+  private _openFrom(listId: string | undefined, keyboard: (() => HTMLElement | undefined) | undefined, open: () => boolean | void): void {
+    const previous = [this._listOpenerId, this._keyboardOpener, this._openerPopup] as const;
     this._listOpenerId = undefined;
     this._keyboardOpener = undefined;
     this._openerPopup = undefined;
-    open();
+    if (open() === false) {
+      [this._listOpenerId, this._keyboardOpener, this._openerPopup] = previous;
+      return;
+    }
     this._listOpenerId = listId;
     this._keyboardOpener = keyboard;
     this._openerPopup = this._currentPopup();
+  }
+
+  /**
+   * Escape on the list row that opened the live popup closes it (#309). Focus
+   * stays on the row. Any other Escape is left to the page.
+   */
+  private _handleRowKeydown(e: KeyboardEvent, id: string): void {
+    // keyCode 229 marks a key that an input method is still composing.
+    if (e.key !== "Escape" || e.defaultPrevented || e.isComposing || e.keyCode === 229) return;
+    const popup = this._currentPopup();
+    if (!popup || this._openerPopup !== popup || this._listOpenerId !== id) return;
+    e.preventDefault();
+    e.stopPropagation();
+    this._map?.closePopup();
   }
 
   /** The popup on the map. Leaflet keeps map._popup after close, so require the layer to be there. */

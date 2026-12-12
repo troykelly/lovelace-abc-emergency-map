@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.47] - 2026-12-12
+
+### Fixed
+
+- Close the popup that an incident-list row opened when you press Escape on that row. Focus, list scroll and camera stay where they are, and Escape on any other row, or for a popup opened from the map, is left alone (#309).
+- Do not tie a popup that is already open to a list row whose own popup did not open (#309).
+
 ## [1.2.46] - 2026-12-12
 
 ### Fixed
