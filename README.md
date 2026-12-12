@@ -184,6 +184,8 @@ When the map is focused:
 | `Home` | Reset view to fit all content |
 | `Escape` | Close an open incident popup and return focus to its row or marker |
 
+Person, device and incident markers open with `Enter` or `Space`. Each warning polygon has a named keyboard opener that shows a severity label only while it has focus. `Enter` or `Space` on the popup close control, and `Escape`, return focus to the opener you used.
+
 ---
 
 ## Cast Compatibility

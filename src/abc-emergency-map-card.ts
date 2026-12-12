@@ -103,6 +103,8 @@ export class ABCEmergencyMapCard extends LitElement {
   @state() private _incidentOverflow = false;
   /** Entity id of the list row whose details were opened; focus returns to it on close. */
   private _listOpenerId?: string;
+  /** Live getter for the real keyboard opener of the open popup (#307). */
+  private _keyboardOpener?: () => HTMLElement | undefined;
 
   /** Native source index, updated incrementally from HA state_changed events. */
   private _nativeSourceIndex?: NativeGeoLocationSourceIndex;
@@ -349,6 +351,7 @@ export class ABCEmergencyMapCard extends LitElement {
       this._map.panTo([latitude, longitude], { animate: false });
     }
     this._listOpenerId = id;
+    this._keyboardOpener = undefined;
     if (this._markerManager?.openMarkerPopup(id)) return;
     this._incidentManager?.openPolygonPopup(id);
   }
@@ -358,6 +361,17 @@ export class ABCEmergencyMapCard extends LitElement {
     if (!this._map) return;
     this._map.on("popupopen", (e?: { popup?: { getElement?: () => HTMLElement | undefined; isOpen?: () => boolean } }) => {
       this._popupOpen = true;
+      // Space on the close control must close like Enter and click (#307).
+      const closeButton = e?.popup?.getElement?.()?.querySelector<HTMLElement>("a.leaflet-popup-close-button");
+      if (closeButton && !closeButton.dataset.spaceBound) {
+        closeButton.dataset.spaceBound = "1";
+        closeButton.addEventListener("keydown", (event: KeyboardEvent) => {
+          if (event.key !== " " || event.isComposing) return;
+          event.preventDefault();
+          event.stopPropagation();
+          closeButton.click();
+        });
+      }
       // A narrow map has no room for Fit all beside an eligible place popup (#139).
       // Popups without a handoff, such as warnings, never suppress it.
       this._fitPopup = e?.popup;
@@ -367,7 +381,9 @@ export class ABCEmergencyMapCard extends LitElement {
       this._popupOpen = false;
       this._fitPopup = undefined;
       this._map?.getContainer?.()?.classList.remove("fit-control-suppressed");
+      const fromList = this._listOpenerId !== undefined;
       this._restoreListFocus();
+      if (!fromList) this._restoreKeyboardOpener();
     });
   }
 
@@ -385,6 +401,15 @@ export class ABCEmergencyMapCard extends LitElement {
       fitControlCrowdsPopup(this._map as never));
     container.classList.toggle("fit-control-suppressed",
       eligible && isNarrowMap(this._map as never));
+  }
+
+  /** Returns focus to the real marker or warning opener of a keyboard-opened popup (#307). */
+  private _restoreKeyboardOpener(): void {
+    const get = this._keyboardOpener;
+    this._keyboardOpener = undefined;
+    if (!get) return;
+    const el = get();
+    if (el?.isConnected) el.focus({ preventScroll: true });
   }
 
   /** Returns focus to the list row that opened the popup, if it is still rendered. */
@@ -491,7 +516,8 @@ export class ABCEmergencyMapCard extends LitElement {
       // Leaflet keeps map._popup after close, so require the layer to be on the map.
       const popup = (this._map as unknown as { _popup?: { _source?: { getElement?: () => HTMLElement | undefined; getLatLng?: () => LatLng } } })._popup;
       if (!popup || !this._map.hasLayer(popup as unknown as import("leaflet").Layer)) return;
-      const source = popup._source?.getElement?.();
+      const keyboardOpener = this._keyboardOpener?.();
+      const source = keyboardOpener ?? this._incidentManager?.openerFor(popup._source) ?? popup._source?.getElement?.();
       e.preventDefault();
       e.stopPropagation();
       const fromList = this._listOpenerId !== undefined;
@@ -901,6 +927,7 @@ export class ABCEmergencyMapCard extends LitElement {
 
       // Initialize entity marker manager
       this._markerManager = new EntityMarkerManager(this._map);
+      this._markerManager.onKeyboardOpen = (opener) => { this._keyboardOpener = opener; };
 
       // Initialize zone renderer (zones render below markers)
       this._zoneManager = new ZoneManager(this._map, this._config!, this.hass?.locale);
@@ -914,6 +941,7 @@ export class ABCEmergencyMapCard extends LitElement {
 
       // Initialize incident polygon manager for ABC Emergency
       this._incidentManager = new IncidentPolygonManager(this._map, this._config!);
+      this._incidentManager.onKeyboardOpen = (opener) => { this._keyboardOpener = opener; };
 
       this._bindPopupLifecycle();
       localizeLeafletZoom(this.shadowRoot, this.hass?.locale);

@@ -57,6 +57,13 @@ function sourceTime(value?: string): string | undefined {
   return Number.isFinite(date.getTime()) ? date.toISOString() : undefined;
 }
 
+/** Spoken and printed name of an alert level (Australian Warning System). */
+export function alertLevelLabel(level: string, isFrench: boolean): string {
+  const labels: Record<string, string> = { extreme: "Emergency Warning", severe: "Watch and Act", moderate: "Advice", minor: "Information", unknown: "Unknown" };
+  const frenchLabels: Record<string, string> = { extreme: "Alerte d’urgence", severe: "Surveillez la situation et agissez", moderate: "Conseils", minor: "Information", unknown: "Inconnu" };
+  return (isFrench ? frenchLabels[level] ?? "Inconnu" : labels[level] ?? "Unknown");
+}
+
 export function createIncidentPopup(
   id: string,
   headline: string,
