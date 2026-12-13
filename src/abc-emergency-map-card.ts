@@ -430,6 +430,8 @@ export class ABCEmergencyMapCard extends LitElement {
       this._syncFitSuppression();
       // A keyboard open keeps the warning header and Close on screen, also when
       // the page was scrolled down a tall map; a pointer open never scrolls.
+      // Read the opener inside the frame: popupopen fires within open(), before
+      // _openFrom records it.
       requestAnimationFrame(() => revealFocusedMarker(this._map?.getContainer?.(), { scroll: !!this._keyboardOpener }));
     });
     // The marker moves with the camera: judge its visibility again (#129).
@@ -448,7 +450,7 @@ export class ABCEmergencyMapCard extends LitElement {
     });
   }
 
-  /** Shows a hidden focused marker once popup placement and layout are done (#129). */
+  /** Names a hidden focused marker once popup placement and layout are done (#129). */
   private _scheduleFocusReveal(options?: { scroll: boolean }): void {
     requestAnimationFrame(() => revealFocusedMarker(this._map?.getContainer?.(), options));
   }

@@ -397,47 +397,25 @@ export const styles = css`
     scroll-margin-top: calc(var(--header-height, 56px) + 8px);
   }
 
-  /* A tooltip stays at the true place, where it can cover a moved marker. */
-  .leaflet-container:has([data-focus-proxy]) .leaflet-tooltip {
-    visibility: hidden;
-  }
-
-  /* A focused marker shown away from its hidden place (#129) names itself. */
-  .focus-proxy-label {
+  /* The keyboard selection of a hidden marker (#129). A dashed button surface,
+     not a marker: it has no place on the map. */
+  .leaflet-container .focus-selection {
     position: absolute;
-    top: calc(100% + 8px);
-    left: 50%;
-    transform: translateX(-50%);
+    z-index: 900;
     box-sizing: border-box;
-    width: max-content;
-    max-width: 62px;
-    max-height: 26px;
-    overflow: hidden;
-    padding: 1px 3px;
-    border-radius: 3px;
+    margin: 0;
+    min-height: 36px;
+    padding: 4px 8px;
+    border: 2px dashed var(--primary-text-color, #212121);
+    border-radius: 6px;
     background: var(--card-background-color, #fff);
     color: var(--primary-text-color, #212121);
-    font: 600 11px/13px Roboto, system-ui, sans-serif;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+    font: 600 12px/14px Roboto, system-ui, sans-serif;
     text-align: center;
     overflow-wrap: anywhere;
-  }
-
-  /* One line when two do not fit the clear area. */
-  .focus-proxy-label.is-compact {
-    max-height: 15px;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-  }
-
-  /* On the marker itself when no clear area is tall enough for a name below. */
-  .focus-proxy-label.is-over {
-    top: auto;
-    bottom: 0;
-  }
-
-  [data-focus-proxy] .incident-keyboard-opener-chip {
-    box-sizing: border-box;
-    max-width: 62px;
+    cursor: pointer;
+    scroll-margin-top: calc(var(--header-height, 56px) + 8px);
   }
 
   /* Hidden state for markers (zoom-based visibility) */

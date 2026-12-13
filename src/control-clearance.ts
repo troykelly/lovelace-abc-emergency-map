@@ -6,7 +6,7 @@
  * post-open horizontal and vertical clear of the top-left control column.
  */
 
-import { restoreMarkerPlace, revealFocusedMarker } from "./focus-reveal";
+import { removeSelectionControl, revealFocusedMarker } from "./focus-reveal";
 import { refreshPopupCue } from "./incident-popup";
 
 /** Right edge of the top-left zoom/fit control column (x 19..67 at 390px). */
@@ -239,14 +239,14 @@ type FocusMarker = {
  * Replaces Leaflet's autoPanOnFocus (#129): a focused marker is panned into view
  * as before, but never while a popup is open, so keyboard traversal cannot push
  * the popup and its Close control out of the map. A marker that is still hidden
- * is then shown by revealFocusedMarker. Markers that use this must be created
+ * is then named by revealFocusedMarker. Markers that use this must be created
  * with `autoPanOnFocus: false`.
  */
 export function panOnMarkerFocus(map: FocusMap, marker: FocusMarker): void {
   const el = marker.getElement?.();
   if (!el || focusPanBound.has(el)) return;
   focusPanBound.add(el);
-  el.addEventListener("blur", () => restoreMarkerPlace(el));
+  el.addEventListener("blur", () => removeSelectionControl(el));
   el.addEventListener("focus", () => {
     const latlng = marker.getLatLng?.();
     if (map.getContainer?.()?.classList.contains(POPUP_OPEN_CLASS) || !latlng) {

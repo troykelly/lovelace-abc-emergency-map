@@ -19,7 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A warning popup opened near the top of a wide map no longer ends up below the map (#129).
 - Keyboard focus on a map marker no longer moves the map while a popup is open, so the popup and its Close button stay in view (#129).
-- A marker that has keyboard focus is always visible. If the popup, a control, the badge or the map edge hides it, the card shows it in a clear spot with its name, without a map move. It returns to its place when focus leaves (#129).
+- A marker always stays at its geographic place. If the popup, a control, the badge or the map edge hides the marker that has keyboard focus, a separate "Keyboard selection: name" button shows it, without a map move. The button opens the same popup as Enter on the marker (#129).
 - A popup at the minimum width shows the whole warning level without broken words (#129).
 
 ## [1.2.48] - 2026-12-12

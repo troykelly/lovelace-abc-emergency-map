@@ -27,7 +27,7 @@ import {
   type ClearanceMap,
 } from "./control-clearance";
 import { alertLevelLabel, createIncidentPopup, extractIncidentDetails, refreshPopupCue } from "./incident-popup";
-import { FOCUS_NAME_ATTR } from "./focus-reveal";
+import { FOCUS_LABEL_ATTR } from "./focus-reveal";
 import { french } from "./ha-locale";
 import { createElement as createSafeElement } from "./safe-content";
 import { localizeLeafletPopupClose } from "./ha-locale";
@@ -349,13 +349,13 @@ export class IncidentPolygonManager {
         : `${incident.headline}, ${level}, show warning details`);
       el.setAttribute("aria-haspopup", "dialog");
       el.setAttribute("aria-expanded", "false");
-      el.setAttribute(FOCUS_NAME_ATTR, incident.headline);
+      el.setAttribute(FOCUS_LABEL_ATTR, `${isFrench ? "Sélection au clavier : " : "Keyboard selection: "}${incident.headline}`);
       const activate = () => {
         const open = () => { this.openPolygonPopup(id); };
         if (this.onKeyboardOpen) this.onKeyboardOpen(() => this._openers.get(id)?.marker.getElement(), open);
         else open();
       };
-      // Clickable only while focused and visible (see styles): open as Enter does.
+      // Clickable only while focused (see styles): open as Enter does.
       el.addEventListener("click", (event) => {
         event.stopPropagation();
         activate();

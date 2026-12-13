@@ -707,31 +707,52 @@ async function focusState(page: Page) {
     const map = root.querySelector(".map-container")!.getBoundingClientRect();
     const b = el?.getBoundingClientRect();
     const popup = root.querySelector(".leaflet-popup-content-wrapper")?.getBoundingClientRect();
-    const center = card._map.getCenter();
-    // Tooltips ignore the pointer, so a hit test cannot see one over the marker.
-    const tooltipOver = !!b && [...root.querySelectorAll<HTMLElement>(".leaflet-tooltip")].some((tip) => {
-      const t = tip.getBoundingClientRect();
-      // A moved marker is away from its tooltip, so none may show at all.
-      const over = t.left < b.right && t.right > b.left && t.top < b.bottom && t.bottom > b.top;
-      return getComputedStyle(tip).visibility !== "hidden" && (over || el!.hasAttribute("data-focus-proxy"));
+    const control = root.querySelector<HTMLElement>(".focus-selection");
+    const c = control?.getBoundingClientRect();
+    // Every marker stays on its geographic place: compare screen and map position.
+    const container = root.querySelector(".map-container")!.getBoundingClientRect();
+    let drift = 0;
+    (card._map as unknown as { eachLayer: (f: (l: {
+      getElement?: () => HTMLElement | undefined; getLatLng?: () => unknown; options: { icon?: { options: { iconAnchor?: number[] } } };
+    }) => void) => void }).eachLayer((layer) => {
+      const icon = layer.getElement?.();
+      const anchor = layer.options.icon?.options.iconAnchor;
+      if (!icon || !anchor || !layer.getLatLng) return;
+      const at = (card._map as unknown as { latLngToContainerPoint: (l: unknown) => { x: number; y: number } })
+        .latLngToContainerPoint(layer.getLatLng());
+      const box = icon.getBoundingClientRect();
+      drift = Math.max(drift, Math.abs(box.left + anchor[0] - container.left - at.x), Math.abs(box.top + anchor[1] - container.top - at.y));
     });
+    const inWindow = (target: Element | null) => {
+      const t = target?.getBoundingClientRect();
+      return !!t && t.top >= 0 && t.bottom <= window.innerHeight && t.left >= 0 && t.right <= window.innerWidth;
+    };
+    const center = card._map.getCenter();
+    const target = control ?? el;
+    const t = target?.getBoundingClientRect();
+    const attribution = root.querySelector(".leaflet-control-attribution")?.getBoundingClientRect();
     return {
-      tooltipOver,
       marker: !!el?.classList.contains("leaflet-marker-icon"),
       name: el?.getAttribute("aria-label") ?? "",
-      seen: el?.innerText.trim() ?? "",
-      hit: hit(el),
-      inMap: !!b && b.left >= map.left && b.right <= map.right && b.top >= map.top && b.bottom <= map.bottom,
+      selected: control?.textContent ?? "",
+      seen: (target?.innerText ?? "").trim(),
+      // The visible identity of the selection: the control, else the marker itself.
+      hit: hit(target),
+      inMap: !!t && t.left >= map.left && t.right <= map.right && t.top >= map.top && t.bottom <= map.bottom,
+      inWindow: inWindow(target),
+      clearOfAttribution: !c || !attribution || c.right <= attribution.left || c.left >= attribution.right || c.bottom <= attribution.top || c.top >= attribution.bottom,
+      drift: Math.round(drift),
       popup: popup ? [popup.left, popup.top, popup.width, popup.height].map(Math.round) : null,
       closeHit: hit(root.querySelector(".leaflet-popup-close-button")),
       headerHit: hit(root.querySelector(".incident-popup-header")),
+      headerInWindow: inWindow(root.querySelector(".incident-popup-header")) && inWindow(root.querySelector(".leaflet-popup-close-button")),
       camera: [card._map.getZoom(), center.lat.toFixed(5), center.lng.toFixed(5)].join(),
     };
   });
 }
 
-describe("browser contract: visible marker focus (#129)", () => {
-  it.each([320, 390])("keeps every focused marker visible at %spx, with the popup open and closed", async (width) => {
+describe("browser contract: visible keyboard selection (#129)", () => {
+  it.each([320, 390])("names every focused marker at %spx, with the popup open and closed", async (width) => {
     const { page, external } = await openCard(
       { type: "custom:abc-emergency-map-card", entities: ["geo_location.polygon", "geo_location.point", "geo_location.far"], auto_fit: false, default_zoom: 12 },
       3,
@@ -767,7 +788,8 @@ describe("browser contract: visible marker focus (#129)", () => {
       await page.keyboard.press("Enter");
       await new Promise((resolve) => setTimeout(resolve, 800));
       const open = await focusState(page);
-      expect(open, JSON.stringify(open)).toMatchObject({ marker: true, hit: true, inMap: true, closeHit: true, headerHit: true });
+      expect(open, JSON.stringify(open)).toMatchObject({ marker: true, hit: true, inMap: true, closeHit: true, headerHit: true, drift: 0, clearOfAttribution: true });
+      expect(open.selected).toMatch(/^Keyboard selection: /);
       expect(open.seen).not.toBe("");
 
       let markers = 0;
@@ -780,7 +802,7 @@ describe("browser contract: visible marker focus (#129)", () => {
         expect(now.camera).toBe(open.camera);
         if (now.marker) {
           markers++;
-          expect(now, JSON.stringify(now)).toMatchObject({ hit: true, inMap: true, closeHit: true, headerHit: true, tooltipOver: false });
+          expect(now, JSON.stringify(now)).toMatchObject({ hit: true, inMap: true, closeHit: true, headerHit: true, drift: 0, clearOfAttribution: true });
           expect(now.seen).not.toBe("");
         }
       }
@@ -788,7 +810,8 @@ describe("browser contract: visible marker focus (#129)", () => {
 
       await page.keyboard.press("Escape");
       const closed = await focusState(page);
-      expect(closed, JSON.stringify(closed)).toMatchObject({ marker: true, hit: true, inMap: true, popup: null });
+      expect(closed, JSON.stringify(closed)).toMatchObject({ marker: true, hit: true, inMap: true, popup: null, drift: 0 });
+      expect(closed.name).toBe(open.name);
       // Every marker stays reachable and visible after dismissal too.
       for (let i = 0; i < 2; i++) {
         await page.keyboard.press("Tab");
@@ -842,7 +865,7 @@ describe("browser contract: visible marker focus (#129)", () => {
     }
   });
 
-  it("names both markers beside a minimum-width popup", async () => {
+  it("names both selections beside a minimum-width popup", async () => {
     const { page } = await openCard(
       { type: "custom:abc-emergency-map-card", entities: ["geo_location.polygon", "geo_location.far"], auto_fit: false, default_zoom: 12 },
       2,
@@ -870,6 +893,101 @@ describe("browser contract: visible marker focus (#129)", () => {
         expect(now, JSON.stringify(now)).toMatchObject({ marker: true, hit: true, inMap: true, closeHit: true });
         expect(now.seen, JSON.stringify(now)).not.toBe("");
       }
+    } finally {
+      await page.close();
+    }
+  });
+});
+
+describe("browser contract: keyboard selection control (#129)", () => {
+  it("opens the hidden marker's popup from the control and hands focus back to that marker", async () => {
+    const { page } = await openCard(
+      { type: "custom:abc-emergency-map-card", entities: ["geo_location.polygon", "geo_location.far"], auto_fit: false, default_zoom: 12 },
+      2,
+      { width: 390, height: 844 },
+    );
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 800));
+      await page.evaluate(() => {
+        const card = document.querySelector("abc-emergency-map-card") as unknown as HTMLElement & {
+          _map: { setView: (c: [number, number], z: number, o: object) => void };
+        };
+        card._map.setView([10, 10], 12, { animate: false });
+        card.shadowRoot!.querySelector<HTMLElement>(".incident-keyboard-opener")!.focus({ preventScroll: true });
+      });
+      await page.evaluate(() => {
+        const map = (document.querySelector("abc-emergency-map-card") as unknown as { _map: { setView: (c: [number, number], z: number, o: object) => void } })._map;
+        map.setView([10, 10.01], 12, { animate: false });
+      });
+      const hidden = await focusState(page);
+      expect(hidden, JSON.stringify(hidden)).toMatchObject({ marker: true, hit: true, inMap: true, drift: 0, popup: null });
+      const at = await page.evaluate(() => {
+        const b = document.querySelector("abc-emergency-map-card")!.shadowRoot!.querySelector(".focus-selection")!.getBoundingClientRect();
+        return [b.left + b.width / 2, b.top + b.height / 2];
+      });
+      await page.mouse.click(at[0]!, at[1]!);
+      const open = await focusState(page);
+      expect(open.popup, JSON.stringify(open)).not.toBeNull();
+      expect(open.name).toBe(hidden.name);
+      await page.keyboard.press("Escape");
+      const closed = await focusState(page);
+      expect(closed, JSON.stringify(closed)).toMatchObject({ popup: null, name: hidden.name, drift: 0 });
+    } finally {
+      await page.close();
+    }
+  });
+
+  it("keeps the header and Close on screen after a keyboard open low on a tall Sections map", async () => {
+    const { page } = await openCard(
+      { type: "custom:abc-emergency-map-card", entities: ["geo_location.polygon"], auto_fit: false, default_zoom: 12 },
+      1,
+      { width: 390, height: 600 },
+    );
+    try {
+      await page.evaluate(() => {
+        document.body.style.margin = "0";
+        const card = document.querySelector("abc-emergency-map-card") as unknown as HTMLElement & {
+          _map: { setView: (c: [number, number], z: number, o: object) => void; invalidateSize: (o: object) => void };
+        };
+        const style = document.createElement("style");
+        style.textContent = ".map-wrapper { height: 1400px !important }";
+        card.shadowRoot!.appendChild(style);
+        card._map.invalidateSize({ animate: false });
+      });
+      await new Promise((resolve) => setTimeout(resolve, 800));
+      // The opener sits low on the map and at the window top, so the popup opens
+      // above the window unless the keyboard open scrolls the page to it.
+      await page.evaluate(() => {
+        const card = document.querySelector("abc-emergency-map-card") as unknown as HTMLElement & {
+          _map: {
+            getSize: () => { y: number };
+            getCenter: () => unknown;
+            panBy: (p: [number, number], o: object) => void;
+            latLngToContainerPoint: (l: unknown) => { y: number };
+            eachLayer: (f: (l: { getElement?: () => HTMLElement | undefined; getLatLng: () => unknown }) => void) => void;
+          };
+        };
+        const map = card._map;
+        let y = 0;
+        map.eachLayer((l) => {
+          if (l.getElement?.()?.classList.contains("incident-keyboard-opener")) y = map.latLngToContainerPoint(l.getLatLng()).y;
+        });
+        map.panBy([0, y - (map.getSize().y - 200)], { animate: false });
+        const opener = card.shadowRoot!.querySelector<HTMLElement>(".incident-keyboard-opener")!;
+        opener.focus({ preventScroll: true });
+        window.scrollTo(0, window.scrollY + opener.getBoundingClientRect().top - 30);
+      });
+      await focusState(page);
+      await page.keyboard.press("Enter");
+      await new Promise((resolve) => setTimeout(resolve, 800));
+      const open = await focusState(page);
+      expect(open, JSON.stringify(open)).toMatchObject({ marker: true, headerInWindow: true, headerHit: true, closeHit: true, hit: true, inWindow: true, drift: 0 });
+      // Below the sticky Home Assistant header (56px), not only inside the window.
+      const tops = await page.evaluate(() => {
+        const root = document.querySelector("abc-emergency-map-card")!.shadowRoot!;
+        return [".incident-popup-header", ".leaflet-popup-close-button"].map((q) => root.querySelector(q)!.getBoundingClientRect().top);
+      });
+      expect(Math.min(...tops), JSON.stringify(tops)).toBeGreaterThanOrEqual(56);
     } finally {
       await page.close();
     }
