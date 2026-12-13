@@ -16,10 +16,12 @@ const CONTROL_CLASS = "focus-selection";
 /** Room for the focus outline around the marker (px). */
 const RING_PX = 6;
 const STEP_PX = 4;
+/** Cover of the marker's edge that does not hide it (px). */
+const SLIVER_PX = 4;
 /** Space between the control and the area edge (px). */
 const EDGE_PX = 8;
 /** Widths that are tried for the control, widest first (px). */
-const WIDTHS = [260, 200, 160, 120];
+const WIDTHS = [260, 200, 160, 120, 96];
 
 const CHROME = ".leaflet-control";
 const POPUP_SURFACE = ".leaflet-popup-content-wrapper, .leaflet-popup-tip-container";
@@ -33,6 +35,9 @@ const controls = new WeakMap<HTMLElement, HTMLElement>();
 
 const overlaps = (a: Box, b: Box): boolean =>
   a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+
+const inset = (b: Box, by: number): Box =>
+  ({ left: b.left + by, top: b.top + by, right: b.right - by, bottom: b.bottom - by });
 
 function boxes(container: HTMLElement, selector: string): Box[] {
   const found = [
@@ -172,7 +177,7 @@ export function revealFocusedMarker(container: HTMLElement | undefined, { scroll
   const place = drawnBox(el);
   const room = popup ? onScreen(el, map) : map;
   if (place.left >= room.left && place.top >= room.top && place.right <= room.right && place.bottom <= room.bottom
-    && !obstacles.some((o) => overlaps(place, o))) {
+    && !obstacles.some((o) => overlaps(inset(place, RING_PX + SLIVER_PX), o))) {
     if (scroll && !popup) el.scrollIntoView?.({ block: "nearest", inline: "nearest" });
     return;
   }
@@ -181,12 +186,13 @@ export function revealFocusedMarker(container: HTMLElement | undefined, { scroll
   if (!text) return;
   const button = selectionControl(el, text);
   container.appendChild(button);
-  // Clear of everything first. A popup can fill a short map: the control then
-  // sits on its scrolling body, never on its header, Close or actions.
+  // On screen first, then clear of everything. A popup can fill a short window:
+  // the control then sits on its scrolling body, never on its header, Close or
+  // actions.
   const clear = [...obstacles, place];
   const essential = [...boxes(container, `${CHROME}, ${POPUP_ESSENTIALS}`), place];
-  const placed = [clear, essential].some((avoid) =>
-    [onScreen(el, map), map].some((area) => dock(button, container, map, area, avoid)));
+  const placed = [onScreen(el, map), map].some((area) =>
+    [clear, essential].some((avoid) => dock(button, container, map, area, avoid)));
   if (!placed) return button.remove();
   controls.set(el, button);
   el.setAttribute(FOCUS_SELECTED_ATTR, "");

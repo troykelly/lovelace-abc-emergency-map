@@ -92,6 +92,12 @@ describe("revealFocusedMarker", () => {
     expect(marker.hasAttribute(FOCUS_SELECTED_ATTR)).toBe(false);
   });
 
+  it("ignores a sliver of chrome on the edge of the marker", () => {
+    const { container, control } = setup({ left: 58, top: 8 }, { left: 96, top: 0, width: 100, height: 100 });
+    revealFocusedMarker(container);
+    expect(control()).toBeNull();
+  });
+
   it("keeps one control and removes it completely", () => {
     const { container, marker, control } = setup({ left: 100, top: 100 });
     revealFocusedMarker(container);
@@ -126,6 +132,12 @@ describe("revealFocusedMarker", () => {
     expect(document.activeElement).toBe(marker);
   });
 
+  it("narrows the control to fit beside a popup before it covers the popup", () => {
+    const { container, control, popup } = setup({ left: 150, top: 100 }, { left: 108, top: 0, width: 192, height: 300 });
+    revealFocusedMarker(container);
+    expect(apart(control()!.getBoundingClientRect(), popup)).toBe(true);
+  });
+
   it("covers only the popup body when the popup fills the map, never its header or Close", () => {
     const { container, control } = setup({ left: 100, top: 100 }, { left: 0, top: 0, width: 300, height: 300 });
     const header = document.createElement("div");
@@ -136,6 +148,13 @@ describe("revealFocusedMarker", () => {
     const b = control()!.getBoundingClientRect();
     expect(b.top).toBeGreaterThanOrEqual(90);
     expect(b.bottom).toBeLessThanOrEqual(280);
+  });
+
+  it("stays on screen over the popup body rather than in clear map below the window", () => {
+    const { container, control } = setup({ left: 100, top: 100 }, { left: 0, top: 0, width: 300, height: window.innerHeight });
+    container.getBoundingClientRect = () => rect({ left: 0, top: 0, width: 300, height: window.innerHeight * 2 });
+    revealFocusedMarker(container);
+    expect(control()!.getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight);
   });
 
   it("undoes the native focus scroll of the clipped map", () => {

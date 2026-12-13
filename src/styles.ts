@@ -397,6 +397,11 @@ export const styles = css`
     scroll-margin-top: calc(var(--header-height, 56px) + 8px);
   }
 
+  /* The hidden marker's tooltip stays at its place, clipped or under chrome. */
+  .leaflet-container:has([data-focus-selected]) .leaflet-tooltip {
+    visibility: hidden;
+  }
+
   /* The keyboard selection of a hidden marker (#129). A dashed button surface,
      not a marker: it has no place on the map. */
   .leaflet-container .focus-selection {
