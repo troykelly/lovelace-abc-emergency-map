@@ -359,6 +359,7 @@ export const styles = css`
   .leaflet-marker-icon.incident-keyboard-opener:focus,
   .leaflet-marker-icon.incident-keyboard-opener:focus-visible {
     opacity: 1;
+    pointer-events: auto !important;
     outline: 3px solid var(--primary-text-color, #212121);
     outline-offset: 3px;
     border-radius: 8px;
@@ -381,10 +382,62 @@ export const styles = css`
 
   /* Marker keyboard focus: full unclipped outline (#307). */
   .leaflet-marker-icon.entity-marker:focus-visible {
+    z-index: 10000 !important;
     outline: 3px solid var(--primary-text-color, #212121);
     outline-offset: 3px;
     box-shadow: 0 0 0 6px var(--card-background-color, #fff);
     border-radius: 50%;
+  }
+
+  /* Focus scrolling keeps targets below the sticky Home Assistant header (#129). */
+  .incident-popup-scroll,
+  .leaflet-popup a,
+  .leaflet-popup-content-wrapper,
+  .leaflet-marker-icon {
+    scroll-margin-top: calc(var(--header-height, 56px) + 8px);
+  }
+
+  /* A tooltip stays at the true place, where it can cover a moved marker. */
+  .leaflet-container:has([data-focus-proxy]) .leaflet-tooltip {
+    visibility: hidden;
+  }
+
+  /* A focused marker shown away from its hidden place (#129) names itself. */
+  .focus-proxy-label {
+    position: absolute;
+    top: calc(100% + 8px);
+    left: 50%;
+    transform: translateX(-50%);
+    box-sizing: border-box;
+    width: max-content;
+    max-width: 62px;
+    max-height: 26px;
+    overflow: hidden;
+    padding: 1px 3px;
+    border-radius: 3px;
+    background: var(--card-background-color, #fff);
+    color: var(--primary-text-color, #212121);
+    font: 600 11px/13px Roboto, system-ui, sans-serif;
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+
+  /* One line when two do not fit the clear area. */
+  .focus-proxy-label.is-compact {
+    max-height: 15px;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  /* On the marker itself when no clear area is tall enough for a name below. */
+  .focus-proxy-label.is-over {
+    top: auto;
+    bottom: 0;
+  }
+
+  [data-focus-proxy] .incident-keyboard-opener-chip {
+    box-sizing: border-box;
+    max-width: 62px;
   }
 
   /* Hidden state for markers (zoom-based visibility) */
@@ -974,6 +1027,21 @@ export const styles = css`
       max-height: 296px;
       overflow-y: auto;
       overscroll-behavior: contain;
+    }
+  }
+
+  /* Minimum-width popup (#129): the whole warning label fits, word by word, in
+     the first view. Details stay below it in the scroll region. */
+  @container (max-width: 260px) {
+    .incident-popup-title,
+    .incident-popup-header strong {
+      font-size: 12px;
+    }
+
+    .incident-popup .incident-alert-badge {
+      padding: 2px 4px;
+      font-size: 10px;
+      letter-spacing: 0;
     }
   }
 

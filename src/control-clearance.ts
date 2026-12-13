@@ -6,6 +6,9 @@
  * post-open horizontal and vertical clear of the top-left control column.
  */
 
+import { restoreMarkerPlace, revealFocusedMarker } from "./focus-reveal";
+import { refreshPopupCue } from "./incident-popup";
+
 /** Right edge of the top-left zoom/fit control column (x 19..67 at 390px). */
 export const CONTROL_COLUMN_RIGHT_PX = 67;
 /** Clearance kept between the control column and an open popup (px). */
@@ -158,6 +161,8 @@ export function clearControlColumn(map: ClearanceMap, popup: ClearancePopup, { m
   const region = popupEl.querySelector?.(".incident-popup-scroll") as HTMLElement | null | undefined;
   const scrolled = region?.scrollTop ?? 0;
   if (region) region.style.maxHeight = "";
+  // The scroll cue is part of the popup height: show it before measuring.
+  refreshPopupCue(popupEl);
   let popupRect = popupEl.getBoundingClientRect();
   // A hidden Fit all control (#135) has nothing to clear.
   const hidden = !!container.classList?.contains?.("fit-control-suppressed");
@@ -213,6 +218,12 @@ export function clearControlColumn(map: ClearanceMap, popup: ClearancePopup, { m
 
 const focusPanBound = new WeakSet<HTMLElement>();
 
+/** Now, and again once the browser has done its own focus scroll. */
+function revealAfterFocus(map: FocusMap): void {
+  revealFocusedMarker(map.getContainer?.(), { scroll: true });
+  requestAnimationFrame(() => revealFocusedMarker(map.getContainer?.(), { scroll: true }));
+}
+
 type FocusMap = {
   getContainer?: () => HTMLElement | undefined;
   panInside?: (latlng: never, options: object) => unknown;
@@ -227,17 +238,21 @@ type FocusMarker = {
 /**
  * Replaces Leaflet's autoPanOnFocus (#129): a focused marker is panned into view
  * as before, but never while a popup is open, so keyboard traversal cannot push
- * the popup and its Close control out of the map. Markers that use this must be
- * created with `autoPanOnFocus: false`.
+ * the popup and its Close control out of the map. A marker that is still hidden
+ * is then shown by revealFocusedMarker. Markers that use this must be created
+ * with `autoPanOnFocus: false`.
  */
 export function panOnMarkerFocus(map: FocusMap, marker: FocusMarker): void {
   const el = marker.getElement?.();
   if (!el || focusPanBound.has(el)) return;
   focusPanBound.add(el);
+  el.addEventListener("blur", () => restoreMarkerPlace(el));
   el.addEventListener("focus", () => {
-    if (map.getContainer?.()?.classList.contains(POPUP_OPEN_CLASS)) return;
     const latlng = marker.getLatLng?.();
-    if (!latlng) return;
+    if (map.getContainer?.()?.classList.contains(POPUP_OPEN_CLASS) || !latlng) {
+      revealAfterFocus(map);
+      return;
+    }
     const icon = marker.options?.icon?.options;
     const size = (icon?.iconSize ?? [0, 0]) as [number, number];
     const anchor = (icon?.iconAnchor ?? [0, 0]) as [number, number];
@@ -245,5 +260,6 @@ export function panOnMarkerFocus(map: FocusMap, marker: FocusMarker): void {
       paddingTopLeft: anchor,
       paddingBottomRight: [size[0] - anchor[0], size[1] - anchor[1]],
     });
+    revealAfterFocus(map);
   });
 }

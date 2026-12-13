@@ -33,6 +33,7 @@ import { IncidentBadgeTracker, badgeLabel, resolveBadgePosition, type IncidentBa
 import { DEFAULT_SHOW_BADGE, DEFAULT_SHOW_NEW_INDICATOR } from "./types";
 import { clearControlColumn, POPUP_OPEN_CLASS, fitControlCrowdsPopup, isNarrowMap } from "./control-clearance";
 import { refreshPopupCue } from "./incident-popup";
+import { revealFocusedMarker } from "./focus-reveal";
 import { buildIncidentRows, isIncidentListEnabled, renderIncidentList, type IncidentListRow } from "./incident-list";
 import { cardNumber, french, localizeLeafletZoom } from "./ha-locale";
 import { StateUpdateTracker, type StateChangedEventLike } from "./state-update-tracker";
@@ -427,11 +428,17 @@ export class ABCEmergencyMapCard extends LitElement {
       // Popups without a handoff, such as warnings, never suppress it.
       this._fitPopup = e?.popup;
       this._syncFitSuppression();
+      // A keyboard open keeps the warning header and Close on screen, also when
+      // the page was scrolled down a tall map; a pointer open never scrolls.
+      requestAnimationFrame(() => revealFocusedMarker(this._map?.getContainer?.(), { scroll: !!this._keyboardOpener }));
     });
+    // The marker moves with the camera: judge its visibility again (#129).
+    this._map.on("moveend zoomend", () => this._scheduleFocusReveal());
     this._map.on("popupclose", (e?: { popup?: unknown }) => {
       this._popupOpen = false;
       this._fitPopup = undefined;
       this._map?.getContainer?.()?.classList.remove("fit-control-suppressed", POPUP_OPEN_CLASS);
+      this._scheduleFocusReveal({ scroll: true });
       // Another popup closing must not consume the openers of the bound one.
       if (e?.popup && this._openerPopup && e.popup !== this._openerPopup) return;
       this._openerPopup = undefined;
@@ -439,6 +446,11 @@ export class ABCEmergencyMapCard extends LitElement {
       this._restoreListFocus();
       if (!fromList) this._restoreKeyboardOpener();
     });
+  }
+
+  /** Shows a hidden focused marker once popup placement and layout are done (#129). */
+  private _scheduleFocusReveal(options?: { scroll: boolean }): void {
+    requestAnimationFrame(() => revealFocusedMarker(this._map?.getContainer?.(), options));
   }
 
   /**
@@ -1245,6 +1257,7 @@ export class ABCEmergencyMapCard extends LitElement {
     // Fit all suppression first: the clearance maths read the suppressed state (#135).
     this._syncFitSuppression();
     this._placeOpenPopup();
+    this._scheduleFocusReveal();
     // A size change can flip list overflow without a card update (#122).
     this._measureListOverflow();
   }
@@ -1545,6 +1558,9 @@ export class ABCEmergencyMapCard extends LitElement {
       const localBounds = this._incidentManager?.getPolygonBounds(include);
       this._boundsManager.updateFitInputs(localPositions, localBounds, positions, polygonBounds);
     }
+
+    // A redraw can replace the icon of the focused marker (#129).
+    this._scheduleFocusReveal();
   }
 
 

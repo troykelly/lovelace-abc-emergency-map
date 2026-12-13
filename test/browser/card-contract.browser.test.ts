@@ -688,3 +688,182 @@ describe("browser contract: popup placement (#129)", () => {
     }
   });
 });
+
+/** The focused element of the card, and whether a pointer at its centre reaches it. */
+async function focusState(page: Page) {
+  await new Promise((resolve) => setTimeout(resolve, 600));
+  return page.evaluate(() => {
+    const card = document.querySelector("abc-emergency-map-card") as unknown as HTMLElement & {
+      _map: { getCenter: () => { lat: number; lng: number }; getZoom: () => number };
+    };
+    const root = card.shadowRoot!;
+    const el = root.activeElement as HTMLElement | null;
+    const hit = (target: Element | null) => {
+      if (!target) return false;
+      const b = target.getBoundingClientRect();
+      const at = root.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+      return !!at && target.contains(at);
+    };
+    const map = root.querySelector(".map-container")!.getBoundingClientRect();
+    const b = el?.getBoundingClientRect();
+    const popup = root.querySelector(".leaflet-popup-content-wrapper")?.getBoundingClientRect();
+    const center = card._map.getCenter();
+    // Tooltips ignore the pointer, so a hit test cannot see one over the marker.
+    const tooltipOver = !!b && [...root.querySelectorAll<HTMLElement>(".leaflet-tooltip")].some((tip) => {
+      const t = tip.getBoundingClientRect();
+      // A moved marker is away from its tooltip, so none may show at all.
+      const over = t.left < b.right && t.right > b.left && t.top < b.bottom && t.bottom > b.top;
+      return getComputedStyle(tip).visibility !== "hidden" && (over || el!.hasAttribute("data-focus-proxy"));
+    });
+    return {
+      tooltipOver,
+      marker: !!el?.classList.contains("leaflet-marker-icon"),
+      name: el?.getAttribute("aria-label") ?? "",
+      seen: el?.innerText.trim() ?? "",
+      hit: hit(el),
+      inMap: !!b && b.left >= map.left && b.right <= map.right && b.top >= map.top && b.bottom <= map.bottom,
+      popup: popup ? [popup.left, popup.top, popup.width, popup.height].map(Math.round) : null,
+      closeHit: hit(root.querySelector(".leaflet-popup-close-button")),
+      headerHit: hit(root.querySelector(".incident-popup-header")),
+      camera: [card._map.getZoom(), center.lat.toFixed(5), center.lng.toFixed(5)].join(),
+    };
+  });
+}
+
+describe("browser contract: visible marker focus (#129)", () => {
+  it.each([320, 390])("keeps every focused marker visible at %spx, with the popup open and closed", async (width) => {
+    const { page, external } = await openCard(
+      { type: "custom:abc-emergency-map-card", entities: ["geo_location.polygon", "geo_location.point", "geo_location.far"], auto_fit: false, default_zoom: 12 },
+      3,
+      { width, height: 844 },
+    );
+    try {
+      await page.addStyleTag({ content: "body { margin: 0 }" });
+      await page.evaluate(() => {
+        const style = document.createElement("style");
+        style.textContent = ".map-wrapper { height: 300px !important }";
+        const card = document.querySelector("abc-emergency-map-card") as unknown as HTMLElement & {
+          _map: { setView: (c: [number, number], z: number, o: object) => void };
+        };
+        card.shadowRoot!.appendChild(style);
+        setTimeout(() => card._map.setView([-33.71, 150.305], 12, { animate: false }), 500);
+      });
+      await new Promise((resolve) => setTimeout(resolve, 1200));
+      await page.evaluate(() =>
+        document.querySelector("abc-emergency-map-card")!.shadowRoot!.querySelector<HTMLElement>(".map-container")!.focus());
+      // Forward to the warning opener, then open it from the keyboard.
+      for (let i = 0; i < 12; i++) {
+        await page.keyboard.press("Tab");
+        if ((await focusState(page)).name.includes("show warning details")) break;
+      }
+      await page.keyboard.press("Enter");
+      await new Promise((resolve) => setTimeout(resolve, 800));
+      const open = await focusState(page);
+      expect(open, JSON.stringify(open)).toMatchObject({ marker: true, hit: true, inMap: true, closeHit: true, headerHit: true });
+      expect(open.seen).not.toBe("");
+
+      let markers = 0;
+      for (const shift of [false, false, true, true, true]) {
+        if (shift) await page.keyboard.down("Shift");
+        await page.keyboard.press("Tab");
+        if (shift) await page.keyboard.up("Shift");
+        const now = await focusState(page);
+        expect(now.popup, JSON.stringify(now)).toEqual(open.popup);
+        expect(now.camera).toBe(open.camera);
+        if (now.marker) {
+          markers++;
+          expect(now, JSON.stringify(now)).toMatchObject({ hit: true, inMap: true, closeHit: true, headerHit: true, tooltipOver: false });
+          expect(now.seen).not.toBe("");
+        }
+      }
+      expect(markers).toBeGreaterThan(1);
+
+      await page.keyboard.press("Escape");
+      const closed = await focusState(page);
+      expect(closed, JSON.stringify(closed)).toMatchObject({ marker: true, hit: true, inMap: true, popup: null });
+      // Every marker stays reachable and visible after dismissal too.
+      for (let i = 0; i < 2; i++) {
+        await page.keyboard.press("Tab");
+        const now = await focusState(page);
+        if (now.marker) expect(now, JSON.stringify(now)).toMatchObject({ hit: true, inMap: true });
+      }
+      expect(external).toEqual([]);
+    } finally {
+      await page.close();
+    }
+  });
+
+  it("shows the whole warning label of a minimum-width popup without word breaks", async () => {
+    const { page } = await openCard(
+      { type: "custom:abc-emergency-map-card", entities: ["geo_location.point"], default_zoom: 12 },
+      1,
+      { width: 1440, height: 900 },
+    );
+    try {
+      await page.evaluate(() => {
+        const style = document.createElement("style");
+        style.textContent = ":host { display: block; max-width: 224px } .map-wrapper { height: 229px !important }";
+        document.querySelector("abc-emergency-map-card")!.shadowRoot!.appendChild(style);
+        document.body.style.margin = "0";
+      });
+      await new Promise((resolve) => setTimeout(resolve, 1200));
+      await page.evaluate(() =>
+        document.querySelector("abc-emergency-map-card")!.shadowRoot!.querySelector<HTMLElement>(".leaflet-marker-icon")!.focus());
+      await page.keyboard.press("Enter");
+      await placement(page);
+      const label = await page.evaluate(() => {
+        const root = document.querySelector("abc-emergency-map-card")!.shadowRoot!;
+        const region = root.querySelector(".incident-popup-scroll")!.getBoundingClientRect();
+        const badge = root.querySelector(".incident-alert-badge")!;
+        const b = badge.getBoundingClientRect();
+        const text = badge.firstChild as Text;
+        // A word that sits on two lines has more than one client rectangle.
+        const lines = [...text.data.matchAll(/\S+/g)].map((word) => {
+          const range = document.createRange();
+          range.setStart(text, word.index!);
+          range.setEnd(text, word.index! + word[0].length);
+          return range.getClientRects().length;
+        });
+        return { visible: b.top >= region.top - 1 && b.bottom <= region.bottom + 1 && b.right <= region.right + 1, lines };
+      });
+      const settled = await placement(page);
+      expect(label, JSON.stringify({ label, settled })).toEqual({ visible: true, lines: [1, 1] });
+      expect(settled).toMatchObject({ popup: true, close: true, aboveAttribution: true });
+    } finally {
+      await page.close();
+    }
+  });
+
+  it("names both markers beside a minimum-width popup", async () => {
+    const { page } = await openCard(
+      { type: "custom:abc-emergency-map-card", entities: ["geo_location.polygon", "geo_location.far"], auto_fit: false, default_zoom: 12 },
+      2,
+      { width: 1440, height: 900 },
+    );
+    try {
+      await page.evaluate(() => {
+        const style = document.createElement("style");
+        style.textContent = ":host { display: block; max-width: 224px } .map-wrapper { height: 229px !important }";
+        const card = document.querySelector("abc-emergency-map-card") as unknown as HTMLElement & {
+          _map: { setView: (c: [number, number], z: number, o: object) => void };
+        };
+        card.shadowRoot!.appendChild(style);
+        document.body.style.margin = "0";
+        setTimeout(() => card._map.setView([-33.71, 150.305], 12, { animate: false }), 500);
+      });
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      await page.evaluate(() =>
+        document.querySelector("abc-emergency-map-card")!.shadowRoot!.querySelector<HTMLElement>(".incident-keyboard-opener")!.focus());
+      await page.keyboard.press("Enter");
+      await placement(page);
+      for (const key of ["", "Tab"] as const) {
+        if (key) await page.keyboard.press(key);
+        const now = await focusState(page);
+        expect(now, JSON.stringify(now)).toMatchObject({ marker: true, hit: true, inMap: true, closeHit: true });
+        expect(now.seen, JSON.stringify(now)).not.toBe("");
+      }
+    } finally {
+      await page.close();
+    }
+  });
+});
