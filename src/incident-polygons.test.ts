@@ -1057,14 +1057,15 @@ describe("IncidentPolygonManager popup placement (#98 repair)", () => {
     vi.unstubAllGlobals();
   });
 
-  it("keeps the popup in view on re-fit by enabling keepInView", () => {
+  it("leaves placement to the card: no Leaflet keepInView re-pans (#129)", () => {
     const manager = new IncidentPolygonManager({} as never, { type: "custom:abc-emergency-map-card" } as never);
     manager.updatePolygonsForEntities(
       { states: { "geo_location.a": makeEntity("geo_location.a", "Fire A") } } as never,
       ["geo_location.a"]
     );
     expect(popupOptions).toHaveLength(1);
-    expect(popupOptions[0].keepInView).toBe(true);
+    expect(popupOptions[0].keepInView).toBeUndefined();
+    expect(popupOptions[0].autoPan).toBe(false);
   });
 
   it("pads the auto-pan clear of the zoom and fit control column (findings 1-2)", () => {
@@ -1352,7 +1353,7 @@ describe("IncidentPolygonManager popup opens clear of the control column (#98 re
     expect(opts.minWidth as number).toBeLessThanOrEqual(opts.maxWidth as number);
 
     // Earlier repair options stay in place.
-    expect(opts.keepInView).toBe(true);
+    expect(opts.keepInView).toBeUndefined();
     expect(opts.autoPanPaddingTopLeft).toBeDefined();
   });
 });
@@ -1509,9 +1510,9 @@ describe("IncidentPolygonManager autopan top padding by map width (#98 repair na
     expect(opts.autoPan).toBe(false);
   });
 
-  it("does not turn Leaflet popup autoPan off at 1280px (#209)", () => {
+  it("turns Leaflet popup autoPan off at 1280px: one placement owner (#129)", () => {
     const opts = openWithMapWidth(1280);
-    expect(opts.autoPan).not.toBe(false);
+    expect(opts.autoPan).toBe(false);
   });
 });
 

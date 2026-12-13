@@ -12,6 +12,8 @@ export const styles = css`
   ha-card {
     height: 100%;
     overflow: hidden;
+    /* Narrow rules follow the card width, not the viewport (#129). */
+    container-type: inline-size;
     /* Theme-aware CSS custom properties for consistent styling */
     --map-shadow-color: rgba(0, 0, 0, 0.15);
     --map-border-color: var(--divider-color, rgba(0, 0, 0, 0.12));
@@ -126,7 +128,9 @@ export const styles = css`
   .map-wrapper {
     position: relative;
     width: 100%;
-    height: 400px;
+    height: 300px;
+    /* Popups size against the map height with cqh units (#129). */
+    container-type: size;
     /* Own stacking context: Leaflet's panes and controls use z-index 400-1000
        and must not compete with page-level dialogs such as the sensor detail
        modal opened from tile card sensors (see #97). */
@@ -239,7 +243,9 @@ export const styles = css`
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    height: 400px;
+    height: 100%;
+    box-sizing: border-box;
+    overflow: auto;
     gap: 16px;
     color: var(--primary-text-color, #333);
   }
@@ -255,7 +261,9 @@ export const styles = css`
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    height: 400px;
+    height: 100%;
+    box-sizing: border-box;
+    overflow: auto;
     gap: 16px;
     color: var(--error-color, #cc0000);
     padding: 16px;
@@ -351,11 +359,12 @@ export const styles = css`
   .leaflet-marker-icon.incident-keyboard-opener:focus,
   .leaflet-marker-icon.incident-keyboard-opener:focus-visible {
     opacity: 1;
+    pointer-events: auto !important;
     outline: 3px solid var(--primary-text-color, #212121);
     outline-offset: 3px;
     border-radius: 8px;
     box-shadow: 0 0 0 6px var(--card-background-color, #fff);
-    z-index: 10000 !important;
+    z-index: 1000000 !important;
   }
 
   .incident-keyboard-opener-chip {
@@ -373,10 +382,45 @@ export const styles = css`
 
   /* Marker keyboard focus: full unclipped outline (#307). */
   .leaflet-marker-icon.entity-marker:focus-visible {
+    z-index: 1000000 !important;
     outline: 3px solid var(--primary-text-color, #212121);
     outline-offset: 3px;
     box-shadow: 0 0 0 6px var(--card-background-color, #fff);
     border-radius: 50%;
+  }
+
+  /* Focus scrolling keeps targets below the sticky Home Assistant header (#129). */
+  .incident-popup-scroll,
+  .leaflet-popup a,
+  .leaflet-popup-content-wrapper,
+  .leaflet-marker-icon {
+    scroll-margin-top: calc(var(--header-height, 56px) + 8px);
+  }
+
+  /* The hidden marker's tooltip stays at its place, clipped or under chrome. */
+  .leaflet-container:has([data-focus-selected]) .leaflet-tooltip {
+    visibility: hidden;
+  }
+
+  /* The keyboard selection of a hidden marker (#129). A dashed button surface,
+     not a marker: it has no place on the map. */
+  .leaflet-container .focus-selection {
+    position: absolute;
+    z-index: 900;
+    box-sizing: border-box;
+    margin: 0;
+    min-height: 36px;
+    padding: 4px 8px;
+    border: 2px dashed var(--primary-text-color, #212121);
+    border-radius: 6px;
+    background: var(--card-background-color, #fff);
+    color: var(--primary-text-color, #212121);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+    font: 600 12px/14px Roboto, system-ui, sans-serif;
+    text-align: center;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+    scroll-margin-top: calc(var(--header-height, 56px) + 8px);
   }
 
   /* Hidden state for markers (zoom-based visibility) */
@@ -798,7 +842,9 @@ export const styles = css`
   /* One native scrolling region (#135): default chaining at both ends, no wheel handler,
      separate gutter so the scrollbar never sits under the Close control. */
   .incident-popup-scroll {
-    max-height: 264px;
+    /* 140px holds the margins, scroll cue, tip, badge and attribution (#129). */
+    max-height: 264px; /* Browsers without cqh units. */
+    max-height: min(264px, max(64px, calc(100cqh - 140px)));
     margin: 0;
     margin-right: 30px;
     overflow-y: auto;
@@ -934,7 +980,7 @@ export const styles = css`
 
   /* Compact narrow incident popup (#116): less spacing, no field hidden, so a
      polygon boundary stays visible below it on a phone. */
-  @media (max-width: 480px) {
+  @container (max-width: 480px) {
     .incident-popup {
       font-size: 12px;
       line-height: 1.3;
@@ -964,6 +1010,21 @@ export const styles = css`
       max-height: 296px;
       overflow-y: auto;
       overscroll-behavior: contain;
+    }
+  }
+
+  /* Minimum-width popup (#129): the whole warning label fits, word by word, in
+     the first view. Details stay below it in the scroll region. */
+  @container (max-width: 260px) {
+    .incident-popup-title,
+    .incident-popup-header strong {
+      font-size: 12px;
+    }
+
+    .incident-popup .incident-alert-badge {
+      padding: 2px 4px;
+      font-size: 10px;
+      letter-spacing: 0;
     }
   }
 
@@ -1046,33 +1107,33 @@ export const styles = css`
    * RESPONSIVE DESIGN
    * ============================================ */
 
-  /* Responsive map height based on container size */
-  @media (max-height: 500px) {
-    .map-wrapper,
-    .loading-container,
-    .error-container {
-      height: 250px;
-    }
+  /* Sections and panel views (#129): the map is 300px at auto height and takes
+     the spare space that HA assigns. Other content stays reachable. */
+  :host([layout="grid"]),
+  :host([layout="panel"]) {
+    height: 100%;
   }
 
-  @media (min-height: 501px) and (max-height: 700px) {
-    .map-wrapper,
-    .loading-container,
-    .error-container {
-      height: 350px;
-    }
+  :host([layout="grid"]) ha-card,
+  :host([layout="panel"]) ha-card {
+    display: flex;
+    flex-direction: column;
+    overflow: auto;
   }
 
-  @media (min-height: 701px) {
-    .map-wrapper,
-    .loading-container,
-    .error-container {
-      height: 400px;
-    }
+  :host([layout="grid"]) ha-card > *,
+  :host([layout="panel"]) ha-card > * {
+    flex-shrink: 0;
+  }
+
+  :host([layout="grid"]) .map-wrapper,
+  :host([layout="panel"]) .map-wrapper {
+    flex: 1 1 300px;
+    min-height: 200px;
   }
 
   /* Mobile-specific adjustments */
-  @media (max-width: 480px) {
+  @container (max-width: 480px) {
     .card-header {
       padding: 12px 12px 0;
       font-size: 1em;
@@ -1095,7 +1156,7 @@ export const styles = css`
   }
 
   /* Tablet adjustments */
-  @media (min-width: 481px) and (max-width: 768px) {
+  @container (min-width: 481px) and (max-width: 768px) {
     .card-header {
       padding: 14px 14px 0;
     }

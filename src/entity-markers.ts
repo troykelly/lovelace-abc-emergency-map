@@ -15,10 +15,11 @@ import type {
 } from "./types";
 import { DOMAIN_COLORS, DOMAIN_ICONS, getSeverityColor } from "./types";
 import { createElement as createSafeElement, finiteNumber, safeUrl } from "./safe-content";
-import { clearControlColumn, popupAutoPanOptions } from "./control-clearance";
+import { clearControlColumn, panOnMarkerFocus, popupAutoPanOptions } from "./control-clearance";
 import { alertLevelLabel, createIncidentPopup, extractIncidentDetails, refreshPopupCue } from "./incident-popup";
 import { cardNumber, french, localizeLeafletPopupClose, type CardLocale } from "./ha-locale";
 import { bindHandoffFit, createMapHandoff } from "./map-handoff";
+import { FOCUS_LABEL_ATTR } from "./focus-reveal";
 
 /** Domains that support location tracking */
 const LOCATION_DOMAINS: MarkerEntityDomain[] = [
@@ -634,6 +635,7 @@ export class EntityMarkerManager {
       const iconElement = existingMarker.getElement();
       if (iconElement) syncMarkerFocus(iconElement);
       this._decorateOpener(data.entityId, existingMarker, data);
+      panOnMarkerFocus(this._map as never, existingMarker as never);
 
       // Refresh tooltip content as HA registry names can change without changing
       // the entity ID (for example, after a user rename).
@@ -649,7 +651,7 @@ export class EntityMarkerManager {
     } else {
       // Create new marker
       const icon = this._createIcon(data);
-      const marker = L.marker(position, { icon })
+      const marker = L.marker(position, { icon, autoPanOnFocus: false })
         .bindPopup(createPopupContent(data, this._colorConfig, this._locale, this._serverTimeZone), {
           // Same width cap and minimum as the polygon popup (incident-polygons.ts
           // POPUP_MAX_WIDTH / minWidth), so the marker popup stays inside a 390px map (#202).
@@ -679,6 +681,7 @@ export class EntityMarkerManager {
 
       this._markers.set(data.entityId, marker);
       this._decorateOpener(data.entityId, marker, data);
+      panOnMarkerFocus(this._map as never, marker as never);
       marker.on("popupopen", () => marker.getElement()?.setAttribute("aria-expanded", "true"));
       marker.on("popupclose", () => marker.getElement()?.setAttribute("aria-expanded", "false"));
       this._popupKeys.set(data.entityId, popupKey(data, this._colorConfig, this._locale, this._serverTimeZone));
@@ -698,6 +701,7 @@ export class EntityMarkerManager {
     const action = isFrench ? "afficher les détails" : "show details";
     el.setAttribute("aria-label", [data.name, kind, action].filter(Boolean).join(", "));
     el.setAttribute("aria-haspopup", "dialog");
+    el.setAttribute(FOCUS_LABEL_ATTR, `${isFrench ? "Sélection au clavier : " : "Keyboard selection: "}${data.name}`);
     if (!el.hasAttribute("aria-expanded")) el.setAttribute("aria-expanded", "false");
     if (el.dataset.keyboardOpener === "1") return;
     el.dataset.keyboardOpener = "1";

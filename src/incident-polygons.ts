@@ -23,9 +23,11 @@ import {
   refreshPopupSize,
   isNarrowMap,
   popupAutoPanOptions,
+  panOnMarkerFocus,
   type ClearanceMap,
 } from "./control-clearance";
 import { alertLevelLabel, createIncidentPopup, extractIncidentDetails, refreshPopupCue } from "./incident-popup";
+import { FOCUS_LABEL_ATTR } from "./focus-reveal";
 import { french } from "./ha-locale";
 import { createElement as createSafeElement } from "./safe-content";
 import { localizeLeafletPopupClose } from "./ha-locale";
@@ -337,7 +339,9 @@ export class IncidentPolygonManager {
       zIndexOffset: -500,
       interactive: false,
       alt: "",
+      autoPanOnFocus: false,
     }).addTo(this._map);
+    panOnMarkerFocus(this._map as never, marker as never);
     const el = marker.getElement();
     if (el) {
       el.setAttribute("aria-label", isFrench
@@ -345,13 +349,22 @@ export class IncidentPolygonManager {
         : `${incident.headline}, ${level}, show warning details`);
       el.setAttribute("aria-haspopup", "dialog");
       el.setAttribute("aria-expanded", "false");
+      el.setAttribute(FOCUS_LABEL_ATTR, `${isFrench ? "Sélection au clavier : " : "Keyboard selection: "}${incident.headline}`);
+      const activate = () => {
+        const open = () => { this.openPolygonPopup(id); };
+        if (this.onKeyboardOpen) this.onKeyboardOpen(() => this._openers.get(id)?.marker.getElement(), open);
+        else open();
+      };
+      // Clickable only while focused (see styles): open as Enter does.
+      el.addEventListener("click", (event) => {
+        event.stopPropagation();
+        activate();
+      });
       el.addEventListener("keydown", (event: KeyboardEvent) => {
         if (event.isComposing || (event.key !== "Enter" && event.key !== " ")) return;
         event.preventDefault();
         event.stopPropagation();
-        const open = () => { this.openPolygonPopup(id); };
-        if (this.onKeyboardOpen) this.onKeyboardOpen(() => this._openers.get(id)?.marker.getElement(), open);
-        else open();
+        activate();
       });
     }
     return marker;
@@ -929,7 +942,7 @@ export class IncidentPolygonManager {
         refreshPopupSize(map, e.popup);
         const bounds = (layer as Layer & { getBounds?: () => PolygonBounds }).getBounds?.();
         if (!this._reopening && keepPolygonContext(map, e.popup, bounds)) return;
-        this._clearControlColumn(e.popup);
+        this._clearControlColumn(e.popup, this._reopening);
       }
     );
 
@@ -941,18 +954,12 @@ export class IncidentPolygonManager {
         maxWidth: POPUP_MAX_WIDTH,
         minWidth: 200,
         className: "incident-popup-container",
-        // Keep an open popup on screen when the map re-fits or zooms (#97/#98
-        // repair). Leaflet re-pans it on every moveend while it is open.
-        keepInView: true,
         // Clear the top-left zoom and fit control column (x 19..67 at 390px) and
-        // the map edges, so the popup never sits under the controls.
+        // the map edges, so the popup never sits under the controls. Leaflet's
+        // autoPan and keepInView stay off (#129): the post-open pan in
+        // _clearControlColumn owns placement. No open-time offset: the popup tip
+        // stays on the clicked point (#98 r3, finding 2).
         ...popupAutoPanOptions(this._map as unknown as ClearanceMap),
-        // Narrow width only (#209): Leaflet's autoPan re-pans the popup on
-        // moveend and undoes the card's vertical clear (clearFitControlVertically).
-        // Desktop keeps autoPan on.
-                // No open-time offset: the popup tip stays on the clicked point. The
-        // control column is cleared by the auto-pan padding above and by the
-        // post-open pan in _clearControlColumn (#98 r3, finding 2).
       }
     );
   }
@@ -961,8 +968,8 @@ export class IncidentPolygonManager {
    * Shared control-column clearance (#202): the same autopan options and
    * post-open clear that marker popups use. See control-clearance.ts.
    */
-  private _clearControlColumn(popup: { getElement?: () => HTMLElement | undefined }): void {
-    clearControlColumn(this._map as unknown as ClearanceMap, popup);
+  private _clearControlColumn(popup: { getElement?: () => HTMLElement | undefined }, minimal: boolean): void {
+    clearControlColumn(this._map as unknown as ClearanceMap, popup, { minimal });
   }
 
   /**

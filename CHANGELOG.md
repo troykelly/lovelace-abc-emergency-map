@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.49] - 2026-12-12
+
+### Changed
+
+- The card layout now follows the card width, not the browser window. The default map is 300 px (before: 250, 350 or 400 px by window height). In Sections and panel views the map fills the space that Home Assistant assigns, at least 200 px (#129).
+- The card gives Sections view grid options (full width, automatic height) and a masonry size estimate that matches its title and incident list. A long incident popup scrolls inside the map and stays clear of the Fit all control (#129).
+- The card now places an open popup with one pan, and Leaflet's automatic popup panning is off. A popup no longer follows the map back after you drag it away (#129).
+
+### Fixed
+
+- A warning popup opened near the top of a wide map no longer ends up below the map (#129).
+- Keyboard focus on a map marker no longer moves the map while a popup is open, so the popup and its Close button stay in view (#129).
+- A marker always stays at its geographic place. If the popup, a control, the badge or the map edge hides the marker that has keyboard focus, a separate "Keyboard selection: name" button shows it, without a map move. The button opens the same popup as Enter on the marker (#129).
+- A popup at the minimum width shows the whole warning level without broken words (#129).
+
 ## [1.2.48] - 2026-12-12
 
 ### Changed

@@ -109,6 +109,8 @@ function createFitControl(onClick: (all: boolean) => void, config: ABCEmergencyM
  * Manages map bounds fitting and provides fit-to-entities control.
  */
 export class BoundsManager {
+  /** Called when the camera move of a fit ends (#129). */
+  public onFitEnd?: () => void;
   private _map: LeafletMap;
   private _config: ABCEmergencyMapCardConfig;
   private _locale?: CardLocale;
@@ -368,7 +370,12 @@ export class BoundsManager {
         this._programmaticFit = false;
       }
     };
-    this._map.once("moveend", clearProgrammaticFit);
+    this._map.once("moveend", () => {
+      // A fit that did not move leaves this listener for a later user pan: skip that.
+      const fitEnded = token === this._fitToken && this._programmaticFit;
+      clearProgrammaticFit();
+      if (fitEnded) this.onFitEnd?.();
+    });
     // A zero-distance view may not emit moveend; don't suppress later input.
     if (this._programmaticFitTimer !== undefined) {
       window.clearTimeout(this._programmaticFitTimer);
