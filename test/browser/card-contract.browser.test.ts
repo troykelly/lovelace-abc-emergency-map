@@ -86,6 +86,19 @@ const STATES = {
     { source: undefined, alert_level: undefined, gps_accuracy: 20 },
   ),
   "person.alex": entityState("person.alex", "Alex", -33.55, 150.55, { source: undefined, alert_level: undefined }),
+  "geo_location.polygon": entityState("geo_location.polygon", "Polygon Fire", -33.71, 150.305, {
+    alert_text: "You are in danger. Act now to protect your life. ".repeat(6),
+    geojson: {
+      type: "Polygon",
+      coordinates: [[[150.28, -33.69], [150.33, -33.69], [150.33, -33.73], [150.28, -33.73], [150.28, -33.69]]],
+    },
+  }),
+  "geo_location.far": entityState("geo_location.far", "Far Flood", -33.95, 150.9),
+  "geo_location.point": entityState("geo_location.point", "Point Fire", -33.71, 150.305, {
+    agency: "NSW Rural Fire Service",
+    status: "Out of control",
+    alert_text: "You are in danger. Act now to protect your life. ".repeat(6),
+  }),
 };
 
 let server: Server;
@@ -530,6 +543,145 @@ describe("browser contract: first open on a short card (#298)", () => {
       expect(first.bottomGap).toBeGreaterThanOrEqual(0);
       expect(first.attributionGap).toBeGreaterThanOrEqual(0);
       expect(await open()).toEqual(first);
+      expect(external).toEqual([]);
+    } finally {
+      await page.close();
+    }
+  });
+});
+
+/** Popup geometry relative to the map, after every pan has settled. */
+async function placement(page: Page) {
+  await new Promise((resolve) => setTimeout(resolve, 1200));
+  return page.evaluate(() => {
+    const root = document.querySelector("abc-emergency-map-card")!.shadowRoot!;
+    const map = root.querySelector(".map-container")!.getBoundingClientRect();
+    const popup = root.querySelector(".leaflet-popup-content-wrapper")!.getBoundingClientRect();
+    const close = root.querySelector(".leaflet-popup-close-button")!.getBoundingClientRect();
+    const attribution = root.querySelector(".leaflet-control-attribution")!.getBoundingClientRect();
+    const inside = (b: DOMRect) =>
+      b.top >= map.top - 1 && b.left >= map.left - 1 && b.right <= map.right + 1 && b.bottom <= map.bottom + 1;
+    return {
+      popup: inside(popup),
+      close: inside(close),
+      aboveAttribution: popup.bottom <= attribution.top,
+      rect: [Math.round(popup.left - map.left), Math.round(popup.top - map.top), Math.round(popup.width), Math.round(popup.height)],
+    };
+  });
+}
+
+/** Opens the polygon fixture in a card of the given size. */
+async function openPolygonCard(width: number) {
+  const opened = await openCard(
+    { type: "custom:abc-emergency-map-card", entities: ["geo_location.polygon", "geo_location.far"], auto_fit: false, default_zoom: 12 },
+    2,
+    { width, height: 900 },
+  );
+  await opened.page.addStyleTag({ content: "body { margin: 0 } abc-emergency-map-card { display: block; max-width: 498px }" });
+  // The 300px map of the live 1440px Sections card, where the competing pans failed.
+  await opened.page.evaluate(() => {
+    const style = document.createElement("style");
+    style.textContent = ".map-wrapper { height: 300px !important }";
+    document.querySelector("abc-emergency-map-card")!.shadowRoot!.appendChild(style);
+  });
+  await new Promise((resolve) => setTimeout(resolve, 800));
+  return opened;
+}
+
+describe("browser contract: popup placement (#129)", () => {
+  // Click points in map pixels. (165, 59) is the live 1440px sequence: left of centre, near the top.
+  it.each([[165, 59], [120, 45], [450, 59], [250, 150], [250, 270]])(
+    "keeps a wide polygon popup inside the map when clicked at %s,%s", async (x, y) => {
+    const { page, external } = await openPolygonCard(1440);
+    try {
+      // Put the polygon's middle at the requested height, then click it there.
+      const point = await page.evaluate((tx: number, ty: number) => {
+        const card = document.querySelector("abc-emergency-map-card") as unknown as HTMLElement & {
+          _map: { setView: (c: [number, number], z: number, o: object) => void; panBy: (o: [number, number], p: object) => void };
+        };
+        const root = card.shadowRoot!;
+        card._map.setView([-33.71, 150.305], 12, { animate: false });
+        const map = root.querySelector(".map-container")!.getBoundingClientRect();
+        const middle = () => {
+          const b = root.querySelector("path.leaflet-interactive")!.getBoundingClientRect();
+          return { x: b.left + b.width / 2, y: b.top + b.height / 2 };
+        };
+        card._map.panBy([Math.round(middle().x - (map.left + tx)), Math.round(middle().y - (map.top + ty))], { animate: false });
+        return { x: map.left + tx, y: map.top + ty };
+      }, x, y);
+      await page.mouse.click(point.x, point.y);
+      const settled = await placement(page);
+      expect(settled, JSON.stringify(settled)).toMatchObject({ popup: true, close: true, aboveAttribution: true });
+      expect(external).toEqual([]);
+    } finally {
+      await page.close();
+    }
+  });
+
+  it.each([
+    [320, 190], [320, 230], [498, 190], [498, 230], [498, 300],
+  ])("keeps a point incident popup and its scroll cue inside a %sx%s map", async (width, height) => {
+    const { page } = await openCard(
+      { type: "custom:abc-emergency-map-card", entities: ["geo_location.point"], default_zoom: 12 },
+      1,
+      { width: 1440, height: 900 },
+    );
+    try {
+      await page.evaluate((w: number, h: number) => {
+        const style = document.createElement("style");
+        style.textContent = `:host { display: block; max-width: ${w}px } .map-wrapper { height: ${h}px !important }`;
+        document.querySelector("abc-emergency-map-card")!.shadowRoot!.appendChild(style);
+        document.body.style.margin = "0";
+      }, width, height);
+      await new Promise((resolve) => setTimeout(resolve, 1200));
+      await page.evaluate(() =>
+        document.querySelector("abc-emergency-map-card")!.shadowRoot!.querySelector<HTMLElement>(".leaflet-marker-icon")!.focus());
+      await page.keyboard.press("Enter");
+      const settled = await placement(page);
+      expect(settled, JSON.stringify(settled)).toMatchObject({ popup: true, close: true, aboveAttribution: true });
+    } finally {
+      await page.close();
+    }
+  });
+
+  it("keeps an open popup inside a wide map after a zoom", async () => {
+    const { page } = await openPolygonCard(1440);
+    try {
+      await page.evaluate(() =>
+        document.querySelector("abc-emergency-map-card")!.shadowRoot!.querySelector<HTMLElement>(".incident-keyboard-opener")!.focus());
+      await page.keyboard.press("Enter");
+      await placement(page);
+      for (const control of [".leaflet-control-zoom-in", ".leaflet-control-zoom-out", ".leaflet-control-zoom-out"]) {
+        await page.evaluate((selector: string) =>
+          document.querySelector("abc-emergency-map-card")!.shadowRoot!.querySelector<HTMLElement>(selector)!.click(), control);
+        const settled = await placement(page);
+        expect(settled, `${control} ${JSON.stringify(settled)}`).toMatchObject({ popup: true, close: true, aboveAttribution: true });
+      }
+    } finally {
+      await page.close();
+    }
+  });
+
+  it("keeps a narrow popup and its Close in the map while Tab traverses markers", async () => {
+    const { page, external } = await openPolygonCard(320);
+    try {
+      const opener = await page.evaluateHandle(
+        () => document.querySelector("abc-emergency-map-card")!.shadowRoot!.querySelector<HTMLElement>(".incident-keyboard-opener")!,
+      );
+      await (opener as import("puppeteer-core").ElementHandle<HTMLElement>).focus();
+      await page.keyboard.press("Enter");
+      const before = await placement(page);
+      expect(before, JSON.stringify(before)).toMatchObject({ popup: true, close: true });
+      const visited: string[] = [];
+      for (let i = 0; i < 6; i++) {
+        await page.keyboard.press("Tab");
+        visited.push(await page.evaluate(() =>
+          document.querySelector("abc-emergency-map-card")!.shadowRoot!.activeElement?.getAttribute("class") ?? ""));
+        const now = await placement(page);
+        expect(now.rect, `Tab ${i + 1}: ${visited.join(" | ")}`).toEqual(before.rect);
+      }
+      // Traversal still reaches the other marker: focus is not trapped.
+      expect(visited.join(" ")).toContain("entity-marker");
       expect(external).toEqual([]);
     } finally {
       await page.close();

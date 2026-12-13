@@ -468,9 +468,9 @@ describe("marker popup control-column clearance (#202)", () => {
     expect(captured.popupOptions?.className).toBe("incident-popup-container");
   });
 
-  it("does not turn marker popup autoPan off at 1280px", () => {
+  it("turns marker popup autoPan off at 1280px: one placement owner (#129)", () => {
     const captured = bindMarkerAtWidth(1280);
-    expect(captured.popupOptions?.autoPan).not.toBe(false);
+    expect(captured.popupOptions?.autoPan).toBe(false);
   });
 
   it("runs the shared control clear on the marker popupopen event", async () => {

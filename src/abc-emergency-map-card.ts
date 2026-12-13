@@ -31,7 +31,7 @@ import { HistoryTrailManager } from "./history-trails";
 import { IncidentPolygonManager } from "./incident-polygons";
 import { IncidentBadgeTracker, badgeLabel, resolveBadgePosition, type IncidentBadgeState } from "./incident-badge";
 import { DEFAULT_SHOW_BADGE, DEFAULT_SHOW_NEW_INDICATOR } from "./types";
-import { clearControlColumn, fitControlCrowdsPopup, isNarrowMap } from "./control-clearance";
+import { clearControlColumn, POPUP_OPEN_CLASS, fitControlCrowdsPopup, isNarrowMap } from "./control-clearance";
 import { refreshPopupCue } from "./incident-popup";
 import { buildIncidentRows, isIncidentListEnabled, renderIncidentList, type IncidentListRow } from "./incident-list";
 import { cardNumber, french, localizeLeafletZoom } from "./ha-locale";
@@ -341,7 +341,7 @@ export class ABCEmergencyMapCard extends LitElement {
   /**
    * Opens the details of an incident chosen from the list (#122). Focus moves to
    * the matching marker or polygon, then its popup opens. Move the incident
-   * into view first: Leaflet cannot auto-pan a popup whose anchor is offscreen.
+   * into view first, so the popup anchor is on screen.
    */
   private _selectIncident(id: string): void {
     const entity = this.hass?.states[id];
@@ -351,7 +351,7 @@ export class ABCEmergencyMapCard extends LitElement {
       Number.isFinite(latitude) && Number.isFinite(longitude) &&
       !this._map.getBounds().contains([latitude, longitude])) {
       // A synchronous move makes the popup anchor visible before Leaflet measures
-      // its dimensions; the popup's own autoPan then clears the map edges.
+      // the popup; its post-open placement then clears the map edges.
       this._map.panTo([latitude, longitude], { animate: false });
     }
     this._openFrom(id, undefined, () => {
@@ -403,8 +403,15 @@ export class ABCEmergencyMapCard extends LitElement {
   /** Keeps basemap announcements in the accessibility tree while giving popups visual priority. */
   private _bindPopupLifecycle(): void {
     if (!this._map) return;
+    // A zoom or re-fit moves the popup with its anchor: restore it once (#98, #129).
+    // Narrow maps keep the camera the user zoomed to, as before (#209).
+    this._map.on("zoomend", () => {
+      if (this._map && !isNarrowMap(this._map as never)) this._placeOpenPopup();
+    });
     this._map.on("popupopen", (e?: { popup?: { getElement?: () => HTMLElement | undefined; isOpen?: () => boolean } }) => {
       this._popupOpen = true;
+      // Marker focus must not pan the map under an open popup (#129).
+      this._map?.getContainer?.()?.classList.add(POPUP_OPEN_CLASS);
       // Space on the close control must close like Enter and click (#307).
       const closeButton = e?.popup?.getElement?.()?.querySelector<HTMLElement>("a.leaflet-popup-close-button");
       if (closeButton && !closeButton.dataset.spaceBound) {
@@ -424,7 +431,7 @@ export class ABCEmergencyMapCard extends LitElement {
     this._map.on("popupclose", (e?: { popup?: unknown }) => {
       this._popupOpen = false;
       this._fitPopup = undefined;
-      this._map?.getContainer?.()?.classList.remove("fit-control-suppressed");
+      this._map?.getContainer?.()?.classList.remove("fit-control-suppressed", POPUP_OPEN_CLASS);
       // Another popup closing must not consume the openers of the bound one.
       if (e?.popup && this._openerPopup && e.popup !== this._openerPopup) return;
       this._openerPopup = undefined;
@@ -571,7 +578,7 @@ export class ABCEmergencyMapCard extends LitElement {
       this._map.closePopup();
       // A list opener is restored by popupclose; otherwise return to the opener marker.
       if (!fromList && source?.isConnected) {
-        // The popup's autopan can push a low marker out of the map; bring it back
+        // The popup's placement pan can push a low marker out of the map; bring it back
         // before focus so the focused opener stays visible. Only this path moves the camera.
         const ll = popup._source?.getLatLng?.();
         if (ll && !this._map.getBounds().contains(ll)) this._map.panInside(ll, { padding: [24, 24], animate: false });
@@ -982,6 +989,7 @@ export class ABCEmergencyMapCard extends LitElement {
       // Initialize bounds manager for auto-fit functionality
       this._boundsManager = new BoundsManager(this._map, this._config!, this.hass?.locale);
       this._boundsManager.addFitControl();
+      this._boundsManager.onFitEnd = () => this._placeOpenPopup();
 
       // Initialize history trail manager (renders below markers)
       this._historyManager = new HistoryTrailManager(this._map, this._config!);
@@ -1236,15 +1244,23 @@ export class ABCEmergencyMapCard extends LitElement {
     this._lastInvalidatedSize = key;
     // Fit all suppression first: the clearance maths read the suppressed state (#135).
     this._syncFitSuppression();
-    this._map.eachLayer?.((layer) => {
+    this._placeOpenPopup();
+    // A size change can flip list overflow without a card update (#122).
+    this._measureListOverflow();
+  }
+
+  /**
+   * Restores an open popup after a resize or an automatic re-fit. The chosen
+   * camera moves only as far as needed to keep the popup safe (#129).
+   */
+  private _placeOpenPopup(): void {
+    this._map?.eachLayer?.((layer) => {
       const popup = layer.getPopup?.();
       if (popup?.isOpen()) {
-        clearControlColumn(this._map!, popup);
+        clearControlColumn(this._map!, popup, { minimal: true });
         refreshPopupCue(popup.getElement?.());
       }
     });
-    // A size change can flip list overflow without a card update (#122).
-    this._measureListOverflow();
   }
 
   /**
