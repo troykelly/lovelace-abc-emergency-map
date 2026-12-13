@@ -364,7 +364,7 @@ export const styles = css`
     outline-offset: 3px;
     border-radius: 8px;
     box-shadow: 0 0 0 6px var(--card-background-color, #fff);
-    z-index: 10000 !important;
+    z-index: 1000000 !important;
   }
 
   .incident-keyboard-opener-chip {
@@ -382,7 +382,7 @@ export const styles = css`
 
   /* Marker keyboard focus: full unclipped outline (#307). */
   .leaflet-marker-icon.entity-marker:focus-visible {
-    z-index: 10000 !important;
+    z-index: 1000000 !important;
     outline: 3px solid var(--primary-text-color, #212121);
     outline-offset: 3px;
     box-shadow: 0 0 0 6px var(--card-background-color, #fff);

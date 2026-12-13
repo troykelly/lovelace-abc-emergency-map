@@ -358,7 +358,7 @@ function t(t,e){return e.forEach(function(e){e&&"string"!=typeof e&&!Array.isArr
     outline-offset: 3px;
     border-radius: 8px;
     box-shadow: 0 0 0 6px var(--card-background-color, #fff);
-    z-index: 10000 !important;
+    z-index: 1000000 !important;
   }
 
   .incident-keyboard-opener-chip {
@@ -376,7 +376,7 @@ function t(t,e){return e.forEach(function(e){e&&"string"!=typeof e&&!Array.isArr
 
   /* Marker keyboard focus: full unclipped outline (#307). */
   .leaflet-marker-icon.entity-marker:focus-visible {
-    z-index: 10000 !important;
+    z-index: 1000000 !important;
     outline: 3px solid var(--primary-text-color, #212121);
     outline-offset: 3px;
     box-shadow: 0 0 0 6px var(--card-background-color, #fff);

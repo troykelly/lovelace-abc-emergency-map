@@ -717,7 +717,6 @@ async function focusState(page: Page) {
     });
     return {
       tooltipOver,
-      under: (() => { if (!b) return ""; const at = root.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return [at?.tagName, at?.getAttribute("class"), at?.closest(".leaflet-marker-icon")?.getAttribute("aria-label"), Math.round(b.left), Math.round(b.top), el!.getAttribute("style"), el!.matches(":focus"), window.scrollY, document.hasFocus()].join("|"); })(),
       marker: !!el?.classList.contains("leaflet-marker-icon"),
       name: el?.getAttribute("aria-label") ?? "",
       seen: el?.innerText.trim() ?? "",
@@ -752,6 +751,14 @@ describe("browser contract: visible marker focus (#129)", () => {
       await new Promise((resolve) => setTimeout(resolve, 1200));
       await page.evaluate(() =>
         document.querySelector("abc-emergency-map-card")!.shadowRoot!.querySelector<HTMLElement>(".map-container")!.focus());
+      // Leaflet's z-index grows with a marker's pixel position and can pass any
+      // small fixed value: the focused marker must still be on top.
+      await page.evaluate(() => {
+        const card = document.querySelector("abc-emergency-map-card") as unknown as {
+          _map: { eachLayer: (f: (l: { setZIndexOffset?: (z: number) => void }) => void) => void };
+        };
+        card._map.eachLayer((layer) => layer.setZIndexOffset?.(50000));
+      });
       // Forward to the warning opener, then open it from the keyboard.
       for (let i = 0; i < 12; i++) {
         await page.keyboard.press("Tab");
