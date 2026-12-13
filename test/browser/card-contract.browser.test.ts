@@ -717,6 +717,7 @@ async function focusState(page: Page) {
     });
     return {
       tooltipOver,
+      under: (() => { if (!b) return ""; const at = root.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return [at?.tagName, at?.getAttribute("class"), at?.closest(".leaflet-marker-icon")?.getAttribute("aria-label"), Math.round(b.left), Math.round(b.top), el!.getAttribute("style"), el!.matches(":focus"), window.scrollY, document.hasFocus()].join("|"); })(),
       marker: !!el?.classList.contains("leaflet-marker-icon"),
       name: el?.getAttribute("aria-label") ?? "",
       seen: el?.innerText.trim() ?? "",
