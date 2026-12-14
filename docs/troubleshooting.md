@@ -334,9 +334,9 @@ This card includes experimental support for Google Cast devices (Chromecast, Nes
    ```
    (Note: HA 0.97+ should handle this automatically)
 
-3. **Use fallback CDN (automatic)**
-   - The card automatically tries jsdelivr.net if unpkg.com fails
-   - Check console for "using fallback CDN" messages
+3. **Check the browser engine of the device**
+   - The card needs an engine that supports ES2022 class static blocks (Chrome 94 or later)
+   - An older engine cannot load the card, and the card cannot show its own error
 
 4. **Use built-in map card for Cast**
    If custom cards continue to fail, use the native map card for Cast dashboards:
@@ -357,14 +357,14 @@ This card includes experimental support for Google Cast devices (Chromecast, Nes
 **Solutions:**
 
 1. **Check network connectivity**
-   - Cast device needs access to CDN URLs (unpkg.com, jsdelivr.net)
-   - Corporate/restrictive networks may block these
+   - The Cast device must reach your Home Assistant instance to load the card
+   - Leaflet is bundled in the card, so no CDN access is needed for it
 
 2. **Wait longer**
-   - Cast devices may be slower to load external resources
+   - Cast devices may be slower than desktop browsers
 
 3. **Check for firewall rules**
-   - Ensure CDN domains aren't blocked
+   - Ensure the device can reach Home Assistant and your tile server
 
 ### Debugging Cast Issues
 
@@ -373,7 +373,7 @@ The card provides enhanced logging in Cast environments:
 ```
 ABC Emergency Map: Cast environment detected { ... }
 ABC Emergency Map: Loading Leaflet in Cast environment
-ABC Emergency Map: Leaflet X.X.X ready (using fallback CDN)
+ABC Emergency Map: Leaflet X.X.X ready (HA local CSS)
 ABC Emergency Map: Successfully initialized in Cast environment
 ```
 
@@ -513,17 +513,17 @@ The card runs on a local network with no public internet only in part. This sect
 
 ### Leaflet (the map library)
 
-The card ships its own copy of Leaflet 1.9.4 (JavaScript and stylesheet, from the same package). It uses that copy before any public host, so a normal start makes no CDN request for Leaflet.
+The card ships its own copy of Leaflet 1.9.4 (JavaScript and stylesheet, from the same package), so a normal start makes no CDN request for Leaflet.
 
-The card loads the stylesheet in this order and stops at the first that succeeds:
+The card loads the stylesheet for each card in this order and stops at the first that succeeds:
 
 1. Home Assistant's own local Leaflet stylesheet. Works offline.
 2. The stylesheet bundled in the card. Works offline.
 3. `unpkg.com`, then `cdn.jsdelivr.net`. Needs the network. Reached only if the bundled copy is not usable.
 
-The script loads in this order: `window.L` already present, Home Assistant's bundled Leaflet, the Leaflet package bundled in the card, then the CDNs. A failed link is removed and never counted as loaded.
+The bundled script sets `window.L` as soon as the card module loads, and the card uses it. Home Assistant's Leaflet and the CDNs are only later fallbacks, used if `window.L` is removed. A failed link or script is removed and never counted as loaded.
 
-With no network, a card that is configured with a local tile URL starts and draws its markers and tiles. Check the browser console for `Using bundled Leaflet CSS`.
+With no public network, a card that is configured with a local tile URL starts and draws its markers and tiles. The browser console shows `Using HA's local Leaflet CSS`, or `Using bundled Leaflet CSS` if Home Assistant's stylesheet is not available. The [Cast assessment](126-cast-assessment.md) records how this was checked.
 
 ### Map tiles (the map background)
 
@@ -537,13 +537,13 @@ Incident data comes from Home Assistant's own entity states, so it needs no exte
 
 ### Release size
 
-The published release is a single file, `abc-emergency-map-card.js`. Its Leaflet library and stylesheet are bundled into it. At the measured build, it is 296,379 bytes raw and 82,807 bytes gzipped (level 9); the previous release without the bundled stylesheet was 280,173 bytes raw and 79,166 bytes gzipped.
+Each release has a single file, `abc-emergency-map-card.js`, and a ZIP with a smaller main file that loads separate chunks. Both include Leaflet's script and stylesheet. At v1.2.49 the single file is 365,497 bytes raw and 103,017 bytes gzipped (level 9), and the ZIP is 497,197 bytes.
 
-CI prints the gzip size (`gzip -9 -n`) in bytes and in KiB (1024 bytes). It warns above 500 KiB. This is an advisory warning, not a hard gate. No smaller budget is enforced. At main `53ada45` the bundle is 343,913 bytes raw and 96,989 bytes gzipped (94 KiB), so the old 50 KB target is not met.
+CI prints the gzip size (`gzip -9 -n`) in bytes and in KiB (1024 bytes). It warns above 500 KiB. This is an advisory warning, not a hard gate. No smaller budget is enforced.
 
 ### Cast devices
 
-Cast is not yet verified for this change. Cast devices may have limited network access. A Cast device with a local tile URL should start with no external request for Leaflet, but this has not been tested on a Cast device. Tiles still need their own network access unless a local tile server is configured.
+Cast is not verified: the card has not been run on a Cast receiver. The card needs no CDN for Leaflet, and needs an engine that can parse ES2022 (Chrome 94 or later). Tiles still need their own network access unless a local tile server is configured. See the [Cast assessment](126-cast-assessment.md).
 
 ---
 
