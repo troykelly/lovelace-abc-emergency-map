@@ -37,6 +37,11 @@ describe("#134 target collisions", () => {
     expect(clusters[0]).toMatchObject({ left: 88, right: 152 });
   });
 
+  it("never joins a point through the empty corner of a merged envelope", () => {
+    const clusters = clusterTargets([{ key: "a", x: 100, y: 100 }, { key: "b", x: 122, y: 122 }, { key: "c", x: 130, y: 94 }]);
+    expect(clusters.map((c) => c.keys)).toEqual([["a", "b"], ["c"]]);
+  });
+
   it("merges diagonal rectangle overlap and keeps touching edges separate", () => {
     expect(clusterTargets([{ key: "a", x: 0, y: 0 }, { key: "b", x: 20, y: 20 }])).toHaveLength(1);
     expect(clusterTargets([{ key: "a", x: 0, y: 0 }, { key: "b", x: 24, y: 0 }])).toHaveLength(2);

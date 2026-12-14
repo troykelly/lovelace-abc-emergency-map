@@ -60,25 +60,30 @@ export interface TargetCluster {
   bottom: number;
 }
 
-/** Merges point targets whose squares overlap, repeating until no two do. */
+/**
+ * Groups point targets that overlap, directly or through other targets. Only
+ * the targets' own squares count: the empty corners of a group's envelope do not.
+ */
 export function clusterTargets(points: Array<{ key: string; x: number; y: number }>, size = TARGET_SIZE): TargetCluster[] {
   const half = size / 2;
-  const boxes: TargetCluster[] = points.map((p) => ({ keys: [p.key], left: p.x - half, top: p.y - half, right: p.x + half, bottom: p.y + half }));
-  for (let merged = true; merged; ) {
-    merged = false;
-    outer: for (let i = 0; i < boxes.length; i++) {
-      for (let j = i + 1; j < boxes.length; j++) {
-        const a = boxes[i], b = boxes[j];
-        if (a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom) {
-          boxes[i] = { keys: [...a.keys, ...b.keys], left: Math.min(a.left, b.left), top: Math.min(a.top, b.top), right: Math.max(a.right, b.right), bottom: Math.max(a.bottom, b.bottom) };
-          boxes.splice(j, 1);
-          merged = true;
-          break outer;
-        }
+  const rest = [...points];
+  const clusters: TargetCluster[] = [];
+  while (rest.length) {
+    const members = rest.splice(0, 1);
+    for (let i = 0; i < members.length; i++) {
+      for (let j = rest.length - 1; j >= 0; j--) {
+        if (Math.abs(rest[j].x - members[i].x) < size && Math.abs(rest[j].y - members[i].y) < size) members.push(...rest.splice(j, 1));
       }
     }
+    clusters.push({
+      keys: members.map((m) => m.key).sort(),
+      left: Math.min(...members.map((m) => m.x)) - half,
+      top: Math.min(...members.map((m) => m.y)) - half,
+      right: Math.max(...members.map((m) => m.x)) + half,
+      bottom: Math.max(...members.map((m) => m.y)) + half,
+    });
   }
-  return boxes.map((b) => ({ ...b, keys: [...b.keys].sort() }));
+  return clusters;
 }
 
 type Ring = number[][];

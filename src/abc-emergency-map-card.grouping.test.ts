@@ -84,6 +84,8 @@ describe("#134 group_markers off (default)", () => {
 });
 
 describe("#134 group_markers on", () => {
+  afterEach(() => vi.restoreAllMocks());
+
   it("shows count and highest known level as text, with the person separate and uncounted", async () => {
     await mount({ group_markers: true });
     const [group] = $$(".group-rail-top button");
@@ -166,6 +168,136 @@ describe("#134 group_markers on", () => {
     delete next["geo_location.flood"];
     await push(next);
     expect((root().activeElement as HTMLElement)?.closest(".group-rail, #map, .incident-keyboard-opener")).toBeTruthy();
+  });
+
+  /** Panel spans 100..300 in an 800px window; the matched element sits at `top`. */
+  function place(selector: string, top: number): void {
+    const box = (from: number, height: number) => ({ top: from, bottom: from + height, height, left: 0, right: 300, width: 300, x: 0, y: from }) as DOMRect;
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      if (this.matches(".group-panel")) return box(100, 200);
+      return this.matches(selector) ? box(top, 40) : box(0, 0);
+    });
+  }
+
+  it("scrolls the panel to a focused heading that is above it but inside the window", async () => {
+    await mount({ group_markers: true });
+    $(".group-rail-top button")!.click();
+    const panel = $(".group-panel")!;
+    const row = $('.group-panel [data-f="i:geo_location.point"]')!;
+    place('[data-f="title"]', 60);
+    let scroll = 0;
+    Object.defineProperty(panel, "scrollTop", { get: () => scroll, set: (v: number) => (scroll = v) });
+    const focus = HTMLElement.prototype.focus;
+    vi.spyOn(HTMLElement.prototype, "focus").mockImplementation(function (this: HTMLElement, o?: FocusOptions) {
+      if (this.dataset.f === "title") scroll = 98;
+      focus.call(this, o);
+    });
+    row.click();
+    expect(scroll).toBeLessThanOrEqual(98 - 40);
+  });
+
+  it("starts a new panel view at the top and keeps the place on refresh", async () => {
+    await mount({ group_markers: true });
+    $(".group-rail-top button")!.click();
+    let scroll = 98;
+    Object.defineProperty($(".group-panel")!, "scrollTop", { get: () => scroll, set: (v: number) => (scroll = v) });
+    $('.group-panel [data-f="i:geo_location.point"]')!.click();
+    expect(scroll).toBe(0);
+    scroll = 40;
+    await push(ALL());
+    expect(scroll).toBe(40);
+  });
+
+  it("scrolls the page when the returned control is under the header", async () => {
+    await mount({ group_markers: true });
+    const control = $(".group-rail-top button")!;
+    control.style.scrollMarginTop = "56px";
+    control.click();
+    place(".group-control", 48);
+    const into = vi.fn();
+    control.scrollIntoView = into;
+    $('.group-panel [data-f="close"]')!.click();
+    expect(into).toHaveBeenCalledWith({ block: "nearest" });
+  });
+
+  it("closes only the open map handoff on Escape", async () => {
+    await mount({ group_markers: true });
+    $(".group-rail-bottom button")!.click();
+    const trigger = $(".group-panel .map-handoff-trigger")!;
+    trigger.click();
+    const cancel = $(".group-panel .map-handoff-cancel")!;
+    cancel.focus();
+    cancel.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, composed: true, cancelable: true }));
+    expect($(".group-panel .map-handoff-panel")).toBeNull();
+    expect(root().activeElement).toBe(trigger);
+  });
+
+  const PAIR = () => {
+    const all = ALL() as Record<string, unknown>;
+    delete all["geo_location.point"];
+    return all;
+  };
+
+  it("keeps the survivor listed and focused when a group of two loses one", async () => {
+    await mount({ group_markers: true }, PAIR());
+    $(".group-rail-top button")!.click();
+    $('.group-panel [data-f="i:geo_location.flood"]')!.focus();
+    const next = PAIR();
+    delete next["geo_location.flood"];
+    await push(next);
+    expect(rows()).toContain("i:geo_location.fire");
+    expect($(".group-panel h3")!.textContent).toContain("1 warning at this location");
+    expect((root().activeElement as HTMLElement).dataset.f).toBe("i:geo_location.fire");
+  });
+
+  it("steps back to the survivor when the open warning of a pair is removed", async () => {
+    await mount({ group_markers: true }, PAIR());
+    $(".group-rail-top button")!.click();
+    $('.group-panel [data-f="i:geo_location.flood"]')!.click();
+    const next = PAIR();
+    delete next["geo_location.flood"];
+    await push(next);
+    expect((root().activeElement as HTMLElement).dataset.f).toBe("i:geo_location.fire");
+  });
+
+  it("keeps an open person handoff and its focus on a GPS update, with new coordinates only", async () => {
+    await mount({ group_markers: true });
+    $(".group-rail-bottom button")!.click();
+    $(".group-panel .map-handoff-trigger")!.click();
+    const hrefs = () => $$(".group-panel .map-handoff-link").map((l) => l.getAttribute("href")!);
+    expect(hrefs().join()).toContain("-33.5");
+    $(".group-panel .map-handoff-cancel")!.focus();
+    const panel = $(".group-panel")!;
+    let scroll = 30;
+    Object.defineProperty(panel, "scrollTop", { get: () => scroll, set: (v: number) => (scroll = v) });
+    const next = ALL() as Record<string, unknown>;
+    next["person.alex"] = entity("person.alex", -34.25, 151.25);
+    await push(next);
+    expect(hrefs().length).toBeGreaterThan(0);
+    for (const href of hrefs()) {
+      expect(href).toContain("-34.25");
+      expect(href).not.toContain("-33.5");
+    }
+    expect($(".group-panel .map-handoff-panel")!.textContent).toContain("-34.25");
+    expect(root().activeElement).toBe($(".group-panel .map-handoff-cancel"));
+    expect(scroll).toBe(30);
+    $(".group-panel .map-handoff-cancel")!.click();
+    $(".group-panel .map-handoff-trigger")!.click();
+    expect(hrefs().join()).not.toContain("-33.5");
+  });
+
+  it("honours polygon marker filters except where a target is needed to disambiguate", async () => {
+    const states = () => ({ ...ALL(), "geo_location.lone": entity("geo_location.lone", -33.3, 150.3, { alert_level: "minor", geojson: POLY }) });
+    const spots = () => $$(".group-spot").map((s) => s.dataset.glyph);
+    await mount({ group_markers: true }, states());
+    expect(spots()).not.toContain("-33.3,150.3");
+    expect(spots()).toContain("-33.5,150.5");
+    expect($$(".group-rail-top button").map((b) => b.dataset.key)).toContain("-33.3,150.3");
+    await push({ ...states(), "person.alex": entity("person.alex", -33.3, 150.3) });
+    expect($$(".group-target").map((t) => t.getAttribute("aria-label")).join()).toContain("2 items here");
+    card.remove();
+    await mount({ group_markers: true, hide_markers_for_polygons: false }, states());
+    expect(spots()).toContain("-33.3,150.3");
   });
 
   it("closes the panel and focuses a remaining control when its last warning goes", async () => {

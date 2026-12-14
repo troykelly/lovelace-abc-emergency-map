@@ -191,6 +191,21 @@ export const styles = css`
     overflow-wrap: anywhere;
   }
 
+  /* Focus must stop below the Home Assistant header. */
+  .group-control,
+  .group-panel button,
+  .group-panel h3,
+  .group-panel a,
+  .group-panel .map-handoff-heading,
+  button[data-incident-id] {
+    scroll-margin-top: calc(var(--header-height, 0px) + var(--safe-area-inset-top, 0px));
+  }
+
+  /* The handoff's pinned Cancel footer must not cover a focused link. */
+  .group-panel:has(.map-handoff-panel) {
+    scroll-padding-bottom: 5rem;
+  }
+
   .group-panel:empty {
     display: none;
   }

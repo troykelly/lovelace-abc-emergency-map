@@ -1569,7 +1569,8 @@ export class ABCEmergencyMapCard extends LitElement {
     if (this._markerManager) {
       // Grouped mode draws its own targets for every entity, areas included (#134).
       this._grouping?.setMarkersVisible(this._config.marker_min_zoom === undefined || this._map!.getZoom() >= this._config.marker_min_zoom);
-      this._grouping?.update(allEntities, { config: this._config, locale: this.hass.locale, timeZone: this.hass.config?.time_zone });
+      this._grouping?.update(allEntities, { config: this._config, locale: this.hass.locale, timeZone: this.hass.config?.time_zone,
+        markers: new Set(entitiesForMarkers.map((e) => e.entityId)) });
       this._markerManager.updateMarkers(this._grouping ? [] : entitiesForMarkers, this._config, this.hass.locale, this.hass.config?.time_zone);
       // Apply zoom-based visibility to newly created markers
       this._updateMarkerZoomVisibility();

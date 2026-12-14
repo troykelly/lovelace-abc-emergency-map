@@ -269,6 +269,8 @@ Set `group_markers: true` to keep warnings and people reachable when they share 
 
 - A control above the map names each warning location. It shows the number of warnings and the highest known level as text. An unknown level never counts as a level.
 - Each person or device has its own control below the map. It is not counted as a warning.
+- `hide_markers_for_polygons` and `marker_polygon_threshold` still remove the point target of a single warning that has an area. Two exceptions, because the area alone cannot tell items apart: warnings at identical coordinates keep their target, and so does a warning under another target (for example a person at the same point). The text controls above the map stay in all cases.
+- A group that shrinks to one warning stays open.
 - Point targets stay at the true positions. Targets that overlap on screen open one list. Items at different positions are called nearby items.
 - A tap on overlapping warning areas lists every area at that point. Each entry highlights its own area.
 - Details open under the map, not in a popup. Opening and closing them does not move the map.

@@ -7,6 +7,7 @@
  * camera, so closing the panel returns to the same map view.
  */
 
+import { HANDOFF_RESIZE_EVENT, updateMapHandoff } from "./map-handoff";
 import { leaflet } from "./card-leaflet";
 import type { GeoJSON as LeafletGeoJSON, Map as LeafletMap, Marker, Polyline } from "leaflet";
 import { alertLevelLabel } from "./incident-popup";
@@ -31,6 +32,8 @@ interface Context {
   config: ABCEmergencyMapCardConfig;
   locale?: CardLocale;
   timeZone?: string;
+  /** Entity ids that pass the card's marker filters (areas can replace markers). */
+  markers: ReadonlySet<string>;
 }
 
 type View =
@@ -55,7 +58,7 @@ const NEAR_METRES = 500;
 export class MarkerGrouping {
   private _items: GroupedEntity[] = [];
   private _places: Place<GroupedEntity>[] = [];
-  private _context: Context = { config: {} as ABCEmergencyMapCardConfig };
+  private _context: Context = { config: {} as ABCEmergencyMapCardConfig, markers: new Set() };
   private _letters = new Map<string, string>();
   private _rail = new Map<string, HTMLButtonElement>();
   private _targets = new Map<string, { marker: Marker; button: HTMLButtonElement }>();
@@ -68,6 +71,8 @@ export class MarkerGrouping {
   private _stack: Array<{ view: View; f: string; index: number }> = [];
   private _origin?: Origin;
   private _signature?: string;
+  private _panelView = "";
+  private _panelContext = "";
   private _panelSignature = "";
   private _markersVisible = true;
   private _pending?: ReturnType<MarkerGrouping["_focusState"]>;
@@ -90,6 +95,7 @@ export class MarkerGrouping {
     }
     map.on("zoomend moveend resize", this._onMove);
     root.addEventListener("keydown", this._onKey);
+    root.addEventListener(HANDOFF_RESIZE_EVENT, this._onHandoffResize);
   }
 
   /** Records focus before warning areas are redrawn, which can remove the focused one. */
@@ -170,6 +176,7 @@ export class MarkerGrouping {
     const { map, root } = this._host;
     map.off("zoomend moveend resize", this._onMove);
     root.removeEventListener("keydown", this._onKey);
+    root.removeEventListener(HANDOFF_RESIZE_EVENT, this._onHandoffResize);
     for (const { marker } of this._targets.values()) marker.remove();
     for (const layer of [...this._links, ...this._rings]) layer.remove();
     this._targets.clear();
@@ -270,9 +277,29 @@ export class MarkerGrouping {
   private _reveal(element: HTMLElement | undefined | null): void {
     if (!element) return;
     element.focus({ preventScroll: true });
+    // The panel scrolls on its own, so being inside the window is not enough.
+    const panel = element.closest<HTMLElement>(".group-panel");
+    if (panel) {
+      const box = panel.getBoundingClientRect();
+      const { top, bottom } = element.getBoundingClientRect();
+      // A target taller than the panel keeps its start in view.
+      if (top < box.top) panel.scrollTop += top - box.top;
+      else if (bottom > box.bottom) panel.scrollTop += Math.min(bottom - box.bottom, top - box.top);
+    }
+    // scroll-margin-top is the height of the Home Assistant header over the page.
     const rect = element.getBoundingClientRect();
-    if (rect.height && (rect.top < 0 || rect.bottom > window.innerHeight)) element.scrollIntoView?.({ block: "nearest" });
+    const margin = parseFloat(getComputedStyle(element).scrollMarginTop) || 0;
+    if (rect.height && (rect.top < margin || rect.bottom > window.innerHeight)) element.scrollIntoView?.({ block: "nearest" });
   }
+
+  /** The map handoff moves focus without scrolling; keep that focus in view. */
+  private readonly _onHandoffResize = (event: Event) => {
+    if (!(event.target as HTMLElement).closest?.(".group-panel")) return;
+    queueMicrotask(() => {
+      const active = this._host.root.activeElement as HTMLElement | null;
+      if (active?.closest(".group-panel")) this._reveal(active);
+    });
+  };
 
   private _railButtons(): HTMLElement[] {
     return [...this._host.root.querySelectorAll<HTMLElement>(".group-rail button")];
@@ -391,13 +418,16 @@ export class MarkerGrouping {
   private _drawTargets(): void {
     const { map } = this._host;
     const L = leaflet();
-    const points = this._markersVisible
+    const onMap = this._markersVisible
       ? this._places.filter((p) => !this._direction(p)).map((p) => {
         const point = map.latLngToContainerPoint([p.lat, p.lng]);
-        return { key: p.key, x: point.x, y: point.y };
+        // Marker filters apply to a lone item; items that share a point keep their chooser.
+        return { key: p.key, x: point.x, y: point.y, kept: p.items.length > 1 || this._context.markers.has(p.items[0].id) };
       })
       : [];
-    this._clusters = clusterTargets(points);
+    // A filtered point that another target would cover stays, so the two can be told apart.
+    const covered = (a: { x: number; y: number }) => onMap.some((b) => b.kept && Math.abs(a.x - b.x) < TARGET_SIZE && Math.abs(a.y - b.y) < TARGET_SIZE);
+    this._clusters = clusterTargets(onMap.filter((p) => p.kept || covered(p)));
     const wanted = new Set<string>();
     for (const cluster of this._clusters) {
       const id = cluster.keys.join("|");
@@ -566,7 +596,7 @@ export class MarkerGrouping {
 
   private _valid(view: View): boolean {
     if (view.kind === "item") return this._items.some((i) => i.id === view.id);
-    if (view.kind === "place") return (this._places.find((p) => p.key === view.key)?.items.length ?? 0) > 1;
+    if (view.kind === "place") return !!this._places.find((p) => p.key === view.key);
     return this._rows(view).length > 0;
   }
 
@@ -593,7 +623,9 @@ export class MarkerGrouping {
     }
     if (view.kind === "place") {
       const place = this._places.find((p) => p.key === view.key)!;
-      return `${this._letter(place)}: ${this._t(`${place.items.length} warnings at this location`, `${place.items.length} alertes à cet endroit`)}`;
+      return `${this._letter(place)}: ${place.items.length === 1
+        ? this._t("1 warning at this location", "1 alerte à cet endroit")
+        : this._t(`${place.items.length} warnings at this location`, `${place.items.length} alertes à cet endroit`)}`;
     }
     const item = this._items.find((i) => i.id === view.id)!;
     return item.warning ? `${this._level(item.level)}: ${item.name}` : item.name;
@@ -631,7 +663,7 @@ export class MarkerGrouping {
     if (!panel) return;
     const view = this._view;
     if (!view) {
-      this._panelSignature = "";
+      this._panelView = this._panelSignature = "";
       panel.replaceChildren();
       return;
     }
@@ -644,6 +676,11 @@ export class MarkerGrouping {
     const signature = JSON.stringify([view, this._stack.length, title, rows.map((r) => [r.f, r.title, r.lines]), item ? popupKey(item.data, config, locale, timeZone) : ""]);
     if (signature === this._panelSignature) return;
     this._panelSignature = signature;
+    const shown = JSON.stringify(view);
+    const context = JSON.stringify([config, locale, timeZone]);
+    const same = shown === this._panelView && context === this._panelContext;
+    this._panelContext = context;
+    if (same && item && !item.warning && this._refreshPerson(panel, item, title)) return;
 
     const bar = document.createElement("div");
     bar.className = "group-bar";
@@ -690,6 +727,26 @@ export class MarkerGrouping {
     }
     panel.setAttribute("aria-label", title);
     panel.replaceChildren(...content);
+    // A new view starts at its top; a refresh of the same view keeps its place.
+    if (shown !== this._panelView) panel.scrollTop = 0;
+    this._panelView = shown;
+  }
+
+  /**
+   * A moved or changed person: new text and a new handoff destination, while
+   * the handoff controls, their focus and the scroll position stay.
+   */
+  private _refreshPerson(panel: HTMLElement, item: GroupedEntity, title: string): boolean {
+    const article = panel.querySelector<HTMLElement>(".entity-popup");
+    const handoff = article?.querySelector<HTMLElement>(":scope > .map-handoff");
+    if (!article || !handoff || !updateMapHandoff(handoff, item.data.latitude, item.data.longitude)) return false;
+    const { config, locale, timeZone } = this._context;
+    const fresh = createPopupContent(item.data, config, locale, timeZone) as HTMLElement;
+    for (const child of [...article.children]) if (child !== handoff) child.remove();
+    handoff.before(...[...fresh.children].filter((child) => !child.classList.contains("map-handoff")));
+    panel.querySelector("h3")!.textContent = title;
+    panel.setAttribute("aria-label", title);
+    return true;
   }
 
   // ---------- live changes ----------
@@ -721,8 +778,12 @@ export class MarkerGrouping {
       const rows = [...this._host.root.querySelectorAll<HTMLElement>(".group-row")];
       const index = this._resume ?? (before.f ? before.rows.indexOf(before.f) : 0);
       // After a step back from a removed warning, focus the row that took its place.
+      // A removed warning hands focus to a warning that is left, not to a nearby person.
+      const view = this._view;
+      const left = view.kind === "place" ? this._places.find((p) => p.key === view.key)?.items.length ?? 0 : 0;
+      const at = left && index <= left ? Math.min(index, left - 1) : index;
       const same = before.f && this._resume === undefined ? this._el(`.group-panel [data-f="${CSS.escape(before.f)}"]`) : null;
-      return this._reveal(same ?? rows[Math.min(Math.max(index, 0), rows.length - 1)] ?? this._el('.group-panel [data-f="title"]'));
+      return this._reveal(same ?? rows[Math.min(Math.max(at, 0), rows.length - 1)] ?? this._el('.group-panel [data-f="title"]'));
     }
     const place = before.place ? this._rail.get(before.place) : undefined;
     this._reveal(place?.isConnected ? place : this._neighbour(before.rail));
