@@ -1,131 +1,112 @@
 # Cast compatibility assessment: Leaflet loader (issue #126)
 
-Status: **Cast is unverified.** No Google Cast device was available to the
-author. Nothing in this document proves that the card renders on a Cast
-receiver. This document describes what the code does, what the desktop
-Home Assistant check showed, and what remains open.
+Status (2026-12-14): **Cast is unverified.** The card has not been run on a
+Cast receiver, a Cast emulator or Home Assistant's Cast frontend. The offline
+cold start in an ordinary browser is verified (section 1). Sections 2 to 4 are
+a static and desktop-browser check, not a Cast test.
 
-Scope: the Leaflet startup path on `origin/main` at v1.2.30 (PRs #248 and #252),
-read from `src/leaflet-loader.ts`, `src/cast-compat.ts` and
-`src/abc-emergency-map-card.ts`.
+## 1. Offline cold start: verified in a private Home Assistant
 
-## 1. What the loader does on a Cast receiver
+A private Home Assistant 2026.2.3 instance on loopback served the card from
+`/local/`. Headless Chrome 158 ran with a fresh page, the cache off, no route to
+any other host, and a local PNG tile. The YAML dashboard held two cards with two
+`geo_location` fixture entities each. Neither `window.L` nor `ha-map` existed
+when the page started.
 
-Startup runs in this order inside `loadLeaflet()`:
-
-1. **CSS.** `loadCSSWithFallback()` tries these sources in turn:
-   1. HA local CSS at `/static/images/leaflet/leaflet.css`, loaded as a `<link>`.
-   2. The bundled Leaflet 1.9.4 CSS, inlined as a `<style>` in the document
-      head (`virtual:leaflet-css`, built by `scripts/leaflet-css-plugin.mjs`).
-   3. `https://unpkg.com/leaflet@1.9.4/dist/leaflet.css`.
-   4. `https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css`.
-2. **JS.** `loadScriptWithFallback()` tries these sources in turn:
-   1. Existing `window.L` with a `version` string.
-   2. HA's own Leaflet, by creating a hidden `ha-map` element and waiting up to
-      5 s for `window.L`.
-   3. The bundled Leaflet 1.9.4 package, assigned to `window.L`. No network.
-   4. `https://unpkg.com/leaflet@1.9.4/dist/leaflet.js`.
-   5. `https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js`.
-3. **Shadow root.** `injectLeafletCSS()` fetches the CSS once per document
-   (shared in-flight promise) and inserts one `<style data-leaflet-css>` into
-   each card's shadow root.
-4. **Marker images.** `configureLeafletImagePath()` sets the marker image path
-   to `/static/images/leaflet/images/`.
-
-On a Cast receiver, `isCastEnvironment()` (`src/cast-compat.ts`) returns true
-when any of five checks passes: `cast.framework` exists, `__onGCastApiAvailable`
-exists, the user agent contains `CrKey` or `Chromecast`, the custom element
-`hc-main` is registered, or the URL is `cast.home-assistant.io` or contains
-`/cast`. In a Cast environment the loader:
-
-- logs a Cast-specific message,
-- skips the `integrity` attribute on the external CSS `<link>` and JS `<script>`
-  tags, and
-- adds a `[Cast Environment]` prefix to the final error when all sources fail.
-
-The local CSS link and the bundled paths do not depend on SRI, so they are
-unaffected by the Cast switch.
-
-## 2. Home Assistant frontend hooks the loader relies on
-
-| Hook | Used for | Failure mode |
+| Build | Date | Result |
 | --- | --- | --- |
-| `GET /static/images/leaflet/leaflet.css` | Primary CSS source | Falls through to the bundled CSS. |
-| `customElements.get("ha-map")` | Trigger for HA's bundled `window.L` | Returns false: the loader skips HA's Leaflet. |
-| `window.L` set by HA's `ha-map` chunk | Reuse of HA's Leaflet, no duplicate copy | Times out after 5 s; the bundled copy loads. |
-| `customElements.get("hui-view")` (`waitForHAReady`) | Not called from the loader's Leaflet path | Not on the critical path. |
-| `/static/images/leaflet/images/` | Marker icon images | Markers fall back to the default image path; the image requests fail. |
+| This branch at `c03c752`, built bundle | 2026-12-12 | pass |
+| Published v1.2.43 single file | 2026-12-12 | pass |
+| Published v1.2.43 ZIP (main file and chunk) | 2026-12-12 | pass |
+| Published v1.2.49 single file (`sha256` `3c064f87…`), identical to the build of this branch merged with `main` at `3bf41f2` | 2026-12-14 | pass |
+| Published v1.2.49 ZIP, identical to the same build | 2026-12-14 | pass |
 
-Two cautions for a Cast receiver:
+In each pass, each card had one `style[data-leaflet-css]`, computed
+`overflow: hidden` on the map container, `position: absolute` on pane and tile,
+two markers and six decoded local tiles. No request left the instance.
 
-- HA's `ha-map` chunk loads only if HA's own frontend has the map component
-  available. On a receiver that runs a reduced frontend, step 2.2 may time out.
-  The loader then uses the bundled copy. That costs up to 5 s of startup time.
-- `window.L` can already be set by another card. The loader accepts it only if
-  `L.version` is a string. An older or differently shaped `L` from another
-  card is not checked further.
+`ha-map` stayed unregistered for the whole run. The result therefore does not
+depend on Home Assistant's map component. Home Assistant's static Leaflet files
+were available from the instance itself.
 
-## 3. Release size
+The page logged one unhandled rejection. On 2026-12-14 it was traced to a
+`recorder/info` WebSocket call that returned `unknown_command`; the private
+instance does not load the recorder. The card does not make that call.
 
-From the `origin/main` build (`dist/abc-emergency-map-card.js`):
+The hermetic test `test/browser/local-tiles.browser.test.ts` covers the same
+start without Home Assistant. It returns 404 for Home Assistant's Leaflet
+assets, so it also covers the stylesheet bundled in the card. It checks the
+computed layout, not only the presence of a style element. A negative control on
+2026-12-08 renamed the `.leaflet-pane` selectors in the local build output; both
+tests then failed although the style element and markers were present.
 
-- Uncompressed: 296,444 bytes.
-- Gzip level default: 83,166 bytes.
+## 2. Where Leaflet comes from
 
-The bundled Leaflet package is 147,552 bytes (`leaflet.js`) and 14,806 bytes
-(`leaflet.css`) in `node_modules/leaflet/dist/`. Both are inside the card
-bundle, so the card works with no CDN.
+- **Script.** The bundled Leaflet 1.9.4 module sets `window.L` when the card
+  module is evaluated. The loader then finds `window.L` and logs
+  `Using existing Leaflet 1.9.4 from window.L`. This replaces a `window.L` that
+  was set earlier by another script. The later steps in the loader (`ha-map`,
+  `unpkg.com`, `cdn.jsdelivr.net`) run only if something removes `window.L`.
+- **Stylesheet in each card.** The loader fetches
+  `/static/images/leaflet/leaflet.css` from Home Assistant, then falls back to
+  the copy bundled in the card, then to the two CDNs.
+- **Marker images.** The image path is `/static/images/leaflet/images/`.
 
-## 4. What was verified, and where
+## 3. Cast code path
 
-| Check | Environment | Result |
-| --- | --- | --- |
-| Unit tests for the loader, including bundled CSS and script-leak tests | Vitest | `pnpm run test` exit 0 |
-| Build with bundled CSS marker | `pnpm run build` | exit 0 |
-| `GET /api/` without token | Home Assistant test instance, localhost:8123 | 401 |
-| `GET /api/` with token | Same instance | 200 |
-| `GET /local/abc-emergency-map-card.js` | Same instance | 200 |
-| Dashboard `/abc-emergency-test/emergency-map`, origin/main build served via request interception (`check2.cjs origin-main`, 3 runs) | Headless Chrome 158 | Each run: 1 card, 25 `.leaflet-marker-icon`, 5 `path.leaflet-interactive`, 1 `style[data-leaflet-css]` |
-| Same dashboard, first run with the main checkout's `dist/` served as-is (`check.cjs`) | Headless Chrome 158 | 1 card, 25 markers, 6 interactive paths, 1 CSS style tag |
-| Same dashboard, main checkout's `dist/` via interception (`check2.cjs served`) | Headless Chrome 158 | 1 card, 25 markers, 5 interactive paths, 1 CSS style tag |
-| External requests on the dashboard | Headless Chrome 158 | Tile requests to `*.tile.openstreetmap.org` (online tiles). One `script` request to `https://unpkg.com/leaflet@1.9.4/dist/leaflet.js` in 7 of 8 runs, unattributed (see section 5). |
+`isCastEnvironment()` (`src/cast-compat.ts`) returns true when `cast.framework`
+or `__onGCastApiAvailable` exists, the user agent contains `CrKey` or
+`Chromecast`, `hc-main` is registered, the host is `cast.home-assistant.io`, or
+the path contains `/cast`. In that case the loader adds Cast log messages,
+omits `integrity` on external tags, and the card shows Cast-specific error
+text. The sources in section 2 do not change.
 
-The served build at `/local/abc-emergency-map-card.js` came from the main
-checkout's `dist/`. That file predates the bundled-CSS change and still
-contains CDN references. It is not the origin/main build. The origin/main
-counts above used the worktree's `dist/` through request interception.
+On 2026-12-14 the published v1.2.49 single file also passed the section 1 run
+with `CrKey/1.56` appended to the desktop Chrome 158 user agent. The console
+showed the Cast detection and success messages. This exercises the detection
+branch only. It does not emulate a receiver's engine, memory, network, origin or
+frontend.
 
-## 5. What is not verified
+## 4. Static compatibility limits
 
-- **Cast on a device.** No Cast receiver was available. Nothing in this
-  document shows that the card starts, renders markers, or passes the Cast
-  error path on a real receiver.
-- **Cast user agent and HA Cast frontend.** The detection checks (section 1)
-  are heuristics. They were not confirmed against a live Cast session.
-- **HA's Cast frontend and `ha-map`.** Whether a Cast frontend registers
-  `ha-map` and sets `window.L` is not confirmed.
-- **Offline cold start.** The issue asks for a start with zero external
-  requests and a local tile fixture. The desktop run above used online
-  OpenStreetMap tiles, so it did not test an offline start. This document does
-  not claim an offline live run.
-- **Unattributed unpkg request.** A `script` request to
-  `https://unpkg.com/leaflet@1.9.4/dist/leaflet.js` appeared in 7 of 8 headless
-  runs, about 9 s after navigation, from the dashboard frame. In a run with
-  console logging (`check3.cjs`, no request was seen) the card logged `window.L`
-  already present and no CDN fallback. The request is therefore not explained
-  by the card's fallback path in that run. It was not traced to its source (for
-  example another card, the HA frontend, or the browser). It must be attributed
-  before the zero-external-request claim is stated for the dashboard.
-- **Live Home Assistant check on v1.2.30.** The live counts above come from the
-  origin/main build, not from the published v1.2.30 release asset. The release
-  asset was not fetched.
+Checked on the published v1.2.49 files with the acorn 8.15.0 parser.
 
-## 6. Next steps (not part of this slice)
+- **JavaScript.** The single file and the ZIP chunks parse as ES2022 and fail as
+  ES2021. The single file contains class static initialization blocks, which
+  need Chrome 94 or later
+  ([browser compatibility data](https://developer.mozilla.org/docs/Web/JavaScript/Reference/Classes/Static_initialization_blocks)).
+  An older engine cannot parse the card at all, so no card error text appears.
+  There is no legacy build.
+- **CSS.** The card styles use `color-mix()`, `:has()` and container queries.
+  Older engines ignore such rules. The effect on layout was not tested.
+- **Engine of real receivers.** The browser engine version of each Cast device
+  model was not established here.
 
-1. Run the card on a Cast receiver (or the Cast emulator in HA's frontend) and
-   record the console log, the `[Cast Environment]` lines, and the marker count.
-2. Attribute the unpkg `script` request: list the initiator with the browser
-   debugger, and check whether HA or another card loads Leaflet from unpkg.
-3. Run an offline cold start with a local tile fixture and no network, and
-   record the request list.
-4. Update this document with each result, dated and with the exact command.
+## 5. Release size (v1.2.49)
+
+| Asset | Bytes |
+| --- | --- |
+| `abc-emergency-map-card.js` | 365,497 (103,017 with `gzip -9 -n`) |
+| `abc-emergency-map-card.zip` | 497,197 |
+
+The single file includes Leaflet's script and stylesheet. The ZIP also contains
+source maps.
+
+## 6. Not verified
+
+- **Cast.** Card load, rendering and error text on a receiver; Home Assistant's
+  Cast frontend (resource loading, `/static/` and `/local/` access from the
+  receiver); tile access from the receiver. A real Cast device or a receiver
+  session is necessary.
+- **One earlier request on the shared test dashboard.** On 2026-12-08 a
+  `script` request to `https://unpkg.com/leaflet@1.9.4/dist/leaflet.js`
+  appeared in 7 of 8 headless runs, about 9 s after navigation. Its initiator
+  was not identified. The private runs in section 1 made no external request,
+  but their dashboard held only this card.
+
+## 7. To complete the Cast check
+
+1. Cast a dashboard that holds the card to a receiver.
+2. Record the device model, the user agent, the console log with any
+   `[Cast Environment]` lines, and whether markers and tiles appear.
+3. Add the result here with its date and the card version.
