@@ -26,6 +26,30 @@ import BUNDLED_LEAFLET_CSS from "virtual:leaflet-css";
 
 // Note: The global L declaration is in leaflet-types.d.ts
 
+/** The Leaflet object of the package that ships inside this card. */
+const bundledLeaflet = (BundledLeaflet as unknown as { default?: unknown }).default ?? BundledLeaflet;
+
+/**
+ * Gives window.L back to a compatible host Leaflet (#314).
+ *
+ * The bundled package assigns window.L while it is evaluated. noConflict()
+ * restores the previous value. A host 1.9.x stays, as the exact same object.
+ * Without one, the bundled copy takes window.L again.
+ */
+function restoreHostLeaflet(): void {
+  if (typeof window === "undefined") return;
+  const global = window as unknown as { L?: { version?: unknown } };
+  if (global.L !== bundledLeaflet) return;
+
+  (bundledLeaflet as { noConflict: () => void }).noConflict();
+  const host = global.L as { version?: unknown } | undefined;
+  if (typeof host?.version !== "string" || !host.version.startsWith("1.9.")) {
+    global.L = bundledLeaflet as { version?: unknown };
+  }
+}
+
+restoreHostLeaflet();
+
 /** Leaflet version to load from CDN */
 const LEAFLET_VERSION = "1.9.4";
 
@@ -499,11 +523,10 @@ let usedBundledLeaflet = false;
  * @throws Error if the bundled module does not expose a Leaflet version
  */
 function loadBundledLeaflet(): void {
-  const bundled = (BundledLeaflet as unknown as { default?: unknown }).default ?? BundledLeaflet;
-  if (typeof (bundled as { version?: unknown }).version !== "string") {
+  if (typeof (bundledLeaflet as { version?: unknown }).version !== "string") {
     throw new Error("Bundled Leaflet did not expose a version");
   }
-  (window as unknown as { L: unknown }).L = bundled;
+  (window as unknown as { L: unknown }).L = bundledLeaflet;
 }
 
 /**
