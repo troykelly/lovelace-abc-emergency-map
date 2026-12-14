@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.51] - 2026-12-14
+
+### Fixed
+
+- Loading the card no longer replaces a value that another part of the page already put in `window.L`, or changes its Leaflet icon defaults. The card draws with its own bundled Leaflet (#314).
+
 ## [1.2.50] - 2026-12-14
 
 ### Changed

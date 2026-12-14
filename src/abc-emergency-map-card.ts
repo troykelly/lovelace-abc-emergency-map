@@ -5,6 +5,7 @@
  * ABC Emergency incident polygons on a Leaflet map.
  */
 
+import { leaflet } from "./card-leaflet";
 import { LitElement, html, PropertyValues, TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import type { HomeAssistant } from "custom-card-helpers";
@@ -980,7 +981,7 @@ export class ABCEmergencyMapCard extends LitElement {
       const center = this._getInitialCenter();
       const zoom = this._config?.default_zoom ?? DEFAULT_ZOOM;
 
-      this._map = L.map(mapContainer, {
+      this._map = leaflet().map(mapContainer, {
         center: center,
         zoom: zoom,
         zoomControl: true,
@@ -1183,7 +1184,7 @@ export class ABCEmergencyMapCard extends LitElement {
     }
 
     // Create new tile layer with resolved configuration
-    const layer = L.tileLayer(tileConfig.url, {
+    const layer = leaflet().tileLayer(tileConfig.url, {
       attribution: tileConfig.attribution,
       maxZoom: tileConfig.maxZoom,
       ...(tileConfig.referrerPolicy !== undefined

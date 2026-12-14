@@ -5,6 +5,7 @@
  * polyline trails on the Leaflet map with age-based gradient coloring.
  */
 
+import { leaflet } from "./card-leaflet";
 import type { HomeAssistant } from "custom-card-helpers";
 import type { Map as LeafletMap, Polyline, LatLngExpression } from "leaflet";
 import type {
@@ -211,7 +212,7 @@ function createGradientPolylines(
       p.longitude,
     ]);
 
-    const polyline = L.polyline(latlngs, {
+    const polyline = leaflet().polyline(latlngs, {
       color: color,
       weight: weight,
       opacity: opacity,

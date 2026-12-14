@@ -5,6 +5,7 @@
  * Supports device_tracker, person, and geo_location entities.
  */
 
+import { leaflet } from "./card-leaflet";
 import type { HomeAssistant } from "custom-card-helpers";
 import type { HassEntity } from "home-assistant-js-websocket";
 import type { Map as LeafletMap, Marker, DivIcon, LatLngExpression } from "leaflet";
@@ -651,7 +652,7 @@ export class EntityMarkerManager {
     } else {
       // Create new marker
       const icon = this._createIcon(data);
-      const marker = L.marker(position, { icon, autoPanOnFocus: false })
+      const marker = leaflet().marker(position, { icon, autoPanOnFocus: false })
         .bindPopup(createPopupContent(data, this._colorConfig, this._locale, this._serverTimeZone), {
           // Same width cap and minimum as the polygon popup (incident-polygons.ts
           // POPUP_MAX_WIDTH / minWidth), so the marker popup stays inside a 390px map (#202).
@@ -720,7 +721,7 @@ export class EntityMarkerManager {
    * Creates a Leaflet DivIcon for an entity marker.
    */
   private _createIcon(data: EntityMarkerData): DivIcon {
-    return L.divIcon({
+    return leaflet().divIcon({
       className: "entity-marker",
       html: createMarkerIconElement(data, this._markerSize, this._colorConfig),
       iconSize: [this._markerSize, this._markerSize],

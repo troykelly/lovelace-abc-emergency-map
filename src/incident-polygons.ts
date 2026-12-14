@@ -5,6 +5,7 @@
  * with Australian Warning System colors.
  */
 
+import { leaflet } from "./card-leaflet";
 import type { HomeAssistant } from "custom-card-helpers";
 import type { HassEntity } from "home-assistant-js-websocket";
 import type {
@@ -309,7 +310,7 @@ export class IncidentPolygonManager {
     for (const [id, layer] of this._layers) {
       const incident = this._incidents.get(id);
       const bounds = layer.getBounds?.();
-      if (!incident || !bounds?.isValid?.() || typeof bounds.getCenter !== "function" || typeof L === "undefined" || typeof L.marker !== "function") continue;
+      if (!incident || !bounds?.isValid?.() || typeof bounds.getCenter !== "function" || typeof leaflet()?.marker !== "function") continue;
       const center = bounds.getCenter();
       const hash = `${this._hashIncident(incident)}|${center.lat},${center.lng}|${french(this._hass?.locale)}`;
       const existing = this._openers.get(id);
@@ -334,8 +335,8 @@ export class IncidentPolygonManager {
     chip.style.color = lum > 0.5 ? "#000000" : "#ffffff";
     const holder = document.createElement("div");
     holder.appendChild(chip);
-    const marker = L.marker(center, {
-      icon: L.divIcon({ className: "incident-keyboard-opener", html: holder, iconSize: [44, 44], iconAnchor: [22, 22] }),
+    const marker = leaflet().marker(center, {
+      icon: leaflet().divIcon({ className: "incident-keyboard-opener", html: holder, iconSize: [44, 44], iconAnchor: [22, 22] }),
       zIndexOffset: -500,
       interactive: false,
       alt: "",
@@ -880,7 +881,7 @@ export class IncidentPolygonManager {
       // Create new GeoJSON layer
 
       try {
-        const layer = L.geoJSON(feature as GeoJSON.Feature, {
+        const layer = leaflet().geoJSON(feature as GeoJSON.Feature, {
           style: () => style,
           onEachFeature: (_feat, lyr) => {
             this._bindPopup(lyr, incident);
@@ -1042,7 +1043,7 @@ export class IncidentPolygonManager {
       const bounds = layer.getBounds();
       if (bounds.isValid()) {
         if (combinedBounds) {
-          combinedBounds = L.latLngBounds(combinedBounds.getSouthWest(), combinedBounds.getNorthEast()).extend(bounds);
+          combinedBounds = leaflet().latLngBounds(combinedBounds.getSouthWest(), combinedBounds.getNorthEast()).extend(bounds);
         } else {
           combinedBounds = bounds;
         }
