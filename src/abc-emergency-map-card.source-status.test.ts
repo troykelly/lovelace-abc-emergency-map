@@ -152,3 +152,57 @@ describe("ABCEmergencyMapCard source status while loading (#121 F3)", () => {
     expect(status?.textContent?.trim()).toBe("No source problems detected");
   });
 });
+
+describe("ABCEmergencyMapCard coverage notice separator (#313)", () => {
+  const notice = {
+    en: "Incident coverage may be incomplete.",
+    fr: "La couverture des incidents peut être incomplète.",
+  };
+
+  async function statusFor(language: string, config: Record<string, unknown>, states: Record<string, unknown> = {}) {
+    await import("./abc-emergency-map-card");
+    const card = document.createElement("abc-emergency-map-card") as ABCEmergencyMapCard;
+    card.setConfig({ type: "custom:abc-emergency-map-card", ...config } as never);
+    card.hass = {
+      states,
+      locale: { language },
+      connection: {
+        subscribeEvents: vi.fn(async () => () => {}),
+        sendMessagePromise: vi.fn(async () => ({})),
+      },
+    } as never;
+    document.body.appendChild(card);
+    await card.updateComplete;
+    const status = card.shadowRoot?.querySelector('[data-testid="source-status"]');
+    const result = {
+      text: status?.querySelector("span")?.textContent?.trim(),
+      role: status?.getAttribute("role"),
+      state: status?.getAttribute("data-state"),
+    };
+    card.remove();
+    return result;
+  }
+
+  const ok = { state: "1", attributes: { latitude: -33.7, longitude: 150.3 } };
+  const down = { state: "unavailable", attributes: {} };
+
+  it.each([
+    ["en", "unavailable", { geo_location_sources: ["sensor.down"] }, "Source unavailable: sensor.down"],
+    ["fr", "unavailable", { geo_location_sources: ["sensor.down"] }, "Source indisponible :\u00a0sensor.down"],
+    ["en", "unavailable", { native_geo_location_sources: ["Nobody"] }, "No incidents reported by Nobody; source may be unavailable"],
+    ["fr", "unavailable", { native_geo_location_sources: ["Nobody"] }, "Aucun incident signalé par Nobody ; la source peut être indisponible"],
+    ["en", "partial", { entities: ["geo_location.ok"], geo_location_sources: ["sensor.down"] }, "Source unavailable: sensor.down"],
+    ["fr", "partial", { entities: ["geo_location.ok"], geo_location_sources: ["sensor.down"] }, "Source indisponible :\u00a0sensor.down"],
+  ])("separates the %s %s message from the coverage notice", async (language, state, config, message) => {
+    const status = await statusFor(language, config, { "geo_location.ok": ok, "sensor.down": down });
+    expect(status).toEqual({ text: `${message}. ${notice[language as "en" | "fr"]}`, role: "status", state });
+  });
+
+  it.each([".", "!", "?", "…"])("adds no second separator after a source name that ends in %s", async (mark) => {
+    const status = await statusFor("en", { native_geo_location_sources: [`Nobody${mark}`] });
+    // The name sits mid-sentence here, so the line itself still needs its stop.
+    expect(status.text).toContain(`may be unavailable. ${notice.en}`);
+    const direct = await statusFor("en", { geo_location_sources: [`sensor.x${mark}`] });
+    expect(direct.text).toBe(`Source not found: sensor.x${mark} ${notice.en}`);
+  });
+});

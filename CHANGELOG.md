@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The source status line now separates a source problem from the coverage notice with a full stop, in English and French (#313).
+
 ## [1.2.49] - 2026-12-12
 
 ### Changed
