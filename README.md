@@ -141,6 +141,7 @@ Replace `YOUR_INSTANCE` with your ABC Emergency integration instance name (e.g.,
 | `show_warning_levels` | boolean | true | Show ABC Emergency polygons |
 | `show_history` | boolean | false | Show entity movement trails |
 | `show_badge` | boolean | true | Show incident count badge |
+| `group_markers` | boolean | false | Keep warnings and people at the same place reachable ([details](docs/configuration.md#grouped-markers)) |
 | `auto_fit` | boolean | true | Auto-zoom to show all entities |
 
 ### Dynamic Entity Discovery

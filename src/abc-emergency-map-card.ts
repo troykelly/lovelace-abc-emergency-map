@@ -35,6 +35,8 @@ import { DEFAULT_SHOW_BADGE, DEFAULT_SHOW_NEW_INDICATOR } from "./types";
 import { clearControlColumn, POPUP_OPEN_CLASS, fitControlCrowdsPopup, isNarrowMap } from "./control-clearance";
 import { refreshPopupCue } from "./incident-popup";
 import { revealFocusedMarker } from "./focus-reveal";
+import { MarkerGrouping } from "./marker-grouping";
+import { pointInGeometry } from "./marker-groups";
 import { buildIncidentRows, isIncidentListEnabled, renderIncidentList, type IncidentListRow } from "./incident-list";
 import { cardNumber, french, localizeLeafletZoom } from "./ha-locale";
 import { StateUpdateTracker, type StateChangedEventLike } from "./state-update-tracker";
@@ -100,6 +102,9 @@ export class ABCEmergencyMapCard extends LitElement {
   /** Incident badge tracker (#128): baseline at first render, "new" only after it. */
   private _badgeTracker = new IncidentBadgeTracker();
   @state() private _badgeState: IncidentBadgeState = { count: 0, newCount: 0 };
+
+  /** Grouped marker view (#134); set only when group_markers is on. */
+  private _grouping?: MarkerGrouping;
 
   /** Incident list rows (#122). Built only when show_incident_list is on. */
   @state() private _incidentRows: IncidentListRow[] = [];
@@ -293,6 +298,9 @@ export class ABCEmergencyMapCard extends LitElement {
         ${this._config.fit_excluded_event_types?.length
           ? html`<div class="fit-control-explanation">Local view excludes ${this._config.fit_excluded_event_types.join(", ")} from camera fit, not from the map or list.</div>`
           : ""}
+        ${this._config.group_markers
+          ? html`<div class="group-rail group-rail-top" role="group" aria-label=${french(this.hass?.locale) ? "Emplacements des alertes" : "Warning locations"}></div>`
+          : ""}
         <div
           class="map-wrapper"
           role="region"
@@ -310,6 +318,11 @@ export class ABCEmergencyMapCard extends LitElement {
             : ""}
           ${this._renderBadge()}
         </div>
+        ${this._config.group_markers
+          ? html`<div class="group-rail group-rail-bottom" role="group" aria-label=${french(this.hass?.locale) ? "Personnes et appareils" : "People and devices"}></div>
+              <svg class="group-connectors" aria-hidden="true" fill="none"></svg>
+              <div class="group-panel" role="group"></div>`
+          : ""}
         ${this._loadingState === "ready"
           ? renderIncidentList(this._config, this._incidentRows, (id) => this._selectIncident(id), this._incidentOverflow, this.hass?.locale, this.hass?.config?.time_zone, () => this._measureListOverflow(), (e, id) => this._handleRowKeydown(e, id))
           : ""}
@@ -346,6 +359,11 @@ export class ABCEmergencyMapCard extends LitElement {
    * into view first, so the popup anchor is on screen.
    */
   private _selectIncident(id: string): void {
+    if (this._grouping) {
+      // Grouped mode shows details under the map and never moves the camera (#134).
+      this._grouping.openItem(id, () => this.shadowRoot?.querySelector<HTMLElement>(`[data-incident-id="${CSS.escape(id)}"]`) ?? undefined);
+      return;
+    }
     const entity = this.hass?.states[id];
     const latitude = entity?.attributes.latitude;
     const longitude = entity?.attributes.longitude;
@@ -368,6 +386,44 @@ export class ABCEmergencyMapCard extends LitElement {
    * (also when it was already open). An open that reports `false` opened
    * nothing, so the popup already on the map keeps its own openers (#309).
    */
+  private _syncGrouping(): void {
+    const wanted = this._config?.group_markers === true;
+    if (wanted === !!this._grouping || !this._map || !this.shadowRoot) return;
+    this._map.closePopup?.();
+    const polygons = this._incidentManager;
+    if (wanted) {
+      const root = this.shadowRoot;
+      this._grouping = new MarkerGrouping({
+        map: this._map,
+        root,
+        geometry: (id) => this._incidentManager?.geometryFor(id),
+        polygonOpener: (id) => this._incidentManager?.openerElement(id),
+        announce: (message) => this._announceChange(message),
+      });
+      this._markerManager?.clear();
+      this._previousMarkerCount = 0;
+    } else {
+      this._grouping?.destroy();
+      this._grouping = undefined;
+    }
+    if (polygons) {
+      // Areas bind their click behaviour when drawn: draw them again.
+      polygons.clear();
+      polygons.onPick = wanted ? (id, latlng) => this._pickArea(id, latlng) : undefined;
+      polygons.onOpenerFocus = wanted ? (id) => this._grouping?.highlightArea(id) : undefined;
+    }
+  }
+
+  /** Grouped mode: a tap lists every drawn area that covers the point (#134). */
+  private _pickArea(id: string, latlng?: LatLng): void {
+    const manager = this._incidentManager;
+    if (!manager) return;
+    const ids = latlng
+      ? manager.drawnIds.filter((other) => other === id || pointInGeometry(latlng.lat, latlng.lng, manager.geometryFor(other)))
+      : [id];
+    this._grouping?.openAreas(ids, () => manager.openerElement(id));
+  }
+
   private _openFrom(listId: string | undefined, keyboard: (() => HTMLElement | undefined) | undefined, open: () => boolean | void): void {
     const previous = [this._listOpenerId, this._keyboardOpener, this._openerPopup] as const;
     this._listOpenerId = undefined;
@@ -408,6 +464,7 @@ export class ABCEmergencyMapCard extends LitElement {
     // A zoom or re-fit moves the popup with its anchor: restore it once (#98, #129).
     // Narrow maps keep the camera the user zoomed to, as before (#209).
     this._map.on("zoomend", () => {
+      this._grouping?.setMarkersVisible(this._config?.marker_min_zoom === undefined || this._map!.getZoom() >= this._config.marker_min_zoom);
       if (this._map && !isNarrowMap(this._map as never)) this._placeOpenPopup();
     });
     this._map.on("popupopen", (e?: { popup?: { getElement?: () => HTMLElement | undefined; isOpen?: () => boolean } }) => {
@@ -1284,6 +1341,8 @@ export class ABCEmergencyMapCard extends LitElement {
    * Called on disconnectedCallback to prevent memory leaks.
    */
   private _cleanup(): void {
+    this._grouping?.destroy();
+    this._grouping = undefined;
     // Clear any pending resize debounce
     if (this._resizeDebounce) {
       window.clearTimeout(this._resizeDebounce);
@@ -1424,6 +1483,9 @@ export class ABCEmergencyMapCard extends LitElement {
       this._zoneManager.updateZones(zones);
     }
 
+    this._syncGrouping();
+    this._grouping?.captureFocus();
+
     // Update entity markers (includes both static entities and geo_location_sources)
     const allEntities = this._markerManager
       ? getAllEntities(this.hass, this._config, this._nativeSourceIndex)
@@ -1505,7 +1567,10 @@ export class ABCEmergencyMapCard extends LitElement {
     }
 
     if (this._markerManager) {
-      this._markerManager.updateMarkers(entitiesForMarkers, this._config, this.hass.locale, this.hass.config?.time_zone);
+      // Grouped mode draws its own targets for every entity, areas included (#134).
+      this._grouping?.setMarkersVisible(this._config.marker_min_zoom === undefined || this._map!.getZoom() >= this._config.marker_min_zoom);
+      this._grouping?.update(allEntities, { config: this._config, locale: this.hass.locale, timeZone: this.hass.config?.time_zone });
+      this._markerManager.updateMarkers(this._grouping ? [] : entitiesForMarkers, this._config, this.hass.locale, this.hass.config?.time_zone);
       // Apply zoom-based visibility to newly created markers
       this._updateMarkerZoomVisibility();
 
@@ -1539,8 +1604,12 @@ export class ABCEmergencyMapCard extends LitElement {
       // Collect all positions from markers and zones
       const positions: [number, number][] = [];
 
+      // Grouped mode has no markers: fit the same points that markers would have.
+      const grouped = (include: (entityId: string) => boolean): [number, number][] =>
+        entitiesForMarkers.filter((e) => include(e.entityId)).map((e) => [e.latitude, e.longitude]);
+
       if (this._markerManager) {
-        positions.push(...this._markerManager.getMarkerPositions());
+        positions.push(...(this._grouping ? grouped(() => true) : this._markerManager.getMarkerPositions()));
       }
 
       if (this._zoneManager) {
@@ -1556,7 +1625,7 @@ export class ABCEmergencyMapCard extends LitElement {
       const include = (entityId: string) => !entityId.startsWith("geo_location.") || participatesInLocalFit(
         this.hass!.states[entityId]?.attributes ?? {}, this._config!
       );
-      const localPositions = this._markerManager?.getMarkerPositions(include) ?? [];
+      const localPositions = this._grouping ? grouped(include) : this._markerManager?.getMarkerPositions(include) ?? [];
       localPositions.push(...(this._zoneManager?.getZonePositions() ?? []));
       const localBounds = this._incidentManager?.getPolygonBounds(include);
       this._boundsManager.updateFitInputs(localPositions, localBounds, positions, polygonBounds);

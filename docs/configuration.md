@@ -263,6 +263,20 @@ Each row shows the severity, the headline and `Updated <time>` (`Mis à jour <he
 
 If `updated` is missing, has no explicit zone or is not valid, the row shows `Update time not available` (`Heure de mise à jour non disponible` in French). The card also rejects a date that does not exist in the Gregorian calendar, for example `2026-02-30` or `2026-04-31`, and accepts `2028-02-29`. The card never uses the Home Assistant state time (`last_updated` or `last_changed`) as a replacement, because that time shows when Home Assistant saw a change, not when the authority updated the incident. The time does not change the row order or the focus.
 
+### Grouped markers
+
+Set `group_markers: true` to keep warnings and people reachable when they share a point (default `false`).
+
+- A control above the map names each warning location. It shows the number of warnings and the highest known level as text. An unknown level never counts as a level.
+- Each person or device has its own control below the map. It is not counted as a warning.
+- Point targets stay at the true positions. Targets that overlap on screen open one list. Items at different positions are called nearby items.
+- A tap on overlapping warning areas lists every area at that point. Each entry highlights its own area.
+- Details open under the map, not in a popup. Opening and closing them does not move the map.
+- `Tab`, `Shift+Tab`, `Enter`, `Space` and `Escape` reach and close every item.
+- A place outside the view shows its direction on its control.
+
+Polygons are drawn as before. With many places, only the focused or open one has a connector line.
+
 ### Allowed Link and Picture URLs
 
 Links in incident popups (the "More Info" link from `external_link`) and entity marker pictures (from `entity_picture`) are used only when the URL is one of:

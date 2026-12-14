@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.52] - 2026-12-14
+
+### Added
+
+- Optional `group_markers` setting (default off). Warnings at identical coordinates share a text control with their count and highest known level, people stay separate, overlapping point targets and warning areas open a chooser, and details open under the map without moving it (#134).
+
 ## [1.2.51] - 2026-12-14
 
 ### Fixed
