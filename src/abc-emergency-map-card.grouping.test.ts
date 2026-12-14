@@ -220,6 +220,23 @@ describe("#134 group_markers on", () => {
     expect(into).toHaveBeenCalledWith({ block: "nearest" });
   });
 
+  it("keeps the handoff heading above the pinned Cancel footer", async () => {
+    await mount({ group_markers: true });
+    $(".group-rail-bottom button")!.click();
+    const panel = $(".group-panel")!;
+    let scroll = 0;
+    Object.defineProperty(panel, "scrollTop", { get: () => scroll, set: (v: number) => (scroll = v) });
+    const box = (top: number, height: number) => ({ top, bottom: top + height, height, left: 0, right: 300, width: 300, x: 0, y: top }) as DOMRect;
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      if (this.matches(".group-panel")) return box(100, 200);
+      if (this.matches(".map-handoff-footer")) return box(232, 60); // 8px of panel padding below it
+      return this.matches(".map-handoff-heading") ? box(270 - scroll, 20) : box(0, 0);
+    });
+    $(".group-panel .map-handoff-trigger")!.click();
+    await settle();
+    expect(270 - scroll + 20).toBeLessThanOrEqual(232);
+  });
+
   it("closes only the open map handoff on Escape", async () => {
     await mount({ group_markers: true });
     $(".group-rail-bottom button")!.click();

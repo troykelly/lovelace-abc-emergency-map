@@ -282,9 +282,12 @@ export class MarkerGrouping {
     if (panel) {
       const box = panel.getBoundingClientRect();
       const { top, bottom } = element.getBoundingClientRect();
+      // The handoff's pinned Cancel footer covers the bottom of the panel.
+      const footer = panel.querySelector<HTMLElement>(".map-handoff-footer");
+      const floor = footer && !footer.contains(element) ? Math.min(box.bottom, footer.getBoundingClientRect().top || box.bottom) : box.bottom;
       // A target taller than the panel keeps its start in view.
       if (top < box.top) panel.scrollTop += top - box.top;
-      else if (bottom > box.bottom) panel.scrollTop += Math.min(bottom - box.bottom, top - box.top);
+      else if (bottom > floor) panel.scrollTop += Math.min(bottom - floor, top - box.top);
     }
     // scroll-margin-top is the height of the Home Assistant header over the page.
     const rect = element.getBoundingClientRect();
