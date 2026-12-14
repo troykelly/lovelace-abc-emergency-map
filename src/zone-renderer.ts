@@ -5,6 +5,7 @@
  * Zones are displayed as circles with configurable styling.
  */
 
+import { leaflet } from "./card-leaflet";
 import type { HomeAssistant } from "custom-card-helpers";
 import type { HassEntity } from "home-assistant-js-websocket";
 import type { Map as LeafletMap, Circle, LatLngExpression } from "leaflet";
@@ -207,7 +208,7 @@ export class ZoneManager {
       }
     } else {
       // Create new circle
-      const circle = L.circle(center, {
+      const circle = leaflet().circle(center, {
         radius: zone.radius,
         ...style,
       })

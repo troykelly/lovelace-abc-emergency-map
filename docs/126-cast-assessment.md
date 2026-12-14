@@ -47,8 +47,9 @@ tests then failed although the style element and markers were present.
   `Using existing Leaflet 1.9.4 from window.L`. This replaces a `window.L` that
   was set earlier by another script. The later steps in the loader (`ha-map`,
   `unpkg.com`, `cdn.jsdelivr.net`) run only if something removes `window.L`.
-  Changed later by #314: the card now keeps an earlier `window.L` if it is a
-  Leaflet 1.9, and draws with it.
+  Changed later by #314: the loader now selects the bundled copy without reading
+  `window.L`, leaves an earlier `window.L` in place, and no longer logs
+  `Using existing Leaflet` in this case.
 - **Stylesheet in each card.** The loader fetches
   `/static/images/leaflet/leaflet.css` from Home Assistant, then falls back to
   the copy bundled in the card, then to the two CDNs.

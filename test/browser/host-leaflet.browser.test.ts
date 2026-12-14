@@ -2,8 +2,9 @@
  * Host Leaflet global browser test for #314.
  *
  * The bundled Leaflet assigns window.L while it is evaluated. A page that
- * already holds a compatible Leaflet must keep exactly that object, and a page
- * without one must still start from the bundled copy with no public network.
+ * already holds a window.L, compatible or not, must keep exactly that value and
+ * its icon defaults. The card draws with its own bundled copy, and a page
+ * without a host Leaflet must still start with no public network.
  * Both installed layouts run: the legacy single file and the Marketplace ZIP.
  *
  * Chrome: set CHROME_PATH. The suite fails when the binary is missing and never skips.
@@ -27,18 +28,29 @@ const LAYOUTS = [
 ] as const;
 
 /** What the page holds in window.L before the card module is imported. */
-type Host = "compatible" | "older" | "none";
+const HOST_SCRIPTS = {
+  // A real host Leaflet with its own icon defaults and a counter on the map factory.
+  real: `<script src="/vendor/leaflet.js"></script><script>
+    L.Icon.Default.imagePath = "/sentinel/images/";
+    L.Icon.Default.mergeOptions({ iconUrl: "sentinel.png" });
+    const map = L.map;
+    window.__maps = 0;
+    L.map = (...args) => { window.__maps++; return map(...args); };
+    window.__host = L;
+  </script>`,
+  // Claims the bundled version, but has no map, Icon or any other factory.
+  stub: `<script>window.__host = window.L = { version: "1.9.4" };</script>`,
+  incompatible: `<script>window.__host = window.L = { version: "0.7.7" };</script>`,
+  "not Leaflet": `<script>window.__host = window.L = "en-AU";</script>`,
+  none: "",
+} as const;
+
+type Host = keyof typeof HOST_SCRIPTS;
 
 const PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
   "base64",
 );
-
-const HOST_SCRIPTS: Record<Host, string> = {
-  compatible: `<script src="/vendor/leaflet.js"></script><script>window.__host = window.L;</script>`,
-  older: `<script>window.__host = window.L = { version: "0.7.7" };</script>`,
-  none: "",
-};
 
 function page(layout: string, host: Host): string {
   return `<!doctype html>
@@ -84,20 +96,27 @@ function route(req: IncomingMessage, res: ServerResponse): void {
   res.end();
 }
 
-/** Opens a layout with every off-host request aborted, and records them. */
-async function open(layout: string, host: Host): Promise<{ p: Page; external: string[] }> {
+type Opened = { p: Page; external: string[]; errors: string[] };
+
+/** Opens a layout with every off-host request aborted, and records them and page errors. */
+async function open(layout: string, host: Host): Promise<Opened> {
   const p = await browser.newPage();
   const external: string[] = [];
+  const errors: string[] = [];
+  p.on("pageerror", (error) => errors.push(String(error)));
+  p.on("console", (message) => {
+    if (message.type() === "error" && message.text().includes("ABC Emergency Map")) errors.push(message.text());
+  });
   await p.setRequestInterception(true);
   p.on("request", (request) => {
     if (request.url().startsWith(baseUrl)) return void request.continue();
     external.push(request.url());
     return void request.abort();
   });
-  const response = await p.goto(`${baseUrl}/${layout}/index.html?host=${host}`, { waitUntil: "load" });
+  const response = await p.goto(`${baseUrl}/${layout}/index.html?host=${encodeURIComponent(host)}`, { waitUntil: "load" });
   expect(response?.status()).toBe(200);
   await p.waitForFunction(() => customElements.get("abc-emergency-map-card") !== undefined, { timeout: 15000 });
-  return { p, external };
+  return { p, external, errors };
 }
 
 /** Adds two cards and waits for a drawn marker in each. */
@@ -182,49 +201,57 @@ describe("host Leaflet global (#314)", () => {
   });
 
   for (const [label, layout] of LAYOUTS) {
-    it(`keeps the exact compatible host global and draws with it (${label})`, async () => {
-      const { p } = await open(layout, "compatible");
-      try {
-        const same = () => p.evaluate(() => {
-          const w = window as unknown as { L: unknown; __host: unknown };
-          return w.L === w.__host;
-        });
-        expect(await same()).toBe(true);
+    for (const host of ["real", "stub", "incompatible", "not Leaflet"] as const) {
+      it(`keeps the exact host window.L (${host}) and draws two cards (${label})`, async () => {
+        const { p, external, errors } = await open(layout, host);
+        try {
+          const same = () => p.evaluate(() => {
+            const w = window as unknown as { L: unknown; __host: unknown };
+            return w.L === w.__host;
+          });
+          expect(await same()).toBe(true);
+          await renderTwoCards(p);
+          expect(await same()).toBe(true);
+          expect(external).toEqual([]);
+          expect(errors).toEqual([]);
+          if (host !== "real") return;
+          expect(
+            await p.evaluate(() => {
+              const w = window as unknown as {
+                __maps: number;
+                L: { Icon: { Default: { imagePath?: string; prototype: { options: { iconUrl?: string } } } } };
+              };
+              const icon = w.L.Icon.Default;
+              return { maps: w.__maps, imagePath: icon.imagePath, iconUrl: icon.prototype.options.iconUrl };
+            }),
+          ).toEqual({ maps: 0, imagePath: "/sentinel/images/", iconUrl: "sentinel.png" });
+        } finally {
+          await p.close();
+        }
+      });
+    }
 
-        // Both maps must come from the host object.
+    it(`draws after a later script replaces window.L, and leaves that value (${label})`, async () => {
+      const { p, errors } = await open(layout, "none");
+      try {
         await p.evaluate(() => {
-          const w = window as unknown as { __maps: number; __host: { map: (...a: unknown[]) => unknown } };
-          const map = w.__host.map;
-          w.__maps = 0;
-          w.__host.map = (...args: unknown[]) => {
-            w.__maps++;
-            return map(...args);
-          };
+          (window as unknown as { L: unknown }).L = { version: "1.9.4" };
         });
         await renderTwoCards(p);
-        expect(await p.evaluate(() => (window as unknown as { __maps: number }).__maps)).toBe(2);
-        expect(await same()).toBe(true);
+        expect(await p.evaluate(() => Object.keys((window as unknown as { L: object }).L))).toEqual(["version"]);
+        expect(errors).toEqual([]);
       } finally {
         await p.close();
       }
     });
 
     it(`cold starts two cards from the bundled copy with no public network (${label})`, async () => {
-      const { p, external } = await open(layout, "none");
+      const { p, external, errors } = await open(layout, "none");
       try {
         await renderTwoCards(p);
         expect(await p.evaluate(() => (window as unknown as { L?: { version?: string } }).L?.version)).toBe("1.9.4");
         expect(external).toEqual([]);
-      } finally {
-        await p.close();
-      }
-    });
-
-    it(`still draws from the bundled copy over an older host Leaflet (${label})`, async () => {
-      const { p } = await open(layout, "older");
-      try {
-        await renderTwoCards(p);
-        expect(await p.evaluate(() => (window as unknown as { L: { version: string } }).L.version)).toBe("1.9.4");
+        expect(errors).toEqual([]);
       } finally {
         await p.close();
       }

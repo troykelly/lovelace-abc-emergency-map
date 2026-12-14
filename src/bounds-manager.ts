@@ -5,6 +5,7 @@
  * and provides a custom control button for manual fit-to-entities.
  */
 
+import { leaflet } from "./card-leaflet";
 import type {
   Map as LeafletMap,
   Control,
@@ -57,13 +58,13 @@ function fitOptionsKey(config: ABCEmergencyMapCardConfig): string {
  * Creates a custom Leaflet control for the "Fit to Entities" button.
  */
 function createFitControl(onClick: (all: boolean) => void, config: ABCEmergencyMapCardConfig, locale?: CardLocale): Control {
-  const FitControl = L.Control.extend({
+  const FitControl = leaflet().Control.extend({
     options: {
       position: "topleft" as const,
     },
 
     onAdd(): HTMLElement {
-      const container = L.DomUtil.create(
+      const container = leaflet().DomUtil.create(
         "div",
         "leaflet-bar leaflet-control fit-control"
       );
@@ -79,24 +80,24 @@ function createFitControl(onClick: (all: boolean) => void, config: ABCEmergencyM
       const localEntitiesLabel = isFrench ? "les entités locales" : "local entities";
       const excludesLabel = isFrench ? "exclut" : "excludes";
       for (const all of hasPolicy ? [false, true] : [true]) {
-        const button = L.DomUtil.create("button", "fit-control-button", container) as HTMLButtonElement;
+        const button = leaflet().DomUtil.create("button", "fit-control-button", container) as HTMLButtonElement;
         button.type = "button";
         button.textContent = all && isFrench ? `${verb} ${allEntitiesLabel}` : `${verb} ${all ? allLabel : localLabel}`;
         button.title = all ? `${verb} ${allEntitiesLabel}` :
           `${verb} ${localEntitiesLabel}; ${excludesLabel} ${config.fit_excluded_event_types?.join(", ")}`;
         button.setAttribute("aria-label", button.title);
         button.dataset.fit = all ? "all" : "local";
-        L.DomEvent.on(button, "click", (e: Event) => {
-          L.DomEvent.preventDefault(e);
+        leaflet().DomEvent.on(button, "click", (e: Event) => {
+          leaflet().DomEvent.preventDefault(e);
           onClick(all);
         });
       }
       if (hasPolicy) {
-        const status = L.DomUtil.create("span", "fit-control-status", container);
+        const status = leaflet().DomUtil.create("span", "fit-control-status", container);
         status.hidden = true;
         status.textContent = "No local geometry";
       }
-      L.DomEvent.disableClickPropagation(container);
+      leaflet().DomEvent.disableClickPropagation(container);
 
       return container;
     },
@@ -339,9 +340,9 @@ export class BoundsManager {
     // Start with polygon bounds if available, or create empty bounds
     let combinedBounds: LatLngBounds;
     if (polygonBounds?.isValid()) {
-      combinedBounds = L.latLngBounds(polygonBounds.getSouthWest(), polygonBounds.getNorthEast());
+      combinedBounds = leaflet().latLngBounds(polygonBounds.getSouthWest(), polygonBounds.getNorthEast());
     } else {
-      combinedBounds = L.latLngBounds([]);
+      combinedBounds = leaflet().latLngBounds([]);
     }
 
     // Extend bounds with all positions

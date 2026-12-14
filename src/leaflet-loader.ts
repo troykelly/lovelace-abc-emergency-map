@@ -9,7 +9,7 @@
  * into each shadow root, not just the document head.
  *
  * Loading Strategy (in order):
- * 1. Check if Leaflet is already available (window.L from another card)
+ * 1. Use the Leaflet package bundled with the card (see card-leaflet.ts)
  * 2. Try Home Assistant's local CSS (/static/images/leaflet/)
  * 3. Fall back to CDN (unpkg.com, then jsdelivr.net)
  *
@@ -21,34 +21,10 @@
  */
 
 import { isCastEnvironment } from "./cast-compat";
-import * as BundledLeaflet from "leaflet";
+import { bundledLeaflet, leaflet, selectBundledLeaflet } from "./card-leaflet";
 import BUNDLED_LEAFLET_CSS from "virtual:leaflet-css";
 
 // Note: The global L declaration is in leaflet-types.d.ts
-
-/** The Leaflet object of the package that ships inside this card. */
-const bundledLeaflet = (BundledLeaflet as unknown as { default?: unknown }).default ?? BundledLeaflet;
-
-/**
- * Gives window.L back to a compatible host Leaflet (#314).
- *
- * The bundled package assigns window.L while it is evaluated. noConflict()
- * restores the previous value. A host 1.9.x stays, as the exact same object.
- * Without one, the bundled copy takes window.L again.
- */
-function restoreHostLeaflet(): void {
-  if (typeof window === "undefined") return;
-  const global = window as unknown as { L?: { version?: unknown } };
-  if (global.L !== bundledLeaflet) return;
-
-  (bundledLeaflet as { noConflict: () => void }).noConflict();
-  const host = global.L as { version?: unknown } | undefined;
-  if (typeof host?.version !== "string" || !host.version.startsWith("1.9.")) {
-    global.L = bundledLeaflet as { version?: unknown };
-  }
-}
-
-restoreHostLeaflet();
 
 /** Leaflet version to load from CDN */
 const LEAFLET_VERSION = "1.9.4";
@@ -515,7 +491,7 @@ let usedHALeaflet = false;
 let usedBundledLeaflet = false;
 
 /**
- * Exposes the Leaflet package bundled with this card as window.L.
+ * Selects the Leaflet package bundled with this card.
  *
  * The package is imported statically, so it ships inside the card bundle
  * and needs no network access.
@@ -526,22 +502,34 @@ function loadBundledLeaflet(): void {
   if (typeof (bundledLeaflet as { version?: unknown }).version !== "string") {
     throw new Error("Bundled Leaflet did not expose a version");
   }
-  (window as unknown as { L: unknown }).L = bundledLeaflet;
+  selectBundledLeaflet();
 }
 
 /**
  * Loads Leaflet script with multi-level fallback support.
  *
  * Strategy:
- * 1. Check if Leaflet is already available (window.L)
- * 2. Try to trigger HA's bundled Leaflet via ha-map element
- * 3. Fall back to primary CDN (unpkg.com)
- * 4. Fall back to secondary CDN (jsdelivr.net)
+ * 1. Use the Leaflet package bundled with this card (no network)
+ * 2. Check if Leaflet is already available (window.L)
+ * 3. Try to trigger HA's bundled Leaflet via ha-map element
+ * 4. Fall back to primary CDN (unpkg.com)
+ * 5. Fall back to secondary CDN (jsdelivr.net)
  *
  * @returns Promise that resolves when Leaflet is available
  */
 async function loadScriptWithFallback(): Promise<void> {
-  // Strategy 1: Check if Leaflet is already available globally
+  // Strategy 1: Use the bundled copy. A host window.L is never trusted (#314).
+  try {
+    loadBundledLeaflet();
+    usedBundledLeaflet = true;
+    return;
+  } catch (bundledError) {
+    console.warn(
+      `ABC Emergency Map: Bundled Leaflet unavailable, trying fallbacks... (${bundledError})`
+    );
+  }
+
+  // Strategy 2: Check if Leaflet is already available globally
   if (isLeafletAvailableGlobally()) {
     const existingVersion = (window as unknown as { L: { version: string } }).L.version;
     console.log(
@@ -550,27 +538,16 @@ async function loadScriptWithFallback(): Promise<void> {
     return;
   }
 
-  // Strategy 2: Try to trigger HA's bundled Leaflet load
+  // Strategy 3: Try to trigger HA's bundled Leaflet load
   const haLeafletLoaded = await triggerHALeafletLoad();
   if (haLeafletLoaded) {
     usedHALeaflet = true;
     return;
   }
 
-  // Strategy 3: Use the Leaflet package bundled with this card (no network)
-  try {
-    loadBundledLeaflet();
-    usedBundledLeaflet = true;
-    return;
-  } catch (bundledError) {
-    console.warn(
-      `ABC Emergency Map: Bundled Leaflet unavailable, trying CDN... (${bundledError})`
-    );
-  }
-
   const errors: string[] = [];
 
-  // Strategy 3: Try primary CDN
+  // Strategy 4: Try primary CDN
   try {
     await loadScript(LEAFLET_JS_URL, LEAFLET_JS_INTEGRITY);
     console.log("ABC Emergency Map: Loaded Leaflet JS from primary CDN");
@@ -582,7 +559,7 @@ async function loadScriptWithFallback(): Promise<void> {
     );
   }
 
-  // Strategy 4: Try fallback CDN
+  // Strategy 5: Try fallback CDN
   try {
     await loadScript(LEAFLET_JS_URL_FALLBACK, LEAFLET_JS_INTEGRITY);
     usedFallbackCDN = true;
@@ -598,15 +575,16 @@ async function loadScriptWithFallback(): Promise<void> {
 }
 
 /**
- * Configures Leaflet to use HA's local marker images.
+ * Configures the card's Leaflet to use HA's local marker images.
  *
  * This ensures consistent marker appearance with HA's native map
- * and avoids external image dependencies on Cast.
+ * and avoids external image dependencies on Cast. Only the bundled copy is
+ * changed: a host Leaflet keeps its own icon defaults (#314).
  */
 function configureLeafletImagePath(): void {
-  if (typeof L !== "undefined" && L.Icon?.Default?.prototype) {
+  if (usedBundledLeaflet) {
     // Use HA's local marker images
-    L.Icon.Default.imagePath = HA_LEAFLET_IMAGES_PATH;
+    bundledLeaflet.Icon.Default.imagePath = HA_LEAFLET_IMAGES_PATH;
     console.log(
       `ABC Emergency Map: Set marker image path to ${HA_LEAFLET_IMAGES_PATH}`
     );
@@ -617,11 +595,10 @@ function configureLeafletImagePath(): void {
  * Loads Leaflet library with optimal strategy for Cast compatibility.
  *
  * Loading Strategy:
- * 1. Check for existing window.L (from another card or HA)
- * 2. Try to trigger HA's bundled Leaflet via hidden ha-map element
- * 3. Load CSS from HA local path first, fallback to CDN
- * 4. Load JS from CDN as last resort
- * 5. Configure marker images to use HA's local path
+ * 1. Load CSS from HA local path first, then the bundled copy, then CDN
+ * 2. Select the bundled Leaflet package
+ * 3. Only if it is unusable: window.L, ha-map, then CDN
+ * 4. Configure marker images to use HA's local path
  *
  * Uses a singleton pattern - multiple calls will return the same promise,
  * ensuring Leaflet is only loaded once even with multiple card instances.
@@ -636,8 +613,8 @@ export async function loadLeaflet(): Promise<typeof L> {
   }
 
   // Return immediately if already loaded
-  if (leafletLoaded && typeof L !== "undefined") {
-    return L;
+  if (leafletLoaded && leaflet() !== undefined) {
+    return leaflet();
   }
 
   const inCast = isCastEnvironment();
@@ -652,12 +629,11 @@ export async function loadLeaflet(): Promise<typeof L> {
       // Tries HA local first, then CDN fallbacks
       await loadCSSWithFallback();
 
-      // Then load JavaScript
-      // Checks for existing window.L, then tries CDN fallbacks
+      // Then select Leaflet: the bundled copy, then the fallbacks
       await loadScriptWithFallback();
 
       // Verify Leaflet loaded correctly
-      if (typeof L === "undefined") {
+      if (leaflet() === undefined) {
         throw new Error(
           "Leaflet script loaded but L global is undefined. " +
             "This may indicate a script parsing error."
@@ -677,10 +653,10 @@ export async function loadLeaflet(): Promise<typeof L> {
       if (usedFallbackCDN) sources.push("fallback CDN");
 
       console.log(
-        `ABC Emergency Map: Leaflet ${L.version} ready` +
+        `ABC Emergency Map: Leaflet ${leaflet().version} ready` +
           (sources.length > 0 ? ` (${sources.join(", ")})` : " (CDN)")
       );
-      return L;
+      return leaflet();
     } catch (error) {
       // Reset promise on failure to allow retry
       leafletLoadPromise = null;
@@ -709,5 +685,5 @@ export async function loadLeaflet(): Promise<typeof L> {
  * @returns true if Leaflet is available
  */
 export function isLeafletLoaded(): boolean {
-  return leafletLoaded && typeof L !== "undefined";
+  return leafletLoaded && leaflet() !== undefined;
 }

@@ -5,6 +5,7 @@
  * These functions are designed to be easily testable.
  */
 
+import { leaflet } from "./card-leaflet";
 import type { LatLngBounds } from "leaflet";
 
 /**
@@ -140,7 +141,7 @@ export const polygonExtentCache = new PolygonExtentCache();
 function computePolygonExtent(geojson: GeoJSON.GeoJSON): number {
   try {
     // Create a temporary GeoJSON layer to get bounds
-    const layer = L.geoJSON(geojson);
+    const layer = leaflet().geoJSON(geojson);
     const bounds: LatLngBounds = layer.getBounds();
 
     if (!bounds.isValid()) return 0;
@@ -149,8 +150,8 @@ function computePolygonExtent(geojson: GeoJSON.GeoJSON): number {
     const sw = bounds.getSouthWest();
 
     // Calculate width and height in meters using Leaflet's geodetic distance
-    const width = L.latLng(ne.lat, sw.lng).distanceTo(ne);
-    const height = L.latLng(sw.lat, ne.lng).distanceTo(sw);
+    const width = leaflet().latLng(ne.lat, sw.lng).distanceTo(ne);
+    const height = leaflet().latLng(sw.lat, ne.lng).distanceTo(sw);
 
     // Return the maximum dimension
     return Math.max(width, height);
