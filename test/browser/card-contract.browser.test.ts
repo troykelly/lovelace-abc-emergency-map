@@ -993,3 +993,83 @@ describe("browser contract: keyboard selection control (#129)", () => {
     }
   });
 });
+
+describe("browser contract: composing Escape never dismisses (#134)", () => {
+  /** Real key input with keyCode 27; `composing` marks it as input method composition. */
+  async function escape(page: Page, composing: boolean): Promise<void> {
+    const cdp = await page.createCDPSession();
+    const key = { key: "Escape", code: "Escape", windowsVirtualKeyCode: 27, nativeVirtualKeyCode: 27 };
+    if (composing) {
+      // CDP has no isComposing flag, so mark the trusted event before any handler reads it.
+      await page.evaluate(() => window.addEventListener("keydown", (e) => {
+        Object.defineProperty(e, "isComposing", { get: () => true });
+      }, { capture: true, once: true }));
+    }
+    await cdp.send("Input.dispatchKeyEvent", { type: "rawKeyDown", ...key });
+    await cdp.send("Input.dispatchKeyEvent", { type: "keyUp", ...key });
+    await cdp.detach();
+    await new Promise((resolve) => setTimeout(resolve, 400));
+  }
+
+  const look = (page: Page) => page.evaluate(() => {
+    const root = document.querySelector("abc-emergency-map-card")!.shadowRoot!;
+    const active = root.activeElement as HTMLElement | null;
+    return {
+      popups: root.querySelectorAll(".leaflet-popup").length,
+      handoff: !!root.querySelector(".map-handoff-panel"),
+      focus: active?.id || active?.className || "",
+    };
+  });
+
+  it("keeps the popup with #map or the handoff focused, lets other keys through, and then closes", async () => {
+    const { page, external } = await openCard(
+      { type: "custom:abc-emergency-map-card", title: "Contract", entities: ["person.alex"], auto_fit: false, default_zoom: 10 },
+      1,
+    );
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      const card = await page.$("abc-emergency-map-card");
+      const icon = await card!.evaluateHandle((el) => el.shadowRoot!.querySelector<HTMLElement>(".leaflet-marker-icon")!);
+      await (icon as never as { focus: () => Promise<void> }).focus();
+      await page.keyboard.press("Enter");
+      await page.waitForFunction(() => !!document.querySelector("abc-emergency-map-card")!.shadowRoot!.querySelector(".leaflet-popup .map-handoff-trigger"));
+      const focusMap = () => page.evaluate(() => document.querySelector("abc-emergency-map-card")!.shadowRoot!.querySelector<HTMLElement>("#map")!.focus({ preventScroll: true }));
+      await focusMap();
+
+      await escape(page, true);
+      expect(await look(page)).toMatchObject({ popups: 1, focus: expect.stringContaining("map") });
+
+      // An open handoff survives a composing Escape on the map too.
+      await page.evaluate(() => document.querySelector("abc-emergency-map-card")!.shadowRoot!.querySelector<HTMLElement>(".map-handoff-trigger")!.click());
+      await focusMap();
+      await escape(page, true);
+      expect(await look(page)).toMatchObject({ popups: 1, handoff: true });
+      await page.evaluate(() => document.querySelector("abc-emergency-map-card")!.shadowRoot!.querySelector<HTMLElement>(".map-handoff-cancel")!.focus());
+      await escape(page, true);
+      expect(await look(page)).toMatchObject({ popups: 1, handoff: true });
+
+      // The composing key keeps its default action for the input method.
+      await focusMap();
+      const kept = await page.evaluate(() => {
+        const event = new KeyboardEvent("keydown", { key: "Escape", keyCode: 27, bubbles: true, composed: true, cancelable: true, isComposing: true });
+        return document.querySelector("abc-emergency-map-card")!.shadowRoot!.querySelector("#map")!.dispatchEvent(event);
+      });
+      expect(kept).toBe(true);
+
+      // Other keys still pass: the page sees them.
+      await focusMap();
+      const seen = await page.evaluate(() => new Promise<string>((resolve) => {
+        document.addEventListener("keydown", (e) => resolve(e.key), { once: true });
+        document.querySelector("abc-emergency-map-card")!.shadowRoot!.querySelector("#map")!
+          .dispatchEvent(new KeyboardEvent("keydown", { key: "a", keyCode: 65, bubbles: true, composed: true, isComposing: true }));
+      }));
+      expect(seen).toBe("a");
+
+      await escape(page, false);
+      await page.waitForFunction(() => !document.querySelector("abc-emergency-map-card")!.shadowRoot!.querySelector(".leaflet-popup"), { timeout: 5000 });
+      expect(external).toEqual([]);
+    } finally {
+      await page.close();
+    }
+  });
+});

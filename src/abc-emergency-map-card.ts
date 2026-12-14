@@ -638,7 +638,14 @@ export class ABCEmergencyMapCard extends LitElement {
     // Escape closes an open incident popup (#299). Listen on the map container
     // only, so no global listener leaks across cards, and leave an Escape that
     // an inner control already handled alone.
-    if (e.key === "Escape" && !e.defaultPrevented && !composing(e)) {
+    // An input method may use this Escape. Leaflet's document listener reads only
+    // keyCode 27 and would close the popup, so the key stops here. Its default
+    // action stays, and every other key passes.
+    if (e.key === "Escape" && composing(e)) {
+      if (this._currentPopup()) e.stopPropagation();
+      return;
+    }
+    if (e.key === "Escape" && !e.defaultPrevented) {
       const popup = this._currentPopup();
       if (!popup) return;
       const bound = this._openerPopup === popup;
