@@ -43,6 +43,7 @@ type Internals = {
   _map: { getCenter(): { lat: number; lng: number }; getZoom(): number; setView(c: [number, number], z: number): void } | undefined;
   _markerManager?: { markerCount: number; getMarkerPositions(): [number, number][] };
   _incidentManager?: { isPolygonDrawn(id: string): boolean; polygonCount: number; _layers: Map<string, unknown> };
+  _boundsManager: import("./bounds-manager").BoundsManager;
   _updateMapData: () => void;
   hass: unknown;
 };
@@ -128,6 +129,53 @@ describe("ABCEmergencyMapCard config deltas on an existing card (#124)", () => {
     card?.remove();
     vi.restoreAllMocks();
     delete (globalThis as unknown as { L?: unknown }).L;
+  });
+
+  it("preserves the default initial zoom with no eligible geometry (#94)", async () => {
+    await mountCard({ entities: [], default_zoom: undefined, fit_excluded_event_types: ["Heat"] });
+    expect(internals._map!.getZoom()).toBe(10);
+    const local = card.shadowRoot!.querySelector<HTMLButtonElement>('[data-fit="local"]')!;
+    expect(local.disabled).toBe(true);
+    expect(local.title).toContain("No eligible geometry");
+    expect(card.shadowRoot!.querySelector<HTMLElement>(".fit-control-status")?.hidden).toBe(false);
+    applyDelta({ entities: [], default_zoom: undefined });
+    expect(card.shadowRoot!.querySelector('[data-fit="local"]')).toBeNull();
+    expect(card.shadowRoot!.querySelectorAll(".fit-control-button").length).toBe(1);
+  });
+
+  it("rejects a scalar policy instead of matching substrings (#94)", async () => {
+    await mountCard({});
+    expect(() => card.setConfig({ ...base, fit_excluded_event_types: "Extreme Heat" } as never)).toThrow("must be a list");
+  });
+
+  it("fits all bounds with auto_fit off when no zoom was explicitly configured (#94)", async () => {
+    await mountCard({ default_zoom: undefined, fit_excluded_event_types: ["Heat"] });
+    const map = internals._map!;
+    const fit = vi.spyOn(map as never as { fitBounds: () => void }, "fitBounds");
+    expect(card.shadowRoot!.querySelector('[data-fit="all"]')?.textContent).toBe("Fit all");
+    internals._boundsManager.fitCurrent(true);
+    await new Promise(resolve => setTimeout(resolve, 20));
+    expect(fit).toHaveBeenCalledOnce();
+    applyDelta({ default_zoom: 12, fit_excluded_event_types: ["Heat"] });
+    expect(card.shadowRoot!.querySelector('[data-fit="all"]')?.textContent).toBe("Centre all");
+  });
+
+  it("excludes configured heat polygons and points from camera inputs only (#94)", async () => {
+    await mountCard({ entities: ["geo_location.fire_a", "geo_location.fire_b"], fit_excluded_event_types: ["Heat"] });
+    Object.assign(hass.states["geo_location.fire_a"].attributes, { event_type: "Heat" });
+    Object.assign(hass.states["geo_location.fire_b"].attributes, { event_type: "Heat" });
+    const inputs = vi.spyOn(internals._boundsManager, "updateFitInputs");
+    internals._updateMapData();
+    const [local, localBounds, all, allBounds] = inputs.mock.calls[0];
+    expect(local).toEqual([]);
+    expect(localBounds).toBeNull();
+    expect(all.length).toBeGreaterThan(0);
+    expect(allBounds?.isValid()).toBe(true);
+    expect(internals._incidentManager?.isPolygonDrawn("geo_location.fire_a")).toBe(true);
+    expect(internals._markerManager?.markerCount).toBe(1);
+    Object.assign(hass.states["geo_location.fire_a"].attributes, { event_type: "Extreme Heat" });
+    internals._updateMapData();
+    expect(inputs.mock.calls[1][1]?.isValid()).toBe(true);
   });
 
   it("adding an entity to the config adds its marker, and removing it removes the marker", async () => {

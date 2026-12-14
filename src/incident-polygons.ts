@@ -11,6 +11,7 @@ import type {
   Map as LeafletMap,
   GeoJSON as LeafletGeoJSON,
   Layer,
+  Marker,
   PathOptions,
   LatLng,
   LatLngBounds,
@@ -19,11 +20,16 @@ import type { ABCEmergencyMapCardConfig, EmergencyIncident } from "./types";
 import { isRenderablePolygon } from "./geometry-utils";
 import {
   clearControlColumn,
+  refreshPopupSize,
   isNarrowMap,
   popupAutoPanOptions,
+  panOnMarkerFocus,
   type ClearanceMap,
 } from "./control-clearance";
-import { createIncidentPopup, extractIncidentDetails } from "./incident-popup";
+import { alertLevelLabel, createIncidentPopup, extractIncidentDetails, refreshPopupCue } from "./incident-popup";
+import { FOCUS_LABEL_ATTR } from "./focus-reveal";
+import { french } from "./ha-locale";
+import { createElement as createSafeElement } from "./safe-content";
 import { localizeLeafletPopupClose } from "./ha-locale";
 import { keepPolygonContext, type PolygonBounds } from "./polygon-context";
 import {
@@ -274,9 +280,98 @@ export class IncidentPolygonManager {
   /** Track active geometry transitions (animation frame IDs) */
   private _activeTransitions: Map<string, number> = new Map();
 
+  /** Real Leaflet keyboard openers, one per drawn warning polygon (#307). */
+  private _openers: Map<string, { marker: Marker; hash: string }> = new Map();
+  /** Feature sub-layer to incident id, so a popup source maps back to its opener. */
+  private _sourceIds: WeakMap<object, string> = new WeakMap();
+  /** Wraps a keyboard activation: gets the live opener and the call that opens its popup. */
+  public onKeyboardOpen?: (opener: () => HTMLElement | undefined, open: () => void) => void;
+
   constructor(map: LeafletMap, config: ABCEmergencyMapCardConfig) {
     this._map = map;
     this._config = config;
+  }
+
+  /** The keyboard opener element of the incident whose popup source is given. */
+  public openerFor(source: unknown): HTMLElement | undefined {
+    if (!source || typeof source !== "object") return undefined;
+    const id = this._sourceIds.get(source);
+    return id ? this._openers.get(id)?.marker.getElement() : undefined;
+  }
+
+  private _syncOpeners(): void {
+    for (const [id, entry] of [...this._openers]) {
+      if (!this._layers.has(id)) {
+        entry.marker.remove();
+        this._openers.delete(id);
+      }
+    }
+    for (const [id, layer] of this._layers) {
+      const incident = this._incidents.get(id);
+      const bounds = layer.getBounds?.();
+      if (!incident || !bounds?.isValid?.() || typeof bounds.getCenter !== "function" || typeof L === "undefined" || typeof L.marker !== "function") continue;
+      const center = bounds.getCenter();
+      const hash = `${this._hashIncident(incident)}|${center.lat},${center.lng}|${french(this._hass?.locale)}`;
+      const existing = this._openers.get(id);
+      if (existing?.hash === hash) continue;
+      const previous = existing?.marker.getElement();
+      const hadFocus = !!previous && (previous.getRootNode() as ShadowRoot | Document).activeElement === previous;
+      existing?.marker.remove();
+      const marker = this._createOpener(id, incident, center);
+      this._openers.set(id, { marker, hash });
+      if (hadFocus) marker.getElement()?.focus({ preventScroll: true });
+    }
+  }
+
+  private _createOpener(id: string, incident: EmergencyIncident, center: LatLng): Marker {
+    const isFrench = french(this._hass?.locale);
+    const level = alertLevelLabel(incident.alert_level, isFrench);
+    const color = getSeverityColor(incident.alert_level, this._config);
+    const chip = createSafeElement("span", "incident-keyboard-opener-chip", incident.event_type || level);
+    chip.style.background = color;
+    const rgb = color.replace("#", "");
+    const lum = (0.299 * parseInt(rgb.slice(0, 2), 16) + 0.587 * parseInt(rgb.slice(2, 4), 16) + 0.114 * parseInt(rgb.slice(4, 6), 16)) / 255;
+    chip.style.color = lum > 0.5 ? "#000000" : "#ffffff";
+    const holder = document.createElement("div");
+    holder.appendChild(chip);
+    const marker = L.marker(center, {
+      icon: L.divIcon({ className: "incident-keyboard-opener", html: holder, iconSize: [44, 44], iconAnchor: [22, 22] }),
+      zIndexOffset: -500,
+      interactive: false,
+      alt: "",
+      autoPanOnFocus: false,
+    }).addTo(this._map);
+    panOnMarkerFocus(this._map as never, marker as never);
+    const el = marker.getElement();
+    if (el) {
+      el.setAttribute("aria-label", isFrench
+        ? `${incident.headline}, ${level}, afficher les détails de l’alerte`
+        : `${incident.headline}, ${level}, show warning details`);
+      el.setAttribute("aria-haspopup", "dialog");
+      el.setAttribute("aria-expanded", "false");
+      el.setAttribute(FOCUS_LABEL_ATTR, `${isFrench ? "Sélection au clavier : " : "Keyboard selection: "}${incident.headline}`);
+      const activate = () => {
+        const open = () => { this.openPolygonPopup(id); };
+        if (this.onKeyboardOpen) this.onKeyboardOpen(() => this._openers.get(id)?.marker.getElement(), open);
+        else open();
+      };
+      // Clickable only while focused (see styles): open as Enter does.
+      el.addEventListener("click", (event) => {
+        event.stopPropagation();
+        activate();
+      });
+      el.addEventListener("keydown", (event: KeyboardEvent) => {
+        if (event.isComposing || (event.key !== "Enter" && event.key !== " ")) return;
+        event.preventDefault();
+        event.stopPropagation();
+        activate();
+      });
+    }
+    return marker;
+  }
+
+  private _setOpenerExpanded(id: string, expanded: boolean): void {
+    this._openers.get(id)?.marker.getElement()?.setAttribute("aria-expanded", String(expanded));
   }
 
   /**
@@ -540,6 +635,11 @@ export class IncidentPolygonManager {
    * Polygons are layered by severity: least severe (minor) at bottom, most severe (extreme) on top.
    */
   public updatePolygonsForEntities(hass: HomeAssistant, entityIds: string[]): void {
+    this._updatePolygons(hass, entityIds);
+    this._syncOpeners();
+  }
+
+  private _updatePolygons(hass: HomeAssistant, entityIds: string[]): void {
     this._hass = hass;
     const currentIds = new Set(entityIds);
     if (!this._polygonsEnabled) {
@@ -827,17 +927,22 @@ export class IncidentPolygonManager {
     // and either can leave the popup under the control column. After opening,
     // measure the popup against the column and pan the map so the popup's left
     // edge clears it (#98 repair r3). The pan goes through the map, not the offset.
+    this._sourceIds.set(layer, incident.id);
+    (layer as Layer & { on?: (ev: string, fn: () => void) => unknown }).on?.("popupopen", () => this._setOpenerExpanded(incident.id, true));
+    (layer as Layer & { on?: (ev: string, fn: () => void) => unknown }).on?.("popupclose", () => this._setOpenerExpanded(incident.id, false));
     (layer as Layer & { on?: (ev: string, fn: (e: { popup: { getElement?: () => HTMLElement | undefined } }) => void) => unknown }).on?.(
       "popupopen",
       (e) => {
         localizeLeafletPopupClose(e.popup.getElement?.(), this._hass?.locale);
+        refreshPopupCue(e.popup.getElement?.());
         // Narrow maps: a user open keeps the perimeter in view under the popup
         // (#116). A data-refresh reopen must not move the view there.
         const map = this._map as unknown as ClearanceMap;
         if (this._reopening && isNarrowMap(map)) return;
+        refreshPopupSize(map, e.popup);
         const bounds = (layer as Layer & { getBounds?: () => PolygonBounds }).getBounds?.();
         if (!this._reopening && keepPolygonContext(map, e.popup, bounds)) return;
-        this._clearControlColumn(e.popup);
+        this._clearControlColumn(e.popup, this._reopening);
       }
     );
 
@@ -849,18 +954,12 @@ export class IncidentPolygonManager {
         maxWidth: POPUP_MAX_WIDTH,
         minWidth: 200,
         className: "incident-popup-container",
-        // Keep an open popup on screen when the map re-fits or zooms (#97/#98
-        // repair). Leaflet re-pans it on every moveend while it is open.
-        keepInView: true,
         // Clear the top-left zoom and fit control column (x 19..67 at 390px) and
-        // the map edges, so the popup never sits under the controls.
+        // the map edges, so the popup never sits under the controls. Leaflet's
+        // autoPan and keepInView stay off (#129): the post-open pan in
+        // _clearControlColumn owns placement. No open-time offset: the popup tip
+        // stays on the clicked point (#98 r3, finding 2).
         ...popupAutoPanOptions(this._map as unknown as ClearanceMap),
-        // Narrow width only (#209): Leaflet's autoPan re-pans the popup on
-        // moveend and undoes the card's vertical clear (clearFitControlVertically).
-        // Desktop keeps autoPan on.
-                // No open-time offset: the popup tip stays on the clicked point. The
-        // control column is cleared by the auto-pan padding above and by the
-        // post-open pan in _clearControlColumn (#98 r3, finding 2).
       }
     );
   }
@@ -869,8 +968,8 @@ export class IncidentPolygonManager {
    * Shared control-column clearance (#202): the same autopan options and
    * post-open clear that marker popups use. See control-clearance.ts.
    */
-  private _clearControlColumn(popup: { getElement?: () => HTMLElement | undefined }): void {
-    clearControlColumn(this._map as unknown as ClearanceMap, popup);
+  private _clearControlColumn(popup: { getElement?: () => HTMLElement | undefined }, minimal: boolean): void {
+    clearControlColumn(this._map as unknown as ClearanceMap, popup, { minimal });
   }
 
   /**
@@ -931,18 +1030,19 @@ export class IncidentPolygonManager {
   /**
    * Gets all polygon bounds for map fitting.
    */
-  public getPolygonBounds(): LatLngBounds | null {
+  public getPolygonBounds(include: (entityId: string) => boolean = () => true): LatLngBounds | null {
     if (this._layers.size === 0) {
       return null;
     }
 
     let combinedBounds: LatLngBounds | null = null;
 
-    for (const layer of this._layers.values()) {
+    for (const [entityId, layer] of this._layers) {
+      if (!include(entityId)) continue;
       const bounds = layer.getBounds();
       if (bounds.isValid()) {
         if (combinedBounds) {
-          combinedBounds.extend(bounds);
+          combinedBounds = L.latLngBounds(combinedBounds.getSouthWest(), combinedBounds.getNorthEast()).extend(bounds);
         } else {
           combinedBounds = bounds;
         }
@@ -977,10 +1077,12 @@ export class IncidentPolygonManager {
   public openPolygonPopup(entityId: string): boolean {
     const layer = this._layers.get(entityId);
     if (!layer) return false;
+    let opened = false;
     (layer as unknown as SubLayerHost).eachLayer?.((sub) => {
       sub.openPopup?.();
+      opened ||= sub.isPopupOpen?.() ?? false;
     });
-    return true;
+    return opened;
   }
 
   /**
@@ -1012,6 +1114,8 @@ export class IncidentPolygonManager {
       layer.remove();
     }
     this._layers.clear();
+    for (const entry of this._openers.values()) entry.marker.remove();
+    this._openers.clear();
     this._incidents.clear();
     this._incidentHashes.clear();
     this._knownEntityIds.clear();

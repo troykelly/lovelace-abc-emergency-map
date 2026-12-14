@@ -178,4 +178,14 @@ describe("ABCEmergencyMapCard tile config applies on setConfig (#124)", () => {
     expect(tileLayerUrls(internals._map)).toEqual(before);
     expect(internals._tileLayer).toBe(layerBefore);
   });
+
+  it("passes the OSM origin-only referrer policy to the live tile layer (#294)", async () => {
+    await mountCard({ tile_provider: "osm" });
+    const layer = internals._tileLayer as { options: { referrerPolicy?: unknown } };
+    expect(layer.options.referrerPolicy).toBe("strict-origin");
+
+    card.setConfig(baseConfig({ tile_provider: "cartodb" }) as never);
+    const carto = internals._tileLayer as { options: { referrerPolicy?: unknown } };
+    expect(carto.options.referrerPolicy).toBe(false);
+  });
 });

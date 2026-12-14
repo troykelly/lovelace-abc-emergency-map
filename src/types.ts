@@ -28,6 +28,11 @@ export interface TileProviderConfig {
   maxZoom: number;
   /** Subdomains for load balancing (e.g., ['a', 'b', 'c']) */
   subdomains?: string | string[];
+  /**
+   * Per-tile browser referrer policy. Overrides Home Assistant's page-wide
+   * `no-referrer` so providers that require a Referer (OSM) receive the origin.
+   */
+  referrerPolicy?: "strict-origin";
   /** Optional API key placeholder in URL */
   accessToken?: string;
 }
@@ -137,6 +142,8 @@ export interface ABCEmergencyMapCardConfig extends LovelaceCardConfig {
   zone_border_opacity?: number;
   /** Whether to auto-fit bounds to show all entities/zones on load (default: true) */
   auto_fit?: boolean;
+  /** Exact event_type values excluded from automatic/local camera fit only (opt-in). */
+  fit_excluded_event_types?: string[];
   /** Padding for fit bounds in pixels [vertical, horizontal] or single value (default: 50) */
   fit_padding?: number | [number, number];
   /** Maximum zoom level when auto-fitting bounds (default: 17) */

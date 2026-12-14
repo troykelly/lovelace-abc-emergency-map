@@ -12,6 +12,8 @@ export const styles = css`
   ha-card {
     height: 100%;
     overflow: hidden;
+    /* Narrow rules follow the card width, not the viewport (#129). */
+    container-type: inline-size;
     /* Theme-aware CSS custom properties for consistent styling */
     --map-shadow-color: rgba(0, 0, 0, 0.15);
     --map-border-color: var(--divider-color, rgba(0, 0, 0, 0.12));
@@ -81,11 +83,12 @@ export const styles = css`
     text-overflow: ellipsis;
   }
 
-  /* Leaflet zoom bar (top 10px, 60px tall) and Fit control (10px gap, 30px) sit
-     at the top-left. The badge starts below them (#128). */
+  /* Reserve the left control column even when local/all and empty-state
+     controls grow taller than a short map (#94). */
   .map-wrapper > .badge-top-left {
-    top: 120px;
-    left: 8px;
+    top: 8px;
+    left: 120px;
+    max-width: calc(100% - 128px);
   }
 
   .map-wrapper > .badge-top-right {
@@ -93,9 +96,14 @@ export const styles = css`
     right: 8px;
   }
 
+  .map-wrapper:has(.basemap-status:not(.is-visually-hidden)) > .badge-top-right {
+    top: 112px;
+  }
+
   .map-wrapper > .badge-bottom-left {
     bottom: 28px;
-    left: 8px;
+    left: 120px;
+    max-width: calc(100% - 128px);
   }
 
   .map-wrapper > .badge-bottom-right {
@@ -120,25 +128,24 @@ export const styles = css`
   .map-wrapper {
     position: relative;
     width: 100%;
-    height: 400px;
+    height: 300px;
+    /* Popups size against the map height with cqh units (#129). */
+    container-type: size;
     /* Own stacking context: Leaflet's panes and controls use z-index 400-1000
        and must not compete with page-level dialogs such as the sensor detail
        modal opened from tile card sensors (see #97). */
     isolation: isolate;
   }
 
-  .map-wrapper:has(.basemap-status) > .badge-top-right {
-    top: 112px;
-  }
-
+  /* Keep the notice above map layers and controls when no incident popup is open. */
   .basemap-status {
     position: absolute;
     z-index: 1100;
     top: 12px;
-    left: 58px;
+    left: 120px;
     right: 12px;
     width: max-content;
-    max-width: min(400px, calc(100% - 70px));
+    max-width: min(400px, calc(100% - 132px));
     box-sizing: border-box;
     display: grid;
     gap: 3px;
@@ -151,6 +158,56 @@ export const styles = css`
     font-size: 14px;
     line-height: 1.35;
     pointer-events: none;
+  }
+
+  /* Neutral, non-live label for a deliberate "no basemap" choice (#133).
+     Bottom-left, clear of the top-left controls, bottom-right attribution and popups. */
+  .basemap-neutral {
+    position: absolute;
+    z-index: 700;
+    left: 8px;
+    bottom: 8px;
+    max-width: calc(100% - 110px);
+    box-sizing: border-box;
+    padding: 3px 8px;
+    border: 1px solid var(--divider-color, #9aa5ab);
+    border-radius: 10px;
+    background: var(--card-background-color, #fff);
+    color: var(--secondary-text-color, #334b59);
+    font-size: 12px;
+    line-height: 1.3;
+    pointer-events: none;
+  }
+
+  /* A configured bottom-left badge moves above the label rather than overlapping it. */
+  .map-wrapper:has(.basemap-neutral:not(.is-visually-hidden)) > .badge-bottom-left {
+    bottom: 52px;
+  }
+
+  .basemap-neutral.is-visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .basemap-status.is-visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
   }
 
   .basemap-status span {
@@ -186,7 +243,9 @@ export const styles = css`
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    height: 400px;
+    height: 100%;
+    box-sizing: border-box;
+    overflow: auto;
     gap: 16px;
     color: var(--primary-text-color, #333);
   }
@@ -202,7 +261,9 @@ export const styles = css`
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    height: 400px;
+    height: 100%;
+    box-sizing: border-box;
+    overflow: auto;
     gap: 16px;
     color: var(--error-color, #cc0000);
     padding: 16px;
@@ -281,6 +342,87 @@ export const styles = css`
     transform: scale(1.1);
   }
 
+  /* Warning keyboard opener (#307): a real Leaflet marker that stays invisible and
+     inert for pointer users, and shows a named severity chip with a full focus
+     outline only while it holds keyboard focus. No permanent icon at any zoom. */
+  .leaflet-marker-icon.incident-keyboard-opener {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: transparent;
+    border: none;
+    opacity: 0;
+    pointer-events: none !important;
+    overflow: visible;
+  }
+
+  .leaflet-marker-icon.incident-keyboard-opener:focus,
+  .leaflet-marker-icon.incident-keyboard-opener:focus-visible {
+    opacity: 1;
+    pointer-events: auto !important;
+    outline: 3px solid var(--primary-text-color, #212121);
+    outline-offset: 3px;
+    border-radius: 8px;
+    box-shadow: 0 0 0 6px var(--card-background-color, #fff);
+    z-index: 1000000 !important;
+  }
+
+  .incident-keyboard-opener-chip {
+    display: block;
+    max-width: 160px;
+    padding: 6px 8px;
+    border: 2px solid #fff;
+    border-radius: 4px;
+    font: 600 12px/1.2 Roboto, system-ui, sans-serif;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+  }
+
+  /* Marker keyboard focus: full unclipped outline (#307). */
+  .leaflet-marker-icon.entity-marker:focus-visible {
+    z-index: 1000000 !important;
+    outline: 3px solid var(--primary-text-color, #212121);
+    outline-offset: 3px;
+    box-shadow: 0 0 0 6px var(--card-background-color, #fff);
+    border-radius: 50%;
+  }
+
+  /* Focus scrolling keeps targets below the sticky Home Assistant header (#129). */
+  .incident-popup-scroll,
+  .leaflet-popup a,
+  .leaflet-popup-content-wrapper,
+  .leaflet-marker-icon {
+    scroll-margin-top: calc(var(--header-height, 56px) + 8px);
+  }
+
+  /* The hidden marker's tooltip stays at its place, clipped or under chrome. */
+  .leaflet-container:has([data-focus-selected]) .leaflet-tooltip {
+    visibility: hidden;
+  }
+
+  /* The keyboard selection of a hidden marker (#129). A dashed button surface,
+     not a marker: it has no place on the map. */
+  .leaflet-container .focus-selection {
+    position: absolute;
+    z-index: 900;
+    box-sizing: border-box;
+    margin: 0;
+    min-height: 36px;
+    padding: 4px 8px;
+    border: 2px dashed var(--primary-text-color, #212121);
+    border-radius: 6px;
+    background: var(--card-background-color, #fff);
+    color: var(--primary-text-color, #212121);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+    font: 600 12px/14px Roboto, system-ui, sans-serif;
+    text-align: center;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+    scroll-margin-top: calc(var(--header-height, 56px) + 8px);
+  }
+
   /* Hidden state for markers (zoom-based visibility) */
   .entity-marker.zoom-hidden {
     opacity: 0 !important;
@@ -296,10 +438,15 @@ export const styles = css`
   .entity-popup {
     font-size: 13px;
     line-height: 1.4;
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
 
   .entity-popup-title {
+    overflow-wrap: anywhere;
     margin: 0 0 4px 0;
+    padding-right: 28px;
+    overflow-wrap: anywhere;
     font-size: 14px;
     font-weight: 600;
     color: var(--primary-text-color, #333);
@@ -308,19 +455,21 @@ export const styles = css`
   .entity-popup-id {
     display: block;
     margin-bottom: 8px;
-    color: var(--secondary-text-color, #666);
+    color: var(--primary-text-color, #333);
+    color: color-mix(in srgb, var(--primary-text-color, #333) 78%, var(--card-background-color, #fff));
   }
 
   .entity-popup-details {
     margin: 0;
     display: grid;
-    grid-template-columns: auto 1fr;
+    grid-template-columns: minmax(min-content, 45%) minmax(0, 1fr);
     gap: 4px 8px;
   }
 
   .entity-popup-details dt {
     font-weight: 500;
-    color: var(--secondary-text-color, #666);
+    color: var(--primary-text-color, #333);
+    color: color-mix(in srgb, var(--primary-text-color, #333) 78%, var(--card-background-color, #fff));
   }
 
   .entity-popup-details dd {
@@ -328,12 +477,18 @@ export const styles = css`
     color: var(--primary-text-color, #333);
   }
 
+  /* A screen-reader-only state term remains a grid item; start its value in column two. */
+  .entity-popup-details dt.sr-only + dd {
+    grid-column: 2;
+  }
+
   .entity-popup strong {
     color: var(--primary-text-color, #333);
   }
 
   .entity-popup small {
-    color: var(--secondary-text-color, #666);
+    color: var(--primary-text-color, #333);
+    color: color-mix(in srgb, var(--primary-text-color, #333) 78%, var(--card-background-color, #fff));
   }
 
   /* Leaflet popup styling to match HA theme */
@@ -346,6 +501,17 @@ export const styles = css`
 
   .leaflet-popup-tip {
     background: var(--card-background-color, white);
+  }
+
+  .fit-control-explanation {
+    display: block;
+    padding: 6px 12px;
+    overflow-wrap: anywhere;
+    font-size: 11px;
+    line-height: 1.3;
+    white-space: normal;
+    background: var(--card-background-color, white);
+    color: var(--secondary-text-color, #666);
   }
 
   /* Leaflet tooltip styling */
@@ -371,6 +537,7 @@ export const styles = css`
 
   .zone-popup strong {
     color: var(--primary-text-color, #333);
+    overflow-wrap: anywhere;
   }
 
   .zone-popup small {
@@ -382,6 +549,171 @@ export const styles = css`
     font-style: italic;
   }
 
+  /* View-only map handoff (#139) */
+  .map-handoff-trigger {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    min-height: 44px;
+    margin-top: 10px;
+    padding: 0 10px;
+    border: 1px solid var(--primary-text-color, #212121);
+    border-radius: 6px;
+    background: none;
+    color: var(--primary-text-color, #212121);
+    font: inherit;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .map-handoff-chevron {
+    margin-left: auto;
+  }
+
+  .map-handoff-trigger:focus-visible,
+  .map-handoff-link:focus-visible,
+  .map-handoff-cancel:focus-visible,
+  .map-handoff-heading:focus-visible {
+    outline: 3px solid var(--primary-text-color, #212121);
+    outline-offset: 2px;
+  }
+
+  .map-handoff-panel {
+    margin-top: 8px;
+    padding: 10px;
+    border: 1px solid var(--divider-color, #d6d6d6);
+    border-radius: 6px;
+  }
+
+  .map-handoff-heading {
+    margin: 0 0 6px;
+    font-size: 13px;
+    color: var(--primary-text-color, #212121);
+  }
+
+  .map-handoff-caution {
+    margin: 0 0 8px;
+    padding: 8px;
+    border-left: 4px solid var(--primary-text-color, #212121);
+    background: var(--secondary-background-color, #f0f0f0);
+    color: var(--primary-text-color, #212121);
+    font-weight: 600;
+  }
+
+  .map-handoff-note,
+  .map-handoff-reason {
+    margin: 6px 0;
+    color: var(--secondary-text-color, #5f5f5f);
+    font-size: 12px;
+  }
+
+  .map-handoff-link {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    margin-top: 6px;
+    padding: 0 10px;
+    border: 1px solid var(--primary-text-color, #212121);
+    border-radius: 6px;
+    color: var(--primary-text-color, #212121);
+    font-weight: 600;
+    text-decoration: none;
+  }
+
+  .map-handoff-link.primary {
+    background: var(--primary-text-color, #212121);
+    color: var(--card-background-color, #fff);
+  }
+
+  .leaflet-container a.map-handoff-link {
+    color: var(--primary-text-color, #212121);
+  }
+
+  .leaflet-container a.map-handoff-link.primary {
+    color: var(--card-background-color, #fff);
+  }
+
+  .map-handoff-footer {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    margin: 0;
+    padding: 8px 0 0;
+    background: var(--card-background-color, #fff);
+    border-top: 1px solid var(--divider-color, #d6d6d6);
+  }
+
+  /* Lets the pinned footer stick to the popup scroll area, not to the panel. */
+  .map-handoff:has(.map-handoff-panel) {
+    display: contents;
+  }
+
+  /* Collapsed: a tall title scrolls, while the trigger stays pinned inside the map (#139). */
+  .map-handoff:not(:has(.map-handoff-panel)) {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    padding-top: 1px;
+    background: var(--card-background-color, #fff);
+  }
+
+  .map-handoff-cue {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 22px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--primary-text-color, #212121);
+    background: var(--secondary-background-color, #f0f0f0);
+  }
+
+  .map-handoff-cue[hidden] {
+    display: flex;
+    visibility: hidden;
+  }
+
+  /* One scroll area: focus rings and link jumps stay clear of the pinned footer. */
+  .leaflet-popup-content:has(.map-handoff-panel) {
+    scroll-padding-bottom: 96px;
+    overscroll-behavior: contain;
+  }
+
+  .leaflet-popup-content:has(.map-handoff-panel):focus-visible {
+    outline: 3px solid var(--primary-text-color, #212121);
+    outline-offset: -3px;
+  }
+
+  /* No Fit all overlap while a handoff is expanded. */
+  .leaflet-container:has(.map-handoff-panel) .fit-control {
+    display: none;
+  }
+
+  /* Narrow maps: no Fit all beside a collapsed or expanded place popup (#139). */
+  /* visibility keeps the control geometry, so popup width and clearance maths do not change. */
+  .leaflet-container.fit-control-suppressed .fit-control {
+    visibility: hidden;
+  }
+
+  .map-handoff-cancel {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-height: 44px;
+    margin-top: 6px;
+    padding: 0 14px;
+    border: 1px solid var(--primary-text-color, #212121);
+    border-radius: 6px;
+    background: none;
+    color: var(--primary-text-color, #212121);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
   /* Fit to entities control button */
   .fit-control {
     margin-top: 10px;
@@ -391,12 +723,33 @@ export const styles = css`
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 30px;
-    height: 30px;
+    min-width: 84px;
+    min-height: 44px;
+    padding: 0 8px;
+    border: 0;
+    border-bottom: 1px solid var(--divider-color, #ccc);
+    font: inherit;
+    font-size: 13px;
+    white-space: nowrap;
     background: var(--card-background-color, white) !important;
     color: var(--primary-text-color, #333) !important;
     text-decoration: none;
     cursor: pointer;
+  }
+
+  .fit-control-status:not([hidden]) {
+    display: block;
+    max-width: 84px;
+    padding: 4px;
+    font-size: 11px;
+    line-height: 1.3;
+    background: var(--card-background-color, white);
+    color: var(--primary-text-color, #333);
+  }
+
+  .fit-control-button:disabled {
+    cursor: default;
+    opacity: 0.6;
   }
 
   .fit-control-button:hover {
@@ -413,15 +766,16 @@ export const styles = css`
   .incident-popup {
     font-size: 13px;
     line-height: 1.5;
-    min-width: 180px;
+    min-width: 0;
+    overflow-wrap: anywhere;
     max-width: 300px;
   }
 
   .incident-popup-header {
     margin-bottom: 8px;
     padding-bottom: 6px;
-    /* Reserve room for the 24px close control on a fine pointer (#98 r3). */
-    padding-right: 28px;
+    /* The Close control has its own gutter beside the scroll region (#135). */
+    padding-right: 0;
     border-bottom: 1px solid var(--divider-color, #e0e0e0);
   }
 
@@ -435,7 +789,8 @@ export const styles = css`
   }
 
   .incident-popup-body {
-    color: var(--secondary-text-color, #666);
+    color: var(--primary-text-color, #333);
+    color: color-mix(in srgb, var(--primary-text-color, #333) 78%, var(--card-background-color, #fff));
   }
 
   .incident-alert-badge {
@@ -451,13 +806,16 @@ export const styles = css`
 
   .incident-popup-details {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-columns: minmax(min-content, 40%) minmax(0, 1fr);
+    overflow-wrap: anywhere;
     column-gap: 8px;
     margin: 4px 0;
   }
 
   .incident-popup-details dd {
+    min-width: 0;
     margin: 0 0 4px;
+    overflow-wrap: anywhere;
   }
 
   .incident-popup-row {
@@ -466,19 +824,58 @@ export const styles = css`
   }
 
   .incident-popup-label {
-    color: var(--secondary-text-color, #888);
+    color: var(--primary-text-color, #333);
+    color: color-mix(in srgb, var(--primary-text-color, #333) 78%, var(--card-background-color, #fff));
     margin-right: 4px;
   }
 
   .incident-popup-advice {
     margin: 8px 0;
     padding: 8px;
-    background: var(--secondary-background-color, #f5f5f5);
+    background: color-mix(in srgb, var(--primary-text-color, #212121) 8%, var(--card-background-color, #fff));
+    color: var(--primary-text-color, #212121);
     border-radius: 4px;
     font-size: 12px;
     line-height: 1.4;
-    max-height: 100px;
+  }
+
+  /* One native scrolling region (#135): default chaining at both ends, no wheel handler,
+     separate gutter so the scrollbar never sits under the Close control. */
+  .incident-popup-scroll {
+    /* 140px holds the margins, scroll cue, tip, badge and attribution (#129). */
+    max-height: 264px; /* Browsers without cqh units. */
+    max-height: min(264px, max(64px, calc(100cqh - 140px)));
+    margin: 0;
+    margin-right: 30px;
     overflow-y: auto;
+    overscroll-behavior: auto;
+    scrollbar-width: auto;
+  }
+
+  .incident-popup-scroll:focus-visible {
+    outline: 3px solid var(--primary-text-color, #212121);
+    outline-offset: -3px;
+  }
+
+  /* The cue sits below the region in normal flow, never over text. */
+  .incident-popup-cue {
+    min-height: 24px;
+    margin-top: 4px;
+    padding: 4px 8px;
+    box-sizing: border-box;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 16px;
+    color: var(--primary-text-color, #212121);
+    border-top: 1px solid var(--divider-color, #e0e0e0);
+  }
+
+  .incident-popup-cue[hidden] {
+    display: none;
+  }
+
+  .incident-popup-cue[data-state="end"] {
+    font-weight: 400;
   }
 
   .incident-popup-link {
@@ -583,7 +980,7 @@ export const styles = css`
 
   /* Compact narrow incident popup (#116): less spacing, no field hidden, so a
      polygon boundary stays visible below it on a phone. */
-  @media (max-width: 480px) {
+  @container (max-width: 480px) {
     .incident-popup {
       font-size: 12px;
       line-height: 1.3;
@@ -599,6 +996,7 @@ export const styles = css`
     }
 
     .incident-popup-details {
+      grid-template-columns: minmax(0, 1fr);
       column-gap: 6px;
       margin: 2px 0 0;
     }
@@ -609,7 +1007,31 @@ export const styles = css`
 
     .incident-popup-container .leaflet-popup-content {
       margin: 8px;
+      max-height: 296px;
+      overflow-y: auto;
+      overscroll-behavior: contain;
     }
+  }
+
+  /* Minimum-width popup (#129): the whole warning label fits, word by word, in
+     the first view. Details stay below it in the scroll region. */
+  @container (max-width: 260px) {
+    .incident-popup-title,
+    .incident-popup-header strong {
+      font-size: 12px;
+    }
+
+    .incident-popup .incident-alert-badge {
+      padding: 2px 4px;
+      font-size: 10px;
+      letter-spacing: 0;
+    }
+  }
+
+  /* Incident popups scroll only in their one inner region, not in the popup content. */
+  .incident-popup-container .leaflet-popup-content:has(> .incident-popup) {
+    max-height: none;
+    overflow: visible;
   }
 
   /* Incident animation keyframes */
@@ -685,33 +1107,33 @@ export const styles = css`
    * RESPONSIVE DESIGN
    * ============================================ */
 
-  /* Responsive map height based on container size */
-  @media (max-height: 500px) {
-    .map-wrapper,
-    .loading-container,
-    .error-container {
-      height: 250px;
-    }
+  /* Sections and panel views (#129): the map is 300px at auto height and takes
+     the spare space that HA assigns. Other content stays reachable. */
+  :host([layout="grid"]),
+  :host([layout="panel"]) {
+    height: 100%;
   }
 
-  @media (min-height: 501px) and (max-height: 700px) {
-    .map-wrapper,
-    .loading-container,
-    .error-container {
-      height: 350px;
-    }
+  :host([layout="grid"]) ha-card,
+  :host([layout="panel"]) ha-card {
+    display: flex;
+    flex-direction: column;
+    overflow: auto;
   }
 
-  @media (min-height: 701px) {
-    .map-wrapper,
-    .loading-container,
-    .error-container {
-      height: 400px;
-    }
+  :host([layout="grid"]) ha-card > *,
+  :host([layout="panel"]) ha-card > * {
+    flex-shrink: 0;
+  }
+
+  :host([layout="grid"]) .map-wrapper,
+  :host([layout="panel"]) .map-wrapper {
+    flex: 1 1 300px;
+    min-height: 200px;
   }
 
   /* Mobile-specific adjustments */
-  @media (max-width: 480px) {
+  @container (max-width: 480px) {
     .card-header {
       padding: 12px 12px 0;
       font-size: 1em;
@@ -727,17 +1149,14 @@ export const styles = css`
     }
 
     .incident-popup {
-      min-width: 150px;
+      min-width: 0;
       max-width: 250px;
     }
 
-    .incident-popup-advice {
-      max-height: 80px;
-    }
   }
 
   /* Tablet adjustments */
-  @media (min-width: 481px) and (max-width: 768px) {
+  @container (min-width: 481px) and (max-width: 768px) {
     .card-header {
       padding: 14px 14px 0;
     }
@@ -782,10 +1201,6 @@ export const styles = css`
 
   /* Ensure minimum 44x44px touch targets for mobile */
   @media (pointer: coarse) {
-    .map-wrapper > .badge-top-left {
-      top: 160px; /* 44px controls: zoom bar plus Fit control end near 152px */
-    }
-
     .leaflet-control-zoom a {
       width: 44px !important;
       height: 44px !important;
@@ -810,7 +1225,7 @@ export const styles = css`
     /* Coarse pointer: reserve 48px so the larger close target never covers the
        title (#98 r3). */
     .incident-popup-header {
-      padding-right: 48px;
+      padding-right: 0;
     }
   }
 
@@ -908,8 +1323,10 @@ export const styles = css`
     box-sizing: border-box;
     max-height: 148.7px;
     overflow-y: auto;
-    /* Rest the scroll on row boundaries so no row is left cut at the list edge (#122). */
-    scroll-snap-type: y mandatory;
+    /* Native scrolling only: mandatory snapping can trap a long row (#297).
+       scroll-padding lets keyboard focus reveal the whole row and its focus ring. */
+    scroll-padding: 4px;
+    /* Scroll chaining stays at the browser default: wheel and touch scrolling chain to the dashboard at both ends (#297). */
     /* Bottom padding keeps the last visible row from being cut mid-line. */
     padding: 0 0 8px;
     /* Visible scrollbar so scrolling is obvious (Firefox and WebKit). */
@@ -944,7 +1361,8 @@ export const styles = css`
 
   /* Cue below the list, shown only when the list scrolls (#122). Not an overlay. */
   .incident-list-more {
-    margin-top: 4px;
+    margin-top: 8px;
+    padding: 2px 0 4px;
     font-size: 0.8em;
     color: var(--secondary-text-color, #727272);
   }
@@ -957,6 +1375,26 @@ export const styles = css`
     color: var(--secondary-text-color, #727272);
   }
 
+  /*
+   * Row focus uses the HA primary text colour against the theme's card surface.
+   * This assumes HA light and dark theme text tokens keep at least 3:1 contrast
+   * against their adjacent card/row colours. The inset outline stays inside
+   * the scrollport, including at the first and last visible rows.
+   */
+  .incident-row:focus-visible {
+    outline: 2px solid var(--primary-text-color, #212121);
+    outline-offset: -3px;
+  }
+
+  @media (forced-colors: active) {
+    .incident-row:focus-visible {
+      color: CanvasText;
+      background-color: Canvas;
+      outline: 2px solid CanvasText;
+      outline-offset: -3px;
+    }
+  }
+
   /* Each row is a full-width button; text wraps inside the card. */
   .incident-row {
     display: block;
@@ -964,8 +1402,6 @@ export const styles = css`
     box-sizing: border-box;
     margin: 0 0 4px 0;
     padding: 4px 8px;
-    /* Each row is a snap point, so the list scroll stops on a whole row (#122). */
-    scroll-snap-align: start;
     font: inherit;
     color: var(--primary-text-color, #212121);
     background: transparent;

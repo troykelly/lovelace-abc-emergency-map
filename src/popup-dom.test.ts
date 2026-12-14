@@ -31,6 +31,15 @@ describe("entity popup DOM (#127)", () => {
     expect(title.querySelector("b")).toBeNull();
   });
 
+  it("keeps French tracker state and telemetry aligned and localizes HA states", () => {
+    const el = createPopupContent(marker({ domain: "device_tracker", state: "not_home", battery: 87, gpsAccuracy: 12.5 }), undefined, { language: "fr-FR" } as never);
+    const terms = [...el.querySelectorAll(".entity-popup-details > dt")];
+    const details = [...el.querySelectorAll(".entity-popup-details > dd")];
+    expect(terms.map((dt, i) => [dt.textContent, details[i]?.textContent])).toEqual([
+      ["État", "Absent"], ["Batterie", "87\u00a0%"], ["Précision GPS", "12,5\u00a0m"],
+    ]);
+  });
+
   it("shows finite battery and GPS accuracy values", () => {
     const el = createPopupContent(marker({ battery: 87, gpsAccuracy: 12.5 }));
     const dds = [...el.querySelectorAll("dd")].map((d) => d.textContent);

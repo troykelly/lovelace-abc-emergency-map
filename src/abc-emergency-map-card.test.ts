@@ -96,7 +96,8 @@ describe("ABCEmergencyMapCard unavailable basemap (#279)", () => {
     try {
       internals._updateTileLayer();
       expect(layer).not.toHaveBeenCalled();
-      expect(internals._basemapMessage).toContain("card settings");
+      expect(internals._basemapMessage).toBeUndefined();
+      expect((internals as unknown as { _basemapNeutral: boolean })._basemapNeutral).toBe(true);
     } finally {
       (globalThis as unknown as { L?: unknown }).L = original;
       card.remove();
@@ -124,6 +125,7 @@ describe("ABCEmergencyMapCard unavailable basemap (#279)", () => {
       expect(remove).toHaveBeenCalledOnce();
       expect(internals._map).toBe(map);
       expect(internals._basemapMessage).toContain("card settings");
+      expect((internals as unknown as { _basemapNeutral: boolean })._basemapNeutral).toBe(false);
       internals._updateTileLayer();
       expect(tileLayer).toHaveBeenCalledTimes(1);
     } finally {

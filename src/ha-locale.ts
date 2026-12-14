@@ -14,6 +14,22 @@ export function french(locale?: CardLocale): boolean {
   return cardLanguage(locale).toLowerCase().startsWith("fr");
 }
 
+export function localizeLeafletZoom(root: { querySelector?: <T extends Element>(selectors: string) => T | null } | null | undefined, locale?: CardLocale): void {
+  const labels = french(locale)
+    ? { in: "Zoom avant", out: "Zoom arrière" }
+    : { in: "Zoom in", out: "Zoom out" };
+  const zoomIn = root?.querySelector?.<HTMLElement>(".leaflet-control-zoom-in");
+  const zoomOut = root?.querySelector?.<HTMLElement>(".leaflet-control-zoom-out");
+  if (zoomIn) {
+    zoomIn.setAttribute("aria-label", labels.in);
+    zoomIn.setAttribute("title", labels.in);
+  }
+  if (zoomOut) {
+    zoomOut.setAttribute("aria-label", labels.out);
+    zoomOut.setAttribute("title", labels.out);
+  }
+}
+
 export function cardNumber(value: number, locale?: CardLocale): string {
   const format = locale?.number_format;
   const language: string | undefined = format === "system" ? undefined

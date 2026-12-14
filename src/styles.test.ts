@@ -18,6 +18,24 @@ function declarationsFor(css: string, selector: string): string | undefined {
   return match?.[2];
 }
 
+describe("tracker popup detail alignment (#135)", () => {
+  it("keeps the value in column two when the state label is visually hidden", () => {
+    expect(declarationsFor(styles.cssText, ".entity-popup-details dt.sr-only + dd")).toMatch(/grid-column:\s*2/);
+  });
+});
+
+describe("narrow card popup sizing (#94)", () => {
+  it("does not impose a viewport-dependent minimum wider than Leaflet content", () => {
+    expect(declarationsFor(styles.cssText, ".incident-popup")).toMatch(/min-width:\s*0/);
+    expect(styles.cssText).not.toMatch(/min-width:\s*(150|180)px/);
+  });
+  it("keeps left badges beside rather than below variable-height controls", () => {
+    for (const selector of [".map-wrapper > .badge-top-left", ".map-wrapper > .badge-bottom-left"]) {
+      expect(declarationsFor(styles.cssText, selector)).toMatch(/left:\s*120px/);
+    }
+  });
+});
+
 describe("tileless map canvas (#279)", () => {
   it("targets the map and Leaflet classes on the same element", () => {
     const css = styles.cssText;
@@ -33,6 +51,18 @@ describe("map stacking context (#97)", () => {
     const block = declarationsFor(css, ".map-wrapper");
     expect(block).toBeDefined();
     expect(block).toMatch(/isolation:\s*isolate/);
+  });
+
+  it("keeps the visible notice above map layers and clips it visually without removing it from AT (#94)", () => {
+    const notice = declarationsFor(css, ".basemap-status");
+    const clipped = declarationsFor(css, ".basemap-status.is-visually-hidden");
+    const badge = declarationsFor(css, ".map-wrapper:has(.basemap-status:not(.is-visually-hidden)) > .badge-top-right");
+    expect(notice).toMatch(/z-index:\s*1100/);
+    expect(notice).toMatch(/pointer-events:\s*none/);
+    expect(clipped).toMatch(/clip-path:\s*inset\(50%\)/);
+    expect(clipped).toMatch(/position:\s*absolute/);
+    expect(css).not.toMatch(/basemap-status[^}]*display:\s*none/);
+    expect(badge).toMatch(/top:\s*112px/);
   });
 });
 
@@ -94,16 +124,16 @@ describe("incident popup close control placement (#98 r3, finding 3)", () => {
     if (right) expect(Number(right[1])).toBeGreaterThanOrEqual(0);
   });
 
-  it("reserves 28px of right padding in the header for a fine pointer", () => {
+  it("leaves header padding to the Close gutter beside the scroll region (#135), fine pointer", () => {
     const block = declarationsFor(css, ".incident-popup-header");
     expect(block).toBeDefined();
-    expect(block).toMatch(/padding-right:\s*28px/);
+    expect(block).toMatch(/padding-right:\s*0/);
   });
 
-  it("reserves 48px of right padding in the header for a coarse pointer", () => {
+  it("leaves header padding to the Close gutter beside the scroll region (#135), coarse pointer", () => {
     const block = declarationsInMedia(css, "@media (pointer: coarse)", ".incident-popup-header");
     expect(block).toBeDefined();
-    expect(block).toMatch(/padding-right:\s*48px/);
+    expect(block).toMatch(/padding-right:\s*0/);
   });
 });
 
@@ -258,17 +288,17 @@ describe("incident badge contrast and placement (#128)", () => {
     expect(block).toMatch(/[\s;]color:\s*var\(--primary-text-color,\s*#ffffff\)/);
   });
 
-  it("insets badge-top-left below the top-left Leaflet controls", () => {
+  it("insets badge-top-left beside variable-height Leaflet controls", () => {
     const blocks = allDeclarationsFor(css, ".map-wrapper > .badge-top-left");
-    expect(blocks.length).toBeGreaterThanOrEqual(2);
-    // Default: zoom bar (10px + ~60px), then Fit control (10px gap + 30px) ends near 112px.
-    expect(blocks[0]).toMatch(/top:\s*120px/);
-    expect(blocks[0]).toMatch(/left:\s*8px/);
+    expect(blocks[0]).toMatch(/top:\s*8px/);
+    expect(blocks[0]).toMatch(/left:\s*120px/);
+    expect(blocks[0]).toMatch(/max-width:\s*calc\(100% - 128px\)/);
   });
 
-  it("insets badge-top-left further down for coarse pointers (44px controls)", () => {
+  it("keeps the same horizontal clearance for coarse pointers", () => {
     const blocks = allDeclarationsFor(css, ".map-wrapper > .badge-top-left");
-    expect(blocks.some((b) => /top:\s*160px/.test(b))).toBe(true);
+    expect(blocks).toHaveLength(1);
+    expect(blocks[0]).toMatch(/left:\s*120px/);
   });
 
   it("keeps badge-top-right at the top edge, since zoom is on the left", () => {
@@ -295,10 +325,20 @@ describe("incident list layout (#122)", () => {
     expect(block).toMatch(/word-break:\s*break-word/);
   });
 
-  it("keeps the focus outline on the row (no outline: none)", () => {
-    const block = declarationsFor(css, ".incident-row");
+  it("uses a full inset focus outline with theme text contrast", () => {
+    const block = declarationsFor(css, ".incident-row:focus-visible");
     expect(block).toBeDefined();
-    expect(block).not.toMatch(/outline:\s*none/);
+    expect(block).toMatch(/outline:\s*2px\s+solid\s+var\(--primary-text-color,\s*#212121\)/);
+    expect(block).toMatch(/outline-offset:\s*-3px/);
+  });
+
+  it("uses the system Canvas pair for forced-colors focus", () => {
+    const mediaStart = css.indexOf("@media (forced-colors: active)");
+    expect(mediaStart).toBeGreaterThanOrEqual(0);
+    const media = css.slice(mediaStart, css.indexOf("}", css.indexOf(".incident-row:focus-visible", mediaStart)) + 1);
+    expect(media).toMatch(/outline:\s*2px\s+solid\s+CanvasText/);
+    expect(media).toMatch(/background-color:\s*Canvas/);
+    expect(media).toMatch(/outline-offset:\s*-3px/);
   });
 
   it("shows a visible scrollbar or bottom fade on the list so scrolling is obvious", () => {
@@ -316,16 +356,26 @@ describe("incident list layout (#122)", () => {
     expect(block).toMatch(/padding-bottom:\s*[1-9]\d*px|padding:\s*0\s+0\s+[1-9]\d*px/);
   });
 
-  it("snaps the list scroll to row boundaries (scroll-snap-type y mandatory)", () => {
-    const block = declarationsFor(css, ".incident-list");
-    expect(block).toBeDefined();
-    expect(block).toMatch(/scroll-snap-type:\s*y\s+mandatory/);
+  it("does not use scroll-snap on the list or rows (keyboard reachability, #297)", () => {
+    expect(declarationsFor(css, ".incident-list")).not.toMatch(/scroll-snap/);
+    expect(declarationsFor(css, ".incident-row")).not.toMatch(/scroll-snap/);
   });
 
-  it("aligns each incident row to the snap start (scroll-snap-align start)", () => {
-    const block = declarationsFor(css, ".incident-row");
-    expect(block).toBeDefined();
-    expect(block).toMatch(/scroll-snap-align:\s*start/);
+  it("does not block scroll chaining to the scrollable parent at either end (#297)", () => {
+    const list = declarationsFor(css, ".incident-list");
+    expect(list).not.toMatch(/overscroll-behavior/);
+    expect(css).not.toMatch(/\.incident-list[^{}]*\{[^}]*overscroll-behavior:\s*(contain|none)/);
+  });
+
+  it("separates the cue from the clipped list with its own spacing (#297)", () => {
+    const cue = declarationsFor(css, ".incident-list-more");
+    expect(cue).toMatch(/margin-top:\s*(?:[89]|\d{2,})px/);
+    expect(cue).toMatch(/padding:\s*[1-9]/);
+    expect(cue).not.toMatch(/position:\s*(absolute|fixed|sticky)/);
+  });
+
+  it("sets scroll-padding so native focus scrolling reveals the whole row (#297)", () => {
+    expect(declarationsFor(css, ".incident-list")).toMatch(/scroll-padding:\s*[1-9]/);
   });
 
   it("styles .incident-row-time as its own smaller, muted line", () => {
@@ -445,11 +495,147 @@ describe("coarse-pointer close control keeps the theme glyph colour (#116 Gate 2
 describe("narrow popup is compact without hiding fields (#116 Gate 2 round 4)", () => {
   it("tightens spacing at 480px and below", () => {
     const css = styles.cssText;
-    const media = "@media (max-width: 480px)";
+    const media = "@container (max-width: 480px)";
     const block = css.slice(css.indexOf("/* Compact narrow incident popup"));
     expect(css).toContain(media);
     expect(declarationsFor(block, ".incident-popup")).toMatch(/line-height:\s*1\.3/);
     expect(declarationsFor(block, ".incident-popup-details dd")).toMatch(/margin:\s*0 0 1px/);
     expect(block.slice(0, 900)).not.toMatch(/display:\s*none/);
+  });
+});
+
+describe("map handoff contrast (#139 Gate 2)", () => {
+  const css = () => styles.cssText;
+  const themes = [
+    { name: "light", text: "#212121", card: "#ffffff", primary: "#03a9f4" },
+    { name: "dark", text: "#e1e1e1", card: "#1c1c1c", primary: "#03a9f4" },
+  ];
+  const lum = (hex: string) => {
+    const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  };
+  const ratio = (a: string, b: string) => {
+    const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
+    return (hi + 0.05) / (lo + 0.05);
+  };
+
+  it("keeps the collapsed trigger pinned at the popup bottom so a tall title scrolls, not the trigger (#139)", () => {
+    const block = declarationsFor(css(), ".map-handoff:not(:has(.map-handoff-panel))") ?? "";
+    expect(block).toMatch(/position:\s*sticky/);
+    expect(block).toMatch(/bottom:\s*0/);
+  });
+
+  it("never sets handoff text from the theme primary colour", () => {
+    for (const sel of [".map-handoff-trigger", ".map-handoff-link", ".map-handoff-link.primary"]) {
+      const block = declarationsFor(css(), sel) ?? "";
+      expect(block, sel).not.toMatch(/(^|[;\s])color:\s*var\(--primary-color/);
+      expect(block, sel).not.toMatch(/background:\s*var\(--primary-color/);
+    }
+  });
+  it("pairs text with the card background so every theme gets 4.5:1", () => {
+    expect(declarationsFor(css(), ".map-handoff-trigger")).toMatch(/color:\s*var\(--primary-text-color/);
+    expect(declarationsFor(css(), ".map-handoff-link")).toMatch(/color:\s*var\(--primary-text-color/);
+    const filled = declarationsFor(css(), ".map-handoff-link.primary") ?? "";
+    expect(filled).toMatch(/background:\s*var\(--primary-text-color/);
+    expect(filled).toMatch(/color:\s*var\(--card-background-color/);
+    for (const t of themes) expect(ratio(t.text, t.card), t.name).toBeGreaterThanOrEqual(4.5);
+  });
+  it("out-ranks Leaflet's .leaflet-container a colour for both link variants", () => {
+    // Leaflet CSS sets `.leaflet-container a { color: #0078A8 }` (specificity 0,1,1),
+    // which beats a bare class selector and fails 4.5:1 on the dark card.
+    const outlined = declarationsFor(css(), ".leaflet-container a.map-handoff-link") ?? "";
+    expect(outlined).toMatch(/color:\s*var\(--primary-text-color/);
+    const filled = declarationsFor(css(), ".leaflet-container a.map-handoff-link.primary") ?? "";
+    expect(filled).toMatch(/color:\s*var\(--card-background-color/);
+  });
+});
+
+describe("neutral no-basemap label placement (#133)", () => {
+  const css = styles.cssText;
+  it("sits bottom-left below the controls, non-interactive, clear of attribution and the badge", () => {
+    const note = declarationsFor(css, ".basemap-neutral");
+    expect(note).toMatch(/pointer-events:\s*none/);
+    expect(note).toMatch(/bottom:\s*8px/);
+    expect(note).toMatch(/max-width:\s*calc\(100% - 110px\)/);
+    expect(declarationsFor(css, ".map-wrapper:has(.basemap-neutral:not(.is-visually-hidden)) > .badge-bottom-left")).toMatch(/bottom:\s*52px/);
+    expect(declarationsFor(css, ".basemap-neutral.is-visually-hidden")).toMatch(/clip-path/);
+  });
+});
+
+describe("one scrolling handoff flow (#139 rework)", () => {
+  const css = styles.cssText;
+  it("pins only the footer with Cancel and the cue", () => {
+    const footer = declarationsFor(css, ".map-handoff-footer") ?? "";
+    expect(footer).toMatch(/position:\s*sticky/);
+    expect(footer).toMatch(/bottom:\s*0/);
+    expect(footer).toMatch(/background:\s*var\(--card-background-color/);
+    expect(declarationsFor(css, ".map-handoff-panel") ?? "").not.toMatch(/position:\s*sticky/);
+    expect(declarationsFor(css, ".map-handoff-heading") ?? "").not.toMatch(/position:\s*sticky/);
+    expect(declarationsFor(css, ".map-handoff-cancel")).toMatch(/width:\s*100%/);
+    expect(declarationsFor(css, ".map-handoff:has(.map-handoff-panel)")).toMatch(/display:\s*contents/);
+  });
+  it("keeps the cue space reserved and readable", () => {
+    expect(declarationsFor(css, ".map-handoff-cue")).toMatch(/min-height:\s*22px/);
+    expect(declarationsFor(css, ".map-handoff-cue[hidden]")).toMatch(/visibility:\s*hidden/);
+  });
+  it("hides Fit all while a handoff panel is open, and keeps focused links clear of the footer", () => {
+    expect(declarationsFor(css, ".leaflet-container:has(.map-handoff-panel) .fit-control")).toMatch(/display:\s*none/);
+    expect(declarationsFor(css, ".leaflet-popup-content:has(.map-handoff-panel)")).toMatch(/scroll-padding-bottom:\s*\d+px/);
+  });
+  it("hides Fit all on narrow maps while a handoff popup, collapsed or expanded, is open", () => {
+    expect(declarationsFor(css, ".leaflet-container.fit-control-suppressed .fit-control")).toMatch(/visibility:\s*hidden/);
+  });
+  it("wraps a long device label in full", () => {
+    expect(declarationsFor(css, ".entity-popup-title")).toMatch(/overflow-wrap:\s*anywhere/);
+    expect(declarationsFor(css, ".zone-popup strong")).toMatch(/overflow-wrap:\s*anywhere/);
+  });
+});
+
+describe("popup readable metadata and wrapping (#135 repair)", () => {
+  const css = styles.cssText;
+  it("derives muted popup text from the primary text and surface pair, not a bare secondary colour", () => {
+    for (const selector of [".incident-popup-label", ".incident-popup-body", ".entity-popup-id", ".entity-popup-details dt"]) {
+      const block = declarationsFor(css, selector);
+      expect(block, selector).toMatch(/color:\s*color-mix\(in srgb,\s*var\(--primary-text-color[^)]*\)\s*\d+%,\s*var\(--card-background-color/);
+      expect(block, selector).not.toMatch(/opacity/);
+    }
+  });
+  it("gives popup values a real column and stacks label over value on narrow maps", () => {
+    const block = declarationsFor(css, ".incident-popup-details");
+    expect(block).toMatch(/grid-template-columns:\s*minmax\(min-content,\s*40%\)\s+minmax\(0,\s*1fr\)/);
+    const narrow = css.match(/@container \(max-width: 480px\) \{[\s\S]*?\.incident-popup-details \{([^}]*)\}/);
+    expect(narrow?.[1]).toMatch(/grid-template-columns:\s*minmax\(0,\s*1fr\)/);
+  });
+  it("keeps advice text on a surface derived from the card pair, so a theme without a secondary background stays readable", () => {
+    const block = declarationsFor(css, ".incident-popup-advice");
+    expect(block).toMatch(/background:\s*color-mix\(in srgb,\s*var\(--primary-text-color[^)]*\)\s*\d+%,\s*var\(--card-background-color/);
+    expect(block).toMatch(/color:\s*var\(--primary-text-color/);
+  });
+  it("scrolls a long narrow popup inside the map instead of growing past it", () => {
+    const narrow = css.match(/@container \(max-width: 480px\) \{[\s\S]*?\.incident-popup-container \.leaflet-popup-content \{([^}]*)\}/);
+    expect(narrow?.[1]).toMatch(/max-height:\s*\d+px/);
+    expect(narrow?.[1]).toMatch(/overflow-y:\s*auto/);
+  });
+});
+
+describe("popup single scroll region (#135 Gate 2 delta)", () => {
+  const css = styles.cssText;
+  it("scrolls natively with default chaining, a 3px inset focus ring and a Close gutter", () => {
+    const block = declarationsFor(css, ".incident-popup-scroll") ?? "";
+    expect(block).toMatch(/overflow-y:\s*auto/);
+    expect(block).toMatch(/overscroll-behavior:\s*auto/);
+    expect(block).toMatch(/margin-right:\s*2[4-9]px|margin-right:\s*3\dpx/);
+    const focus = declarationsFor(css, ".incident-popup-scroll:focus-visible") ?? "";
+    expect(focus).toMatch(/outline:\s*3px solid/);
+    expect(focus).toMatch(/outline-offset:\s*-3px/);
+  });
+  it("keeps the cue in flow, never overlaid", () => {
+    const cue = declarationsFor(css, ".incident-popup-cue") ?? "";
+    expect(cue).not.toMatch(/position:\s*(absolute|fixed|sticky)/);
+  });
+  it("removes the nested advice scroller and the outer popup scroller for incident popups", () => {
+    expect(declarationsFor(css, ".incident-popup-advice")).not.toMatch(/max-height|overflow/);
+    expect(css).not.toMatch(/\.incident-popup-advice\s*\{[^}]*max-height/);
+    expect(css).toMatch(/\.leaflet-popup-content:has\(> \.incident-popup\)\s*\{[^}]*overflow:\s*visible/);
   });
 });

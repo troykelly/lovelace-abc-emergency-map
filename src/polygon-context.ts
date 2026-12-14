@@ -64,7 +64,11 @@ export function keepPolygonContext(map: ClearanceMap, popup: ContextPopup, bound
 
   // Popup centre range: right of the control column, inside the right edge.
   const maxX = size.x - EDGE_PX - popupWidth / 2;
-  const minX = Math.min(CONTROL_COLUMN_RIGHT_PX + CONTROL_CLEARANCE_PX + popupWidth / 2, maxX);
+  const fitControl = container.querySelector?.(".fit-control") as HTMLElement | null | undefined;
+  const columnRight = fitControl
+    ? fitControl.getBoundingClientRect().right - mapRect.left
+    : CONTROL_COLUMN_RIGHT_PX;
+  const minX = Math.min(columnRight + CONTROL_CLEARANCE_PX + popupWidth / 2, maxX);
 
   // Horizontal: both side edges inside the map, and the tip over the polygon.
   const centre = (nw.x + se.x) / 2;
@@ -89,6 +93,17 @@ export function keepPolygonContext(map: ClearanceMap, popup: ContextPopup, bound
     ? attribution.getBoundingClientRect().top - mapRect.top
     : size.y - ATTRIBUTION_PX;
   const lowest = attributionTop - EDGE_PX;
+  // The local-fit explanation can widen the control beyond the historical
+  // 67px column. Do not place the popup over that measured footprint (#94).
+  const control = container.querySelector?.(".fit-control") as HTMLElement | null | undefined;
+  if (control) {
+    const rect = control.getBoundingClientRect();
+    const left = mapRect.left + popupX - popupWidth / 2;
+    const right = left + popupWidth;
+    if (left < rect.right + CONTROL_CLEARANCE_PX && right > rect.left) {
+      popupTop = Math.max(popupTop, rect.bottom - mapRect.top + CONTROL_CLEARANCE_PX);
+    }
+  }
   const minTip = popupTop + popupHeight + POPUP_TIP_PX;
   if (minTip >= lowest) return false;
 

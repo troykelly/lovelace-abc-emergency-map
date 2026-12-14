@@ -37,6 +37,34 @@ describe("explicit OSM request fixture (#287)", () => {
   });
 });
 
+describe("native cross-version provider selector (#131)", () => {
+  it("has accessible help, defaults to no tiles, emits one valid provider config change and restores it", async () => {
+    const el = await mountEditor();
+    const select = el.shadowRoot!.querySelector<HTMLSelectElement>("#tile-provider")!;
+    expect(select.tagName).toBe("SELECT");
+    expect(select.value).toBe("none");
+    expect(Array.from(select.options, (option) => option.value)).toEqual(["none", "osm", "cartodb", "mapbox", "custom"]);
+    expect(select.getAttribute("aria-describedby")).toBe("tile-provider-help");
+    expect(el.shadowRoot!.querySelector("#tile-provider-help")?.textContent).toContain("usage policy");
+    let count = 0;
+    let config: Record<string, unknown> | undefined;
+    el.addEventListener("config-changed", ((event: CustomEvent) => { count++; config = event.detail.config; }) as EventListener);
+    select.value = "osm";
+    select.dispatchEvent(new Event("change", { bubbles: true, composed: true }));
+    await el.updateComplete;
+    expect(count).toBe(1);
+    expect(config?.tile_provider).toBe("osm");
+    const restored = document.createElement("abc-emergency-map-card-editor") as ABCEmergencyMapCardEditor;
+    (restored as unknown as { hass: unknown }).hass = { states: {} };
+    (restored as unknown as { _config: unknown })._config = config;
+    document.body.appendChild(restored);
+    await restored.updateComplete;
+    expect(restored.shadowRoot!.querySelector<HTMLSelectElement>("#tile-provider")!.value).toBe("osm");
+    restored.remove();
+    el.remove();
+  });
+});
+
 describe("editor control names (#123)", () => {
   it("gives every switch an accessible name equal to its caption", async () => {
     const el = await mountEditor();
@@ -65,6 +93,22 @@ describe("editor control names (#123)", () => {
 });
 
 describe("editor native source health (#121)", () => {
+  it("uses singular English count and French group name", async () => {
+    const el = document.createElement("abc-emergency-map-card-editor") as ABCEmergencyMapCardEditor;
+    const source = "Original authority name";
+    (el as unknown as { hass: unknown }).hass = { locale: { language: "en-AU" }, states: { "geo_location.one": { attributes: { source } } } };
+    (el as unknown as { _config: unknown })._config = { type: "custom:abc-emergency-map-card", native_geo_location_sources: [source] };
+    const { NativeGeoLocationSourceIndex } = await import("./entity-markers");
+    (el as unknown as { _nativeSourceIndex: unknown })._nativeSourceIndex = new NativeGeoLocationSourceIndex((el.hass as unknown as { states: Record<string, never> }).states);
+    document.body.appendChild(el);
+    await el.updateComplete;
+    expect(el.shadowRoot?.querySelector(".source-options")?.textContent).toContain(`${source} (1 entity)`);
+    (el as unknown as { hass: unknown }).hass = { ...el.hass, locale: { language: "fr-FR" } };
+    await el.updateComplete;
+    expect(el.shadowRoot?.querySelector(".source-options")?.getAttribute("aria-label")).toBe("Sources de géolocalisation Home Assistant");
+    expect(el.shadowRoot?.querySelector("#native-source-help")?.textContent).toContain("valeurs d’attribut");
+    el.remove();
+  });
   it("uses French zero, one and many counts and keeps upstream source names (#135)", async () => {
     const el = document.createElement("abc-emergency-map-card-editor") as ABCEmergencyMapCardEditor;
     const source = "ABC Emergency (New South Wales)";

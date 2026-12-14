@@ -7,6 +7,106 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.49] - 2026-12-12
+
+### Changed
+
+- The card layout now follows the card width, not the browser window. The default map is 300 px (before: 250, 350 or 400 px by window height). In Sections and panel views the map fills the space that Home Assistant assigns, at least 200 px (#129).
+- The card gives Sections view grid options (full width, automatic height) and a masonry size estimate that matches its title and incident list. A long incident popup scrolls inside the map and stays clear of the Fit all control (#129).
+- The card now places an open popup with one pan, and Leaflet's automatic popup panning is off. A popup no longer follows the map back after you drag it away (#129).
+
+### Fixed
+
+- A warning popup opened near the top of a wide map no longer ends up below the map (#129).
+- Keyboard focus on a map marker no longer moves the map while a popup is open, so the popup and its Close button stay in view (#129).
+- A marker always stays at its geographic place. If the popup, a control, the badge or the map edge hides the marker that has keyboard focus, a separate "Keyboard selection: name" button shows it, without a map move. The button opens the same popup as Enter on the marker (#129).
+- A popup at the minimum width shows the whole warning level without broken words (#129).
+
+## [1.2.48] - 2026-12-12
+
+### Changed
+
+- Document the Home Assistant versions that the v1.2.47 release files were tested on (2026.2.3 and 2026.12.0), what the test covered and its limits, and the related CI evidence. These are tested points, not a supported range. No change to card behaviour (#125).
+
+## [1.2.47] - 2026-12-12
+
+### Fixed
+
+- Close the popup that an incident-list row opened when you press Escape on that row. Focus, list scroll and camera stay where they are, and Escape on any other row, or for a popup opened from the map, is left alone (#309).
+- Do not tie a popup that is already open to a list row whose own popup did not open (#309).
+
+## [1.2.46] - 2026-12-12
+
+### Fixed
+
+- Open person, device and warning popups from the keyboard through named openers, and return focus to the opener that is current after Close, Cancel or Escape, also when one popup replaces another. Warning popups still offer no map handoff (#307, #298, #308).
+- Keep a place popup inside the map and above the attribution on its first open at 320×320, without a taller card or hidden attribution (#298, #308).
+
+## [1.2.45] - 2026-12-12
+
+### Fixed
+
+- Use Home Assistant user locale for source-status, popup and editor labels, tracker Home/Away state values, singular counts and French spacing. Agency headlines, warning text and source names stay unchanged, and older Home Assistant without the display-name helper falls back to `friendly_name` (#135).
+
+## [1.2.44] - 2026-12-12
+
+### Fixed
+
+- Report the CI bundle gzip size in bytes and KiB, and state the advisory budget in the troubleshooting guide. This corrects size reporting only; it does not close the wider acceptance of #125 (#125, #304).
+
+## [1.2.43] - 2026-12-12
+
+### Added
+
+- Add a view-only "View in another map" action to person, device tracker and zone popups. It sends only coordinates, after you open it, and never for warning areas (#139, #284).
+
+### Fixed
+
+- Keep a long device title and the Close control inside the map at 320×320 when the map handoff popup is collapsed, on open and after Cancel or the first Escape (#139, #284).
+
+## [1.2.42] - 2026-12-12
+
+### Fixed
+
+- Keep keyboard focus outlines inside incident list rows, with a system-colour pair in forced colors (#296, #303).
+
+## [1.2.41] - 2026-12-12
+
+### Fixed
+
+- Let the incident list scroll inside the card, then hand wheel and touch scrolling to the dashboard at the top or bottom, and show the "More incidents below" cue as a separate line under the list. Long rows stay keyboard reachable (#297).
+- Incident list rows now show the authority `updated` time (explicit zone, validated, localized with a correct zone label) and `Unknown` when it is missing or invalid. They no longer fall back to the Home Assistant state time (#122, #301; merge `f4bac4b`).
+
+## [1.2.40] - 2026-12-12
+
+### Fixed
+
+- Close an open incident popup with Escape and return focus to its row or marker. Escape is left alone after the popup closes or when an inner control handled it; a focused opener marker is brought back into view if popup auto-pan moved it offscreen (#299).
+- Show a neutral non-live label for a deliberate no-basemap setting (#133, #293; merge `5ae420f0855fb0b883a7fcb694b69eab31412504`). Released here as production for the previously merged #293.
+
+## [1.2.39] - 2026-12-12
+
+### Fixed
+
+- Stop OpenStreetMap returning "Access blocked" tiles. Home Assistant's `Referrer-Policy: no-referrer` stripped the Referer that OSM's tile policy requires; OSM tiles now send only the Home Assistant origin via `referrerpolicy="strict-origin"`. Other providers are unchanged (#294).
+
+## [1.2.38] - 2026-12-11
+
+### Added
+
+- Add opt-in exclusions of exact `event_type` values from local camera fit, so a distant heat advisory need not zoom out the map. Excluded incidents remain on the map and in the incident list while their source is available. Unavailable incidents are omitted from the map, list and current count until recovery; source status warns that coverage may be incomplete. Configure `Heat` explicitly for the current upstream label; use Fit local or Fit all to choose the camera extent (#94, #285; merge `038cf71656422d08d56b202d6582542975d5b1b6`).
+
+### Fixed
+
+- Keep narrow incident popups and badges clear of map controls (#94, #285).
+- Use a native tile-provider selector to restore selection across Home Assistant frontend versions (#131, #291). Live Home Assistant save/reopen compatibility remains unverified.
+
+## [1.2.37] - 2026-12-09
+
+### Fixed
+
+- Use the canonical OSM tile host for explicitly selected OSM tiles (#287, #288). This does not prove resolution of the reporter's deployment-specific block.
+
 ## [1.2.36] - 2026-12-09
 
 ### Fixed

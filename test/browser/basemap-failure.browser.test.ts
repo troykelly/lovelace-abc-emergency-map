@@ -95,8 +95,18 @@ async function cardPage(provider?: "custom", width = 390, dark = false): Promise
 
 const state = (page: Page) => page.evaluate(() => {
   const root = document.querySelector("abc-emergency-map-card")?.shadowRoot;
-  return { markers: root?.querySelectorAll(".leaflet-marker-icon").length, polygons: root?.querySelectorAll("path.leaflet-interactive").length, notice: root?.querySelector("[data-testid=basemap-status]")?.textContent ?? "", tiles: root?.querySelectorAll("img.leaflet-tile").length, attribution: root?.querySelector(".leaflet-control-attribution")?.textContent ?? "" };
+  // Data markers only: the warning polygon's hidden keyboard opener (#307) is asserted separately.
+  return { markers: root?.querySelectorAll(".leaflet-marker-icon:not(.incident-keyboard-opener)").length, polygons: root?.querySelectorAll("path.leaflet-interactive").length, notice: root?.querySelector("[data-testid=basemap-status]")?.textContent ?? "", tiles: root?.querySelectorAll("img.leaflet-tile").length, attribution: root?.querySelector(".leaflet-control-attribution")?.textContent ?? "" };
 });
+
+/** The warning opener must exist for keyboard users and stay invisible and inert until focused. */
+const openers = (page: Page) => page.evaluate(() =>
+  [...document.querySelector("abc-emergency-map-card")?.shadowRoot?.querySelectorAll<HTMLElement>(".incident-keyboard-opener") ?? []].map((el) => ({
+    label: el.getAttribute("aria-label"), role: el.getAttribute("role"), popup: el.getAttribute("aria-haspopup"),
+    expanded: el.getAttribute("aria-expanded"), tabIndex: el.tabIndex,
+    opacity: getComputedStyle(el).opacity, pointerEvents: getComputedStyle(el).pointerEvents,
+  })));
+const hiddenOpener = [{ label: "Fire, Emergency Warning, show warning details", role: "button", popup: "dialog", expanded: "false", tabIndex: 0, opacity: "0", pointerEvents: "none" }];
 
 describe("basemap access failure (#279)", () => {
   it("shows incidents with zero external or tile requests by default", async () => {
@@ -104,7 +114,9 @@ describe("basemap access failure (#279)", () => {
     const { page, external } = await cardPage();
     try {
       expect(await state(page)).toMatchObject({ markers: 1, polygons: 1, tiles: 0 });
-      expect((await state(page)).notice).toContain("Basemap unavailable");
+      expect(await openers(page)).toEqual(hiddenOpener);
+      expect((await state(page)).notice).toBe("");
+      expect(await page.evaluate(() => document.querySelector("abc-emergency-map-card")?.shadowRoot?.querySelector("[data-testid=basemap-neutral]")?.textContent?.trim())).toBe("No basemap · incidents only");
       expect(external).toEqual([]);
       expect(requests).toBe(0);
       if (captureDir) {
@@ -129,6 +141,7 @@ describe("basemap access failure (#279)", () => {
         map?.dispatchEvent(new KeyboardEvent("keydown", { key: "+", bubbles: true }));
       });
       expect(await state(page)).toMatchObject({ markers: 1, polygons: 1, tiles: 0 });
+      expect(await openers(page)).toEqual(hiddenOpener);
       expect((await state(page)).attribution).not.toContain("OpenStreetMap");
       expect(external).toEqual([]);
       expect(requests).toBe(before);
@@ -139,6 +152,77 @@ describe("basemap access failure (#279)", () => {
         const dark = await cardPage("custom", 390, true);
         try { await dark.page.waitForFunction(() => !!document.querySelector("abc-emergency-map-card")?.shadowRoot?.querySelector("[data-testid=basemap-status]")); await dark.page.screenshot({ path: join(captureDir, "blocked-390-dark.png") }); } finally { await dark.page.close(); }
       }
+    } finally { await page.close(); fail = false; }
+  });
+
+  it.each([880, 390])("keeps the incident popup readable and restores the notice after close (#94, width %i)", async (width) => {
+    fail = true; requests = 0;
+    const { page } = await cardPage("custom", width);
+    try {
+      await page.waitForFunction(() => !!document.querySelector("abc-emergency-map-card")?.shadowRoot?.querySelector("[data-testid=basemap-status]"));
+      const beforePopupNotice = await page.evaluate(() => {
+        const el: any = document.querySelector("abc-emergency-map-card");
+        const root = el.shadowRoot;
+        const notice = root.querySelector(".basemap-status");
+        const rect = notice.getBoundingClientRect();
+        const map = root.querySelector(".map-wrapper").getBoundingClientRect();
+        const card = el.getBoundingClientRect();
+        const badge = root.querySelector(".badge-top-right");
+        const badgeRect = badge?.getBoundingClientRect();
+        const styles = getComputedStyle(notice);
+        return { rect: { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom }, map: { left: map.left, top: map.top, right: map.right, bottom: map.bottom }, card: { left: card.left, top: card.top, right: card.right, bottom: card.bottom }, badge: badgeRect && { left: badgeRect.left, top: badgeRect.top, right: badgeRect.right, bottom: badgeRect.bottom }, display: styles.display, pointerEvents: styles.pointerEvents };
+      });
+      expect(beforePopupNotice.display).not.toBe("none");
+      expect(beforePopupNotice.pointerEvents).toBe("none");
+      expect(beforePopupNotice.rect.top).toBeGreaterThanOrEqual(beforePopupNotice.map.top);
+      expect(beforePopupNotice.rect.bottom).toBeLessThanOrEqual(beforePopupNotice.map.bottom);
+      expect(beforePopupNotice.rect.left).toBeGreaterThanOrEqual(beforePopupNotice.card.left);
+      expect(beforePopupNotice.rect.right).toBeLessThanOrEqual(beforePopupNotice.card.right);
+      if (beforePopupNotice.badge) expect(beforePopupNotice.rect.bottom <= beforePopupNotice.badge.top || beforePopupNotice.rect.top >= beforePopupNotice.badge.bottom || beforePopupNotice.rect.right <= beforePopupNotice.badge.left || beforePopupNotice.rect.left >= beforePopupNotice.badge.right).toBe(true);
+      await page.evaluate(() => {
+        const el: any = document.querySelector("abc-emergency-map-card");
+        el.shadowRoot.querySelector(".incident-row")?.click();
+      });
+      await page.waitForFunction(() => !!document.querySelector("abc-emergency-map-card")?.shadowRoot?.querySelector(".leaflet-popup"));
+      expect(await page.evaluate(() => {
+        const notice = (document.querySelector("abc-emergency-map-card") as any).shadowRoot.querySelector(".basemap-status");
+        return { connected: notice.isConnected, liveRole: notice.getAttribute("role"), ariaLive: notice.getAttribute("aria-live"), className: notice.className, clipped: getComputedStyle(notice).clipPath };
+      })).toMatchObject({ connected: true, liveRole: "status", ariaLive: "polite", className: "basemap-status is-visually-hidden", clipped: "inset(50%)" });
+      const noticeBoundsDuringPopup = await page.evaluate(() => {
+        const root = (document.querySelector("abc-emergency-map-card") as any).shadowRoot;
+        const rect = root.querySelector(".basemap-status").getBoundingClientRect();
+        return { width: rect.width, height: rect.height };
+      });
+      expect(noticeBoundsDuringPopup.width).toBeLessThanOrEqual(1);
+      expect(noticeBoundsDuringPopup.height).toBeLessThanOrEqual(1);
+      const title = await page.evaluate(() => {
+        const el: any = document.querySelector("abc-emergency-map-card");
+        const root = el.shadowRoot;
+        const popupTitle = root.querySelector(".leaflet-popup .incident-popup-title");
+        const notice = root.querySelector(".basemap-status");
+        const titleRect = popupTitle.getBoundingClientRect();
+        const noticeRect = notice.getBoundingClientRect();
+        const popup = root.querySelector(".leaflet-popup");
+        const samples = Array.from({ length: 15 }, (_, i) => [titleRect.left + 2 + (titleRect.width - 4) * (i % 5) / 4, titleRect.top + 2 + (titleRect.height - 4) * Math.floor(i / 5) / 2]);
+        return { text: popupTitle.textContent.trim(), visible: samples.every(([x,y]) => { const elements = root.elementsFromPoint(x,y); return elements.includes(popup) || elements.some((element) => popup.contains(element)); }) };
+      });
+      expect(title.text).toBe("Fire");
+      expect(title.visible).toBe(true);
+      // A new tile failure while the popup is open must update the persistent live region.
+      await page.evaluate(() => {
+        const card: any = document.querySelector("abc-emergency-map-card");
+        card._basemapMessage = "Second tile failure";
+      });
+      await page.waitForFunction(() => (document.querySelector("abc-emergency-map-card") as any).shadowRoot.querySelector(".basemap-status span")?.textContent === "Second tile failure");
+      expect(await page.evaluate(() => {
+        const notice = (document.querySelector("abc-emergency-map-card") as any).shadowRoot.querySelector(".basemap-status");
+        return { connected: notice.isConnected, text: notice.textContent.includes("Second tile failure"), clipped: getComputedStyle(notice).clipPath };
+      })).toMatchObject({ connected: true, text: true, clipped: "inset(50%)" });
+      await page.evaluate(() => {
+        const el: any = document.querySelector("abc-emergency-map-card");
+        el.shadowRoot.querySelector(".leaflet-popup-close-button")?.click();
+      });
+      await page.waitForFunction(() => document.querySelector("abc-emergency-map-card")?.shadowRoot?.querySelector(".basemap-status")?.classList.contains("is-visually-hidden") === false);
     } finally { await page.close(); fail = false; }
   });
 

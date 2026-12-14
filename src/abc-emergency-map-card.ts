@@ -8,8 +8,10 @@
 import { LitElement, html, PropertyValues, TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import type { HomeAssistant } from "custom-card-helpers";
+import type { EntitySuggestionHass } from "./entity-suggestion";
 import { styles } from "./styles";
-import { describeSourceHealth, sourceStatusIcon } from "./source-health";
+import { getEntitySuggestion } from "./entity-suggestion";
+import { describeSourceHealth, localizedSourceHealth, sourceStatusIcon } from "./source-health";
 import type { ABCEmergencyMapCardConfig, TileProviderConfig } from "./types";
 import {
   DEFAULT_DARK_MODE,
@@ -24,12 +26,16 @@ import { EntityMarkerManager, getAllEntities, getBadgeEntityIds, NativeGeoLocati
 import { NativeSourceSubscription } from "./native-source-subscription";
 import { ZoneManager, getAllZones } from "./zone-renderer";
 import { BoundsManager } from "./bounds-manager";
+import { participatesInLocalFit } from "./fit-policy";
 import { HistoryTrailManager } from "./history-trails";
 import { IncidentPolygonManager } from "./incident-polygons";
 import { IncidentBadgeTracker, badgeLabel, resolveBadgePosition, type IncidentBadgeState } from "./incident-badge";
 import { DEFAULT_SHOW_BADGE, DEFAULT_SHOW_NEW_INDICATOR } from "./types";
+import { clearControlColumn, POPUP_OPEN_CLASS, fitControlCrowdsPopup, isNarrowMap } from "./control-clearance";
+import { refreshPopupCue } from "./incident-popup";
+import { revealFocusedMarker } from "./focus-reveal";
 import { buildIncidentRows, isIncidentListEnabled, renderIncidentList, type IncidentListRow } from "./incident-list";
-import { cardNumber, french } from "./ha-locale";
+import { cardNumber, french, localizeLeafletZoom } from "./ha-locale";
 import { StateUpdateTracker, type StateChangedEventLike } from "./state-update-tracker";
 import { StateEventSubscription } from "./state-event-subscription";
 import { VisibilityGate } from "./visibility-gate";
@@ -38,7 +44,7 @@ import {
   classifyCastError,
   getCastErrorMessage,
 } from "./cast-compat";
-import type { Map as LeafletMap, TileLayer } from "leaflet";
+import type { LatLng, Map as LeafletMap, TileLayer } from "leaflet";
 
 // The editor loads on demand through the loader (#137).
 import "./editor-loader";
@@ -50,8 +56,8 @@ import { EDITOR_LOADER_TAG } from "./editor-loader";
 /** Default center point for Australia */
 const DEFAULT_CENTER: [number, number] = [-25.2744, 133.7751];
 
-/** Default zoom level showing most of Australia */
-const DEFAULT_ZOOM = 4;
+/** Default initial zoom; kept separate from an explicitly configured zoom. */
+const DEFAULT_ZOOM = 10;
 
 /** Card loading states */
 type LoadingState = "loading" | "ready" | "error";
@@ -59,6 +65,8 @@ type LoadingState = "loading" | "ready" | "error";
 @customElement("abc-emergency-map-card")
 export class ABCEmergencyMapCard extends LitElement {
   @property({ attribute: false }) public hass!: HomeAssistant;
+  /** Set by Home Assistant: "grid" in Sections, "panel" in panel view (#129). */
+  @property({ reflect: true }) public layout?: string;
   @state() private _config?: ABCEmergencyMapCardConfig;
   @state() private _loadingState: LoadingState = "loading";
   @state() private _errorMessage?: string;
@@ -79,6 +87,9 @@ export class ABCEmergencyMapCard extends LitElement {
   /** Current tile provider configuration for change detection */
   private _currentTileConfig?: TileProviderConfig;
   @state() private _basemapMessage?: string;
+  /** True only for a deliberate `none` basemap; never together with a warning (#133). */
+  @state() private _basemapNeutral = false;
+  @state() private _popupOpen = false;
   private _failedTileUrl?: string;
   private _tileErrors = 0;
 
@@ -95,6 +106,10 @@ export class ABCEmergencyMapCard extends LitElement {
   @state() private _incidentOverflow = false;
   /** Entity id of the list row whose details were opened; focus returns to it on close. */
   private _listOpenerId?: string;
+  /** Live getter for the real keyboard opener of the open popup (#307). */
+  private _keyboardOpener?: () => HTMLElement | undefined;
+  /** The exact popup those openers belong to; no other popup's close may consume them. */
+  private _openerPopup?: unknown;
 
   /** Native source index, updated incrementally from HA state_changed events. */
   private _nativeSourceIndex?: NativeGeoLocationSourceIndex;
@@ -111,6 +126,9 @@ export class ABCEmergencyMapCard extends LitElement {
 
   /** Incident polygon manager */
   private _incidentManager?: IncidentPolygonManager;
+
+  /** Popup that last opened, tracked for Fit all suppression (#139) */
+  private _fitPopup?: { getElement?: () => HTMLElement | undefined; isOpen?: () => boolean };
 
   /** ResizeObserver for container size changes */
   private _resizeObserver?: ResizeObserver;
@@ -180,9 +198,14 @@ export class ABCEmergencyMapCard extends LitElement {
       }
     });
 
+    if (config.fit_excluded_event_types !== undefined &&
+      (!Array.isArray(config.fit_excluded_event_types) ||
+        !config.fit_excluded_event_types.every(type => typeof type === "string"))) {
+      throw new Error("fit_excluded_event_types must be a list of exact event_type strings");
+    }
+
     this._config = {
       title: "ABC Emergency Map",
-      default_zoom: 10,
       hours_to_show: 24,
       dark_mode: DEFAULT_DARK_MODE,
       show_warning_levels: true,
@@ -262,8 +285,12 @@ export class ABCEmergencyMapCard extends LitElement {
         ${this._sourceStatusMessage
           ? html`<div class="source-status" part="source-status source-status-${this._sourceStatusState ?? "none"}" role="status" data-testid="source-status" data-state="${this._sourceStatusState ?? ""}">
               <ha-icon aria-hidden="true" icon="${sourceStatusIcon(this._sourceStatusState)}"></ha-icon>
-              <span>${this._sourceStatusMessage}</span>
+              <span>${this._sourceStatusMessage}${this._sourceStatusState === "unavailable" || this._sourceStatusState === "partial"
+                ? french(this.hass?.locale) ? " La couverture des incidents peut être incomplète." : " Incident coverage may be incomplete." : ""}</span>
             </div>`
+          : ""}
+        ${this._config.fit_excluded_event_types?.length
+          ? html`<div class="fit-control-explanation">Local view excludes ${this._config.fit_excluded_event_types.join(", ")} from camera fit, not from the map or list.</div>`
           : ""}
         <div
           class="map-wrapper"
@@ -272,14 +299,19 @@ export class ABCEmergencyMapCard extends LitElement {
         >
           ${this._renderMapContent()}
           ${this._basemapMessage && this._loadingState === "ready"
-            ? html`<div class="basemap-status" role="status" aria-live="polite" data-testid="basemap-status">
+            ? html`<div class="basemap-status ${this._popupOpen ? "is-visually-hidden" : ""}" role="status" aria-live="polite" data-testid="basemap-status">
                 <strong>Basemap unavailable</strong>
                 <span>${this._basemapMessage}</span>
               </div>`
             : ""}
+          ${this._basemapNeutral && !this._basemapMessage && this._loadingState === "ready"
+            ? html`<div class="basemap-neutral ${this._popupOpen ? "is-visually-hidden" : ""}" data-testid="basemap-neutral">${french(this.hass?.locale) ? "Aucun fond de carte · incidents seulement" : "No basemap · incidents only"}</div>`
+            : ""}
           ${this._renderBadge()}
         </div>
-        ${renderIncidentList(this._config, this._incidentRows, (id) => this._selectIncident(id), this._incidentOverflow, this.hass?.locale, this.hass?.config?.time_zone)}
+        ${this._loadingState === "ready"
+          ? renderIncidentList(this._config, this._incidentRows, (id) => this._selectIncident(id), this._incidentOverflow, this.hass?.locale, this.hass?.config?.time_zone, () => this._measureListOverflow(), (e, id) => this._handleRowKeydown(e, id))
+          : ""}
 
         <!-- Live region for screen reader announcements -->
         <div
@@ -309,12 +341,143 @@ export class ABCEmergencyMapCard extends LitElement {
 
   /**
    * Opens the details of an incident chosen from the list (#122). Focus moves to
-   * the matching marker or polygon, then its popup opens. No pan is requested.
+   * the matching marker or polygon, then its popup opens. Move the incident
+   * into view first, so the popup anchor is on screen.
    */
   private _selectIncident(id: string): void {
-    this._listOpenerId = id;
-    if (this._markerManager?.openMarkerPopup(id)) return;
-    this._incidentManager?.openPolygonPopup(id);
+    const entity = this.hass?.states[id];
+    const latitude = entity?.attributes.latitude;
+    const longitude = entity?.attributes.longitude;
+    if (this._map && typeof latitude === "number" && typeof longitude === "number" &&
+      Number.isFinite(latitude) && Number.isFinite(longitude) &&
+      !this._map.getBounds().contains([latitude, longitude])) {
+      // A synchronous move makes the popup anchor visible before Leaflet measures
+      // the popup; its post-open placement then clears the map edges.
+      this._map.panTo([latitude, longitude], { animate: false });
+    }
+    this._openFrom(id, undefined, () => {
+      return !!(this._markerManager?.openMarkerPopup(id) || this._incidentManager?.openPolygonPopup(id));
+    });
+  }
+
+  /**
+   * Opens a popup and ties its list row or keyboard opener to it. Leaflet closes
+   * the previous popup while opening the next one, so the openers stay empty
+   * during the open and are bound afterwards to the popup that is then current
+   * (also when it was already open). An open that reports `false` opened
+   * nothing, so the popup already on the map keeps its own openers (#309).
+   */
+  private _openFrom(listId: string | undefined, keyboard: (() => HTMLElement | undefined) | undefined, open: () => boolean | void): void {
+    const previous = [this._listOpenerId, this._keyboardOpener, this._openerPopup] as const;
+    this._listOpenerId = undefined;
+    this._keyboardOpener = undefined;
+    this._openerPopup = undefined;
+    if (open() === false) {
+      [this._listOpenerId, this._keyboardOpener, this._openerPopup] = previous;
+      return;
+    }
+    this._listOpenerId = listId;
+    this._keyboardOpener = keyboard;
+    this._openerPopup = this._currentPopup();
+  }
+
+  /**
+   * Escape on the list row that opened the live popup closes it (#309). Focus
+   * stays on the row. Any other Escape is left to the page.
+   */
+  private _handleRowKeydown(e: KeyboardEvent, id: string): void {
+    // keyCode 229 marks a key that an input method is still composing.
+    if (e.key !== "Escape" || e.defaultPrevented || e.isComposing || e.keyCode === 229) return;
+    const popup = this._currentPopup();
+    if (!popup || this._openerPopup !== popup || this._listOpenerId !== id) return;
+    e.preventDefault();
+    e.stopPropagation();
+    this._map?.closePopup();
+  }
+
+  /** The popup on the map. Leaflet keeps map._popup after close, so require the layer to be there. */
+  private _currentPopup() {
+    const popup = (this._map as unknown as { _popup?: { _source?: { getElement?: () => HTMLElement | undefined; getLatLng?: () => LatLng } } } | undefined)?._popup;
+    return popup && this._map?.hasLayer(popup as unknown as import("leaflet").Layer) ? popup : undefined;
+  }
+
+  /** Keeps basemap announcements in the accessibility tree while giving popups visual priority. */
+  private _bindPopupLifecycle(): void {
+    if (!this._map) return;
+    // A zoom or re-fit moves the popup with its anchor: restore it once (#98, #129).
+    // Narrow maps keep the camera the user zoomed to, as before (#209).
+    this._map.on("zoomend", () => {
+      if (this._map && !isNarrowMap(this._map as never)) this._placeOpenPopup();
+    });
+    this._map.on("popupopen", (e?: { popup?: { getElement?: () => HTMLElement | undefined; isOpen?: () => boolean } }) => {
+      this._popupOpen = true;
+      // Marker focus must not pan the map under an open popup (#129).
+      this._map?.getContainer?.()?.classList.add(POPUP_OPEN_CLASS);
+      // Space on the close control must close like Enter and click (#307).
+      const closeButton = e?.popup?.getElement?.()?.querySelector<HTMLElement>("a.leaflet-popup-close-button");
+      if (closeButton && !closeButton.dataset.spaceBound) {
+        closeButton.dataset.spaceBound = "1";
+        closeButton.addEventListener("keydown", (event: KeyboardEvent) => {
+          if (event.key !== " " || event.isComposing) return;
+          event.preventDefault();
+          event.stopPropagation();
+          closeButton.click();
+        });
+      }
+      // A narrow map has no room for Fit all beside an eligible place popup (#139).
+      // Popups without a handoff, such as warnings, never suppress it.
+      this._fitPopup = e?.popup;
+      this._syncFitSuppression();
+      // A keyboard open keeps the warning header and Close on screen, also when
+      // the page was scrolled down a tall map; a pointer open never scrolls.
+      // Read the opener inside the frame: popupopen fires within open(), before
+      // _openFrom records it.
+      requestAnimationFrame(() => revealFocusedMarker(this._map?.getContainer?.(), { scroll: !!this._keyboardOpener }));
+    });
+    // The marker moves with the camera: judge its visibility again (#129).
+    this._map.on("moveend zoomend", () => this._scheduleFocusReveal());
+    this._map.on("popupclose", (e?: { popup?: unknown }) => {
+      this._popupOpen = false;
+      this._fitPopup = undefined;
+      this._map?.getContainer?.()?.classList.remove("fit-control-suppressed", POPUP_OPEN_CLASS);
+      this._scheduleFocusReveal({ scroll: true });
+      // Another popup closing must not consume the openers of the bound one.
+      if (e?.popup && this._openerPopup && e.popup !== this._openerPopup) return;
+      this._openerPopup = undefined;
+      const fromList = this._listOpenerId !== undefined;
+      this._restoreListFocus();
+      if (!fromList) this._restoreKeyboardOpener();
+    });
+  }
+
+  /** Names a hidden focused marker once popup placement and layout are done (#129). */
+  private _scheduleFocusReveal(options?: { scroll: boolean }): void {
+    requestAnimationFrame(() => revealFocusedMarker(this._map?.getContainer?.(), options));
+  }
+
+  /**
+   * Recomputes Fit all suppression from the live popup and the current map
+   * width, so a resize with the popup open cannot leave it stale (#139).
+   * Class-only: focus and popup DOM are untouched.
+   */
+  private _syncFitSuppression(): void {
+    const container = this._map?.getContainer?.();
+    if (!container) return;
+    const popup = this._fitPopup;
+    const live = !!popup && popup.isOpen?.() !== false;
+    const eligible = live && (!!popup?.getElement?.()?.querySelector?.(".map-handoff") ||
+      fitControlCrowdsPopup(this._map as never));
+    container.classList.toggle("fit-control-suppressed",
+      eligible && isNarrowMap(this._map as never));
+  }
+
+  /** Returns focus to the real marker or warning opener of a keyboard-opened popup (#307). */
+  private _restoreKeyboardOpener(): void {
+    const get = this._keyboardOpener;
+    this._keyboardOpener = undefined;
+    if (!get) return;
+    const el = get();
+    if (el?.isConnected) el.focus({ preventScroll: true });
   }
 
   /** Returns focus to the list row that opened the popup, if it is still rendered. */
@@ -343,7 +506,7 @@ export class ABCEmergencyMapCard extends LitElement {
     const newText = label.newText && isFrench ? `+${cardNumber(this._badgeState.newCount, this.hass?.locale)} nouveau${this._badgeState.newCount === 1 ? "" : "x"}` : label.newText;
     const accessibleName = isFrench
       ? `${count} incident${this._badgeState.count === 1 ? "" : "s"}${newText ? `, ${newText}` : ""}`
-      : label.newText ? `${label.count} incidents, ${label.newText}` : `${label.count} incidents`;
+      : label.newText ? `${count} incident${this._badgeState.count === 1 ? "" : "s"}, ${label.newText}` : `${count} incident${this._badgeState.count === 1 ? "" : "s"}`;
 
     return html`
       <div
@@ -414,6 +577,30 @@ export class ABCEmergencyMapCard extends LitElement {
   private _handleMapKeydown(e: KeyboardEvent): void {
     if (!this._map) return;
 
+    // Escape closes an open incident popup (#299). Listen on the map container
+    // only, so no global listener leaks across cards, and leave an Escape that
+    // an inner control already handled alone.
+    if (e.key === "Escape" && !e.defaultPrevented && !e.isComposing) {
+      const popup = this._currentPopup();
+      if (!popup) return;
+      const bound = this._openerPopup === popup;
+      const keyboardOpener = bound ? this._keyboardOpener?.() : undefined;
+      const source = keyboardOpener ?? this._incidentManager?.openerFor(popup._source) ?? popup._source?.getElement?.();
+      e.preventDefault();
+      e.stopPropagation();
+      const fromList = bound && this._listOpenerId !== undefined;
+      this._map.closePopup();
+      // A list opener is restored by popupclose; otherwise return to the opener marker.
+      if (!fromList && source?.isConnected) {
+        // The popup's placement pan can push a low marker out of the map; bring it back
+        // before focus so the focused opener stays visible. Only this path moves the camera.
+        const ll = popup._source?.getLatLng?.();
+        if (ll && !this._map.getBounds().contains(ll)) this._map.panInside(ll, { padding: [24, 24], animate: false });
+        source.focus({ preventScroll: true });
+      }
+      return;
+    }
+
     const panAmount = 100; // pixels
     const zoomAmount = 1;
 
@@ -448,11 +635,7 @@ export class ABCEmergencyMapCard extends LitElement {
         e.preventDefault();
         // Trigger fit to bounds
         if (this._boundsManager) {
-          const positions: [number, number][] = [];
-          if (this._markerManager) positions.push(...this._markerManager.getMarkerPositions());
-          if (this._zoneManager) positions.push(...this._zoneManager.getZonePositions());
-          if (this._incidentManager) positions.push(...this._incidentManager.getIncidentPositions());
-          this._boundsManager.fitToPositions(positions, true);
+          this._boundsManager.fitCurrent(false);
         }
         break;
     }
@@ -468,7 +651,20 @@ export class ABCEmergencyMapCard extends LitElement {
    */
   private _measureIncidentOverflow(): void {
     const list = this.renderRoot?.querySelector<HTMLElement>("ul.incident-list");
-    const overflow = !!list && list.scrollHeight > list.clientHeight;
+    let overflow = false;
+    if (list) {
+      // The list is never shorter than its tallest row, so keyboard focus can
+      // always reveal one whole row with its metadata (#297).
+      let tallest = 0;
+      list.querySelectorAll("li").forEach((li) => {
+        tallest = Math.max(tallest, (li as HTMLElement).offsetHeight);
+      });
+      const floor = tallest > 0 ? `${Math.max(148.7, tallest + 8)}px` : "";
+      if (floor && list.style.maxHeight !== floor) list.style.maxHeight = floor;
+      // The cue shows only while meaningful content remains below.
+      const remaining = list.scrollHeight - list.clientHeight - list.scrollTop;
+      overflow = list.scrollHeight > list.clientHeight && remaining > 8;
+    }
     if (overflow !== this._incidentOverflow) {
       this._incidentOverflow = overflow;
     }
@@ -517,8 +713,9 @@ export class ABCEmergencyMapCard extends LitElement {
       entity.entityId.startsWith("geo_location.")
     ).length;
     const health = describeSourceHealth(this.hass, this._config, shown);
-    if (this._sourceStatusMessage !== health.message) {
-      this._sourceStatusMessage = health.message;
+    const message = localizedSourceHealth(health, this.hass.locale);
+    if (this._sourceStatusMessage !== message) {
+      this._sourceStatusMessage = message;
     }
     if (this._sourceStatusState !== health.state) {
       this._sourceStatusState = health.state;
@@ -554,7 +751,11 @@ export class ABCEmergencyMapCard extends LitElement {
         this._checkThemeChange();
         this._updateTileLayer();
       }
-      if (localeChanged) this._zoneManager?.updateLocale(this.hass.locale);
+      if (localeChanged) {
+        this._zoneManager?.updateLocale(this.hass.locale);
+        localizeLeafletZoom(this.shadowRoot, this.hass.locale);
+        this._boundsManager?.updateLocale(this.hass.locale);
+      }
       if (stateChanged || localeChanged) {
         // Skip the redraw while hidden; a deferred refresh runs on show (#93).
         if (this._visibilityGate.request()) {
@@ -794,22 +995,25 @@ export class ABCEmergencyMapCard extends LitElement {
 
       // Initialize entity marker manager
       this._markerManager = new EntityMarkerManager(this._map);
+      this._markerManager.onKeyboardOpen = (opener, open) => this._openFrom(undefined, opener, open);
 
       // Initialize zone renderer (zones render below markers)
       this._zoneManager = new ZoneManager(this._map, this._config!, this.hass?.locale);
 
       // Initialize bounds manager for auto-fit functionality
-      this._boundsManager = new BoundsManager(this._map, this._config!);
+      this._boundsManager = new BoundsManager(this._map, this._config!, this.hass?.locale);
       this._boundsManager.addFitControl();
+      this._boundsManager.onFitEnd = () => this._placeOpenPopup();
 
       // Initialize history trail manager (renders below markers)
       this._historyManager = new HistoryTrailManager(this._map, this._config!);
 
       // Initialize incident polygon manager for ABC Emergency
       this._incidentManager = new IncidentPolygonManager(this._map, this._config!);
+      this._incidentManager.onKeyboardOpen = (opener, open) => this._openFrom(undefined, opener, open);
 
-      // Return focus to the list row when its popup closes (#122)
-      this._map.on("popupclose", () => this._restoreListFocus());
+      this._bindPopupLifecycle();
+      localizeLeafletZoom(this.shadowRoot, this.hass?.locale);
 
       // Set up zoom event listener for marker visibility control
       if (this._config?.marker_min_zoom !== undefined) {
@@ -949,11 +1153,16 @@ export class ABCEmergencyMapCard extends LitElement {
       this._tileLayer?.remove();
       this._tileLayer = undefined;
       this._currentTileConfig = tileConfig;
+      if (tileConfig.issue === "unconfigured" && !this._failedTileUrl) {
+        this._basemapMessage = undefined;
+        this._basemapNeutral = true;
+        return;
+      }
+      this._basemapNeutral = false;
       const reason = tileConfig.issue === "missing-key" ? "The selected provider needs an API key. Add it in card settings."
         : tileConfig.issue === "missing-url" ? "The custom provider needs a valid tile URL in card settings."
         : tileConfig.issue === "unknown" ? "The tile provider is not recognized. Choose a supported provider in card settings."
-        : this._failedTileUrl ? "The selected tile provider did not respond. Check its access and card settings."
-        : "No streets are shown. Choose a supported tile provider in card settings.";
+        : "The selected tile provider did not respond. Check its access and card settings.";
       this._basemapMessage = reason;
       return;
     }
@@ -962,7 +1171,8 @@ export class ABCEmergencyMapCard extends LitElement {
     if (
       this._currentTileConfig &&
       this._currentTileConfig.url === tileConfig.url &&
-      this._currentTileConfig.attribution === tileConfig.attribution
+      this._currentTileConfig.attribution === tileConfig.attribution &&
+      this._currentTileConfig.referrerPolicy === tileConfig.referrerPolicy
     ) {
       return;
     }
@@ -976,6 +1186,9 @@ export class ABCEmergencyMapCard extends LitElement {
     const layer = L.tileLayer(tileConfig.url, {
       attribution: tileConfig.attribution,
       maxZoom: tileConfig.maxZoom,
+      ...(tileConfig.referrerPolicy !== undefined
+        ? { referrerPolicy: tileConfig.referrerPolicy }
+        : {}),
       // Omit undefined so Leaflet can apply its default subdomain list.
       ...(tileConfig.subdomains !== undefined
         ? { subdomains: tileConfig.subdomains }
@@ -989,10 +1202,12 @@ export class ABCEmergencyMapCard extends LitElement {
       this._failedTileUrl = tileConfig.url;
       layer.remove();
       this._tileLayer = undefined;
+      this._basemapNeutral = false;
       this._basemapMessage = "The selected tile provider did not respond. Check its access and card settings.";
     });
     this._tileLayer = layer.addTo(this._map);
     this._basemapMessage = undefined;
+    this._basemapNeutral = false;
 
     // Store current config for change detection
     this._currentTileConfig = tileConfig;
@@ -1041,8 +1256,26 @@ export class ABCEmergencyMapCard extends LitElement {
     // invalidateSize tells Leaflet to recalculate its size
     this._map.invalidateSize({ animate: false });
     this._lastInvalidatedSize = key;
+    // Fit all suppression first: the clearance maths read the suppressed state (#135).
+    this._syncFitSuppression();
+    this._placeOpenPopup();
+    this._scheduleFocusReveal();
     // A size change can flip list overflow without a card update (#122).
     this._measureListOverflow();
+  }
+
+  /**
+   * Restores an open popup after a resize or an automatic re-fit. The chosen
+   * camera moves only as far as needed to keep the popup safe (#129).
+   */
+  private _placeOpenPopup(): void {
+    this._map?.eachLayer?.((layer) => {
+      const popup = layer.getPopup?.();
+      if (popup?.isOpen()) {
+        clearControlColumn(this._map!, popup, { minimal: true });
+        refreshPopupCue(popup.getElement?.());
+      }
+    });
   }
 
   /**
@@ -1205,8 +1438,8 @@ export class ABCEmergencyMapCard extends LitElement {
 
     // Badge (#128): count unique incident (geo_location) IDs only, never
     // device trackers or zones. "new" applies only after the first render.
-    // The ID set has no coordinate filter, so a polygon-only or unavailable
-    // incident is still counted (#128 finding 1).
+    // The ID set has no coordinate filter, so polygon-only incidents count;
+    // unavailable incidents are withheld until the source recovers (#94).
     const badgeIds = this._markerManager
       ? getBadgeEntityIds(this.hass, this._config, this._nativeSourceIndex)
       : [];
@@ -1319,17 +1552,36 @@ export class ABCEmergencyMapCard extends LitElement {
       // Note: History trail positions are not included in bounds calculation
       // to avoid sudden map jumps when history loads
 
-      // Fit bounds to show all positions, including polygon bounds
-      this._boundsManager.fitToPositionsAndBounds(positions, polygonBounds);
+      const include = (entityId: string) => !entityId.startsWith("geo_location.") || participatesInLocalFit(
+        this.hass!.states[entityId]?.attributes ?? {}, this._config!
+      );
+      const localPositions = this._markerManager?.getMarkerPositions(include) ?? [];
+      localPositions.push(...(this._zoneManager?.getZonePositions() ?? []));
+      const localBounds = this._incidentManager?.getPolygonBounds(include);
+      this._boundsManager.updateFitInputs(localPositions, localBounds, positions, polygonBounds);
     }
+
+    // A redraw can replace the icon of the focused marker (#129).
+    this._scheduleFocusReveal();
   }
 
 
   /**
-   * Returns the card size for Home Assistant layout calculations.
+   * Masonry estimate in HA units of about 50px: a 300px map, plus the title and
+   * the incident list when configured (#129).
    */
   public getCardSize(): number {
-    return 5;
+    return 6 + (this._config?.title ? 1 : 0) + (this._config && isIncidentListEnabled(this._config) ? 4 : 0);
+  }
+
+  /**
+   * Sections view defaults (#129). Rows are 56px with 8px gaps: 5 rows hold the
+   * title, source status and a 200px map at narrow
+   * width; 8 rows also hold the incident list.
+   */
+  public getGridOptions(): { columns: number; rows: "auto"; min_columns: number; min_rows: number } {
+    const list = this._config && isIncidentListEnabled(this._config);
+    return { columns: 12, rows: "auto", min_columns: 9, min_rows: list ? 8 : 5 };
   }
 
   /**
@@ -1366,4 +1618,6 @@ declare global {
   description:
     "Display ABC Emergency incident polygons on a Leaflet map with Australian Warning System colors",
   preview: true,
+  getEntitySuggestion: (hass: HomeAssistant, entityId: string) =>
+    getEntitySuggestion(hass as unknown as EntitySuggestionHass, entityId),
 });

@@ -6,7 +6,7 @@ import { keepPolygonContext } from "./polygon-context";
  * 364x400 at page (13,117), count badge bottom at page 149, attribution top at
  * page 503 (container 386). "LatLng" is {lat: y, lng: x} in pre-pan pixels.
  */
-function fixture(o: { width?: number; popupHeight?: number; north?: number; south?: number; west?: number; east?: number } = {}) {
+function fixture(o: { width?: number; popupHeight?: number; controlRight?: number; controlBottom?: number; north?: number; south?: number; west?: number; east?: number } = {}) {
   const width = o.width ?? 364;
   const h = o.popupHeight ?? 212;
   const { north = 160, south = 394, west = 65, east = 299 } = o;
@@ -14,7 +14,9 @@ function fixture(o: { width?: number; popupHeight?: number; north?: number; sout
   const container = {
     ...rect(13, 117, 13 + width, 517),
     parentElement: { querySelector: (s: string) => (s === ".badge-top-right" ? rect(345, 125, 369, 149) : null) },
-    querySelector: (s: string) => (s === ".leaflet-control-attribution" ? rect(140, 503, 377, 517) : null),
+    querySelector: (s: string) => s === ".fit-control" && o.controlRight
+      ? rect(23, 251, o.controlRight, o.controlBottom ?? 379)
+      : (s === ".leaflet-control-attribution" ? rect(140, 503, 377, 517) : null),
   };
   const panBy = vi.fn();
   const setZoom = vi.fn();
@@ -84,6 +86,20 @@ describe("narrow coarse-pointer pan clamp keeps the polygon boundary (#116 Gate 
     const f = fixture({ west: 20, east: 120 });
     f.run();
     expect(f.after().popupX - 275 / 2).toBeGreaterThanOrEqual(79);
+  });
+
+  it("clears the expanded mobile Fit local control in scenario 12 (#94)", () => {
+    const f = fixture({ popupHeight: 90, controlRight: 151, controlBottom: 379 });
+    expect(f.run()).toBe(true);
+    const a = f.after();
+    expect(a.popupTop + 117).toBeGreaterThanOrEqual(379 + 12);
+    expect(a.tip + 117).toBeLessThanOrEqual(503 - 8);
+  });
+
+  it("uses normal clearance if the control leaves no room for polygon context", () => {
+    const f = fixture({ popupHeight: 212, controlRight: 151 });
+    expect(f.run()).toBe(false);
+    expect(f.panBy).not.toHaveBeenCalled();
   });
 
   it("does not chase the edges of a polygon too large for the map", () => {

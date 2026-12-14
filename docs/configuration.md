@@ -17,9 +17,38 @@ Complete reference for all ABC Emergency Map Card configuration options.
 - [Badge Settings](#badge-settings)
 - [Tile Providers](#tile-providers)
 - [Dynamic Entity Discovery](#dynamic-entity-discovery)
+- [Card size and dashboard layout](#card-size-and-dashboard-layout)
+- [Entity picker suggestions](#entity-picker-suggestions)
 - [Full Configuration Example](#full-configuration-example)
 
 ---
+
+## Card size and dashboard layout
+
+The layout follows the width of the card, not the width or height of the browser window.
+A card up to 480 px wide uses the compact popup, header and badge styles.
+
+| View | Map height |
+| --- | --- |
+| Masonry (existing YAML) | 300 px |
+| Sections, auto height (default) | 300 px |
+| Sections, assigned rows | The space left after the title, notices and incident list; at least 200 px |
+| Panel | The space left after the other content; at least 200 px |
+
+In Sections, the card uses the full section width by default. You can set the size in the
+layout editor or in YAML:
+
+```yaml
+type: custom:abc-emergency-map-card
+grid_options:
+  columns: 12   # minimum 9
+  rows: 8       # "auto" is the default; minimum 5, or 8 with the incident list
+```
+
+If the assigned rows are too few for all the content, the card scrolls.
+Masonry views estimate the card as 6 units, plus 1 for a title and 4 for the incident list.
+
+Earlier versions used a map of 250, 350 or 400 px, set by the browser window height.
 
 ## Emergency overview automatic section (HA 2026.11+)
 
@@ -63,7 +92,23 @@ sections:
 
 Device tracker and person marker titles use Home Assistant's contextual display name when its helper is available. Older Home Assistant versions use the entity's `friendly_name`, then its entity ID. Incident headlines remain the agency's original `friendly_name`; a registry rename never replaces an agency warning. Entity IDs remain visible in marker popups to distinguish identical names.
 
-The card uses Home Assistant user locale for French popup and incident-list labels, numeric details and timestamps. It respects the 12/24-hour preference and the server timezone when selected; local timezone mode follows the browser. If no user locale is available, source timestamps retain their original explicit UTC display. The original agency headline, warning text, status and source name remain unchanged. Other languages currently use English card-owned labels, while numeric and timestamp formats follow the user locale. Native source choices keep their raw source names as stable configuration values.
+The card uses Home Assistant user locale for French popup, source-status and incident-list labels, numeric details and timestamps. Tracker state values `home` and `not_home` appear as Home and Away in English or À la maison and Absent in French. English singular source and incident counts use “entity” and “incident”. French units and date fields use no-break spacing. It respects the 12/24-hour preference and the server timezone when selected; local timezone mode follows the browser. If no user locale is available, source timestamps retain their original explicit UTC display. The original agency headline, warning text, status and source name remain unchanged. Other languages currently use English card-owned labels, while numeric and timestamp formats follow the user locale. Native source choices keep their raw source names as stable configuration values.
+
+## Entity picker suggestions (HA 2026.6+)
+
+Home Assistant can suggest this card from the **By entity** picker for compatible entities.
+A `geo_location.*` incident needs finite, in-range latitude and longitude attributes. Its
+suggestion configures `entities` with that incident. A `sensor.*` or `binary_sensor.*`
+source needs an `entity_ids` or `containing_entity_ids` list. Every value in each present
+list must be a valid `geo_location.*` ID; empty lists are valid. The source suggestion
+configures `geo_location_sources`, so it tracks later list changes.
+
+The picker checks only the selected candidate and its listed values. It does not scan all
+Home Assistant states. Unknown or unavailable states do not make structurally valid
+entities ineligible. The card's normal rendering and source-health rules still apply.
+
+Use **By card** or manual YAML on older Home Assistant versions. This suggestion does not
+replace the existing card editor or stub configuration.
 
 ## Core Settings
 
@@ -97,6 +142,42 @@ hours_to_show: 48
 
 Configure the map appearance and behavior.
 
+### Local camera fit without hiding advisories
+
+The default includes every displayed incident in camera fit. To opt in to a local
+view that excludes the current API heat label, use:
+
+```yaml
+fit_excluded_event_types:
+  - Heat
+```
+
+This list matches only the entity's exact `event_type` attribute. It does not infer
+severity, headline, icon or aliases. `Extreme Heat` is a historical upstream label,
+not a permanent alias: add it explicitly only if your entities use it. Unknown or
+missing types remain eligible. Maintain the list if upstream labels change.
+
+Excluded incidents keep their map layers, counts, list entries (when enabled) and
+details while their source is available. Unavailable incidents remain in the source
+status, but are omitted from the current count, list and map until the source recovers.
+The source status warns that coverage may be incomplete; missing or misconfigured
+sources can also require configuration changes. Camera retention is not guaranteed
+when automatic fit is enabled and the displayed extent changes.
+An explanation above the map shows the excluded event types. On narrow maps, popups adapt their
+width and position to keep the actual control footprint clear.
+The incident list scrolls inside the card. When it reaches the top or bottom, wheel and touch scrolling continue to the dashboard. The "More incidents below" cue is a separate line under the list.
+Selecting an incident from the list centres an offscreen location before it opens
+the details popup. **Fit local** (also the map's Home key) uses eligible incidents plus zones
+and trackers. **Fit all** includes every displayed incident regardless of `auto_fit`.
+Neither action changes the policy or enables automatic camera updates. After a user
+pan/zoom, automatic fit stays suppressed. If all geometry is excluded, the camera
+stays unchanged and the local control is disabled; use the all control to see it.
+
+With `auto_fit: false`, initial placement still occurs, but later updates do not
+move the camera. If `default_zoom` is explicitly set in that mode, the controls say
+**Centre local / Centre all**: they centre the selected extent at that exact zoom,
+without promising that all geometry fits. With no explicit zoom, they fit bounds.
+
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
 | `tile_provider` | string | `none` | Tile provider: `none`, `osm`, `cartodb`, `mapbox`, `custom` |
@@ -104,11 +185,14 @@ Configure the map appearance and behavior.
 | `tile_attribution` | string | - | Custom tile attribution text |
 | `api_key` | string | - | API key for providers requiring authentication (Mapbox) |
 | `dark_mode` | string | `auto` | Theme mode: `auto`, `light`, `dark` |
-| `auto_fit` | boolean | `true` | Auto-zoom to show all entities/incidents |
+| `auto_fit` | boolean | `true` | Auto-zoom to eligible entities/incidents |
+| `fit_excluded_event_types` | string[] | `[]` | Exact, case-sensitive incident `event_type` values excluded from automatic/local camera fit only |
 | `fit_padding` | number \| [number, number] | `50` | Padding for auto-fit in pixels |
 | `fit_max_zoom` | number | `17` | Maximum zoom level when auto-fitting |
 
 ### Tile Providers
+
+The provider selector uses the browser's native select control rather than a Home Assistant-version-specific `ha-select` option/event API. Select a provider explicitly; keyboard and pointer changes use the standard `config-changed` event. No remote basemap remains the default, and the card does not silently fall back to another tile provider. The OSM entry includes its existing usage-policy disclosure. This is a cross-version compatibility measure, not proof of saved-card behavior in every supported Home Assistant release; live save/reopen validation remains necessary.
 
 | Provider | Description | API Key Required | Dark Mode |
 |----------|-------------|------------------|-----------|
@@ -118,7 +202,7 @@ Configure the map appearance and behavior.
 | `mapbox` | Mapbox Streets | Yes | Yes |
 | `custom` | Your own tile server | Depends | Depends |
 
-**Migration and outages (#279):** Cards without `tile_provider` no longer contact an external tile server. They show a plain background with incident overlays and a single basemap notice. Existing explicit `tile_provider: osm` stays OSM; the card does not silently switch a configured provider. Explicit OSM requests use the canonical `https://tile.openstreetmap.org/{z}/{x}/{y}.png` template without subdomain rotation. The card uses Leaflet image tile requests and configures no cache-bypass headers; the browser controls the `Referer` header according to its referrer policy. The automated happy-dom fixture verifies the URL assigned to Leaflet's image tile and request configuration, but cannot observe browser-generated request headers or server responses. OSMF's [tile policy](https://operations.osmfoundation.org/policies/tiles/) requires attribution, browser Referer and normal HTTP caching, and permits a block without notice. The canonical host does not guarantee access or remove a server-side block. If a configured tile layer fails, the card removes it, keeps incidents visible and shows a notice; change provider settings or reload the card after service recovery. Choose and configure a tile service only when its terms permit your use. The card does not prefetch or cache tiles for offline use; browser HTTP caching and each provider's rules apply. External tile services receive map tile coordinates and browser request details, including the Referer per browser policy; `none` sends no basemap requests. Invalid provider names, absent Mapbox keys and missing custom URLs do not fall back to OSM. Home Assistant's [map_tiles integration](https://www.home-assistant.io/integrations/map_tiles/) serves HA's own maps on HA 2026.9+, but its internal API is not assumed to be a supported custom-card raster endpoint.
+**Migration and outages (#279):** Cards without `tile_provider` no longer contact an external tile server. They show a plain background with incident overlays and a small neutral, non-live label ("No basemap · incidents only"; French: "Aucun fond de carte · incidents seulement") at the bottom left. The label is not a warning, is not announced, ignores pointer input, and moves a bottom-left count badge up to avoid overlap. The warning notice appears only for a real fault: a provider that fails, an unknown provider, a missing Mapbox key or a missing custom URL. The label and the warning never show together. Existing explicit `tile_provider: osm` stays OSM; the card does not silently switch a configured provider. Explicit OSM requests use the canonical `https://tile.openstreetmap.org/{z}/{x}/{y}.png` template without subdomain rotation. The card uses Leaflet image tile requests and configures no cache-bypass headers. OSMF's [tile policy](https://operations.osmfoundation.org/policies/tiles/) requires attribution, a browser Referer and normal HTTP caching, and permits a block without notice. Home Assistant serves `Referrer-Policy: no-referrer`, which would strip the Referer and make OSM return its "Access blocked" tile (#294). OSM tile images therefore set their own `referrerpolicy="strict-origin"`: OSM receives your Home Assistant origin only (scheme, host and port, for example `https://ha.example.com/`), never the dashboard path or query, and nothing when an HTTPS page would load HTTP tiles. Other providers keep Home Assistant's policy. OSM can still block heavy or non-compliant use; for a dependable emergency map choose a provider whose terms cover your use. If a configured tile layer fails, the card removes it, keeps incidents visible and shows a notice; change provider settings or reload the card after service recovery. Choose and configure a tile service only when its terms permit your use. The card does not prefetch or cache tiles for offline use; browser HTTP caching and each provider's rules apply. External tile services receive map tile coordinates and browser request details, including the Referer per browser policy; `none` sends no basemap requests. Invalid provider names, absent Mapbox keys and missing custom URLs do not fall back to OSM. Home Assistant's [map_tiles integration](https://www.home-assistant.io/integrations/map_tiles/) serves HA's own maps on HA 2026.9+, but its internal API is not assumed to be a supported custom-card raster endpoint.
 
 ### Example: Mapbox Tiles
 
@@ -170,6 +254,14 @@ show_history: true
 show_badge: true
 show_new_indicator: true
 ```
+
+### Incident list and update time
+
+Set `show_incident_list: true` to show an optional list of incidents below the map (default `false`).
+
+Each row shows the severity, the headline and `Updated <time>` (`Mis à jour <heure>` in French), the time the authority last updated the incident. The time comes only from the incident's `updated` attribute. The card accepts an ISO 8601 date-time with an explicit zone, for example `2026-12-07T14:30:00Z` or `2026-12-07T16:30:15+02:00`. It converts the time to an exact instant and shows it in the Home Assistant language and format. With the "server" time zone setting the card uses the Home Assistant server zone. With "local" it uses the browser zone. Without Home Assistant locale data it shows UTC with a `UTC` label. The `<time>` element carries the normalized UTC ISO value.
+
+If `updated` is missing, has no explicit zone or is not valid, the row shows `Update time not available` (`Heure de mise à jour non disponible` in French). The card also rejects a date that does not exist in the Gregorian calendar, for example `2026-02-30` or `2026-04-31`, and accepts `2028-02-29`. The card never uses the Home Assistant state time (`last_updated` or `last_changed`) as a replacement, because that time shows when Home Assistant saw a change, not when the authority updated the incident. The time does not change the row order or the focus.
 
 ### Allowed Link and Picture URLs
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeSourceHealth } from "./source-health";
+import { describeSourceHealth, localizedSourceHealth } from "./source-health";
 import type { ABCEmergencyMapCardConfig } from "./types";
 import type { HomeAssistant } from "custom-card-helpers";
 
@@ -12,6 +12,19 @@ function hassWith(states: Record<string, State>): HomeAssistant {
 const base: ABCEmergencyMapCardConfig = { type: "custom:abc-emergency-map-card" };
 
 describe("describeSourceHealth (#121)", () => {
+  it("localizes each card-owned French status without changing the upstream source name", () => {
+    const locale = { language: "fr-FR" } as never;
+    expect(localizedSourceHealth({ state: "not-configured", message: "No sources configured", problems: [] }, locale)).toBe("Aucune source configurée");
+    expect(localizedSourceHealth({ state: "populated", message: "No source problems detected", problems: [] }, locale)).toBe("Aucun problème de source détecté");
+    expect(localizedSourceHealth({ state: "partial", message: "No incidents reported by NSW Feed; source may be unavailable", problems: ["No incidents reported by NSW Feed; source may be unavailable"] }, locale)).toBe("Aucun incident signalé par NSW Feed ; la source peut être indisponible");
+    expect(localizedSourceHealth({ state: "unavailable", message: "Source unavailable: geo_location.fire", problems: ["Source unavailable: geo_location.fire"] }, locale)).toBe("Source indisponible :\u00a0geo_location.fire");
+    expect(localizedSourceHealth({ state: "unavailable", message: "1 incident unresolved", problems: ["1 incident unresolved"] }, locale)).toBe("1 incident non résolu");
+  });
+  it("falls back to the English health message in French when no problem lines are listed", () => {
+    const locale = { language: "fr-FR" } as never;
+    expect(localizedSourceHealth({ state: "partial", message: "Partial source note", problems: [] }, locale)).toBe("Partial source note");
+    expect(localizedSourceHealth({ state: "unavailable", message: "Unavailable source note", problems: [] }, locale)).toBe("Unavailable source note");
+  });
   it("reports no sources when none are configured", () => {
     const health = describeSourceHealth(hassWith({}), base, 0);
     expect(health.state).toBe("not-configured");

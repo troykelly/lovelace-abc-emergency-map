@@ -1,9 +1,11 @@
 import { describe, expect, it, vi, afterEach } from "vitest";
 import {
   clearControlColumn,
+  refreshPopupSize,
   popupAutoPanOptions,
   NARROW_MAP_WIDTH_PX,
   GEOMETRY_CONTEXT_PX,
+  fitControlCrowdsPopup,
 } from "./control-clearance";
 
 function mapAt(width: number, panBy = vi.fn(), controlBottom = 222) {
@@ -35,9 +37,37 @@ describe("popupAutoPanOptions (#202)", () => {
     expect(popupAutoPanOptions(map as never).autoPan).toBe(false);
   });
 
-  it("keeps popup autoPan on at wide width", () => {
+  it("sizes a mobile popup to fit beside the measured expanded fit control (#94)", () => {
+    const map = { getSize: () => ({ x: 364 }), panBy: vi.fn(), getContainer: () => ({
+      getBoundingClientRect: () => ({ left: 13, right: 377 }),
+      querySelector: () => ({ getBoundingClientRect: () => ({ right: 151 }) }),
+    }) };
+    const options = popupAutoPanOptions(map as never);
+    // Include Leaflet's 24px content margin and 2px wrapper padding.
+    expect(options.maxWidth! + 26 + 151 + 12).toBeLessThanOrEqual(377 - 8);
+    expect(options.minWidth).toBeLessThanOrEqual(options.maxWidth!);
+  });
+
+  it("recalculates bound popup width after the map resizes", () => {
+    let width = 1280;
+    const map = { getSize: () => ({ x: width }), panBy: vi.fn(), getContainer: () => ({
+      getBoundingClientRect: () => ({ left: 0, right: width }),
+      querySelector: () => ({ getBoundingClientRect: () => ({ right: 107 }) }),
+    }) };
+    const popup = { options: { maxWidth: 260, minWidth: 200 }, update: vi.fn() };
+    width = 294;
+    refreshPopupSize(map as never, popup);
+    expect(popup.options.maxWidth).toBe(141);
+    expect(popup.options.minWidth).toBe(141);
+    width = 1280;
+    refreshPopupSize(map as never, popup);
+    expect(popup.options.maxWidth).toBe(260);
+    expect(popup.update).toHaveBeenCalledTimes(2);
+  });
+
+  it("turns popup autoPan off at wide width: one placement owner (#129)", () => {
     const { map } = mapAt(1280);
-    expect(popupAutoPanOptions(map as never)).not.toHaveProperty("autoPan", false);
+    expect(popupAutoPanOptions(map as never).autoPan).toBe(false);
   });
 
   it("uses the narrow top padding at the narrow width boundary", () => {
@@ -77,108 +107,38 @@ describe("clearControlColumn (#202)", () => {
     expect(panBy).not.toHaveBeenCalled();
   });
 
+  it("clears the scenario-12 expanded mobile control without clipping the popup (#94)", () => {
+    const position = { left: 92, top: 202 };
+    const panBy = vi.fn(([x, y]: [number, number]) => { position.left -= x; position.top -= y; });
+    const map = { getSize: () => ({ x: 364 }), panBy, getContainer: () => ({
+      getBoundingClientRect: () => ({ left: 13, top: 117, right: 377, bottom: 517 }),
+      querySelector: () => ({ getBoundingClientRect: () => ({ left: 23, right: 151, top: 251, bottom: 379 }) }),
+    }) };
+    const popup = { getElement: () => ({ getBoundingClientRect: () => ({
+      ...position, right: position.left + 206, bottom: position.top + 159,
+    }) }) as HTMLElement };
+    clearControlColumn(map as never, popup);
+    expect(position.left).toBeGreaterThanOrEqual(163);
+    expect(position.left + 206).toBeLessThanOrEqual(369);
+    expect(position.top).toBeGreaterThanOrEqual(117);
+    expect(position.top + 159).toBeLessThanOrEqual(517 - GEOMETRY_CONTEXT_PX);
+  });
+
+  it("pans a narrow tracker popup back inside the map when it clips the right edge (#135)", () => {
+    const position = { left: 278 };
+    const panBy = vi.fn(([x]: [number, number]) => { position.left -= x; });
+    const { map } = mapAt(390, panBy);
+    const popup = { getElement: () => ({ getBoundingClientRect: () => ({ left: position.left, right: position.left + 217, top: 300, bottom: 458 }) }) as HTMLElement };
+    clearControlColumn(map as never, popup);
+    expect(panBy).toHaveBeenCalledWith([278 + 217 - (390 - 8), 0], { animate: false });
+    expect(position.left + 217).toBeLessThanOrEqual(382);
+    expect(position.left).toBeGreaterThanOrEqual(79);
+  });
+
   it("does nothing when the popup element is missing", () => {
     const { map, panBy } = mapAt(390);
     clearControlColumn(map as never, { getElement: () => undefined });
     expect(panBy).not.toHaveBeenCalled();
-  });
-});
-
-function mapWithEvents(width: number, controlBottom = 222, popupTop = 217) {
-  const listeners = new Map<string, Set<() => void>>();
-  const popup = { left: 120, top: popupTop };
-  const panBy = vi.fn((offset: [number, number]) => {
-    // A pan moves the popup on screen, as Leaflet does.
-    popup.top -= offset[1];
-    popup.left -= offset[0];
-  });
-  const base = mapAt(width, panBy, controlBottom).map as Record<string, unknown>;
-  const map = {
-    ...base,
-    on: vi.fn((ev: string, fn: () => void) => {
-      if (!listeners.has(ev)) listeners.set(ev, new Set());
-      listeners.get(ev)!.add(fn);
-    }),
-    off: vi.fn((ev: string, fn: () => void) => {
-      listeners.get(ev)?.delete(fn);
-    }),
-  };
-  const fire = (ev: string) => {
-    for (const fn of [...(listeners.get(ev) ?? [])]) fn();
-  };
-  const moveendCount = () => listeners.get("moveend")?.size ?? 0;
-  const movingPopup = () => ({
-    getElement: () =>
-      ({
-        getBoundingClientRect: () => ({
-          left: popup.left,
-          right: popup.left + 220,
-          top: popup.top,
-          bottom: popup.top + 180,
-        }),
-      }) as unknown as HTMLElement,
-  });
-  return { map, panBy, fire, moveendCount, popup, movingPopup };
-}
-
-describe("settled re-clear after autoPan (#202)", () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
-  it("clears the overlapping popup at 1280px immediately, then keeps it clear on moveend", () => {
-    const { map, panBy, fire, movingPopup } = mapWithEvents(1280);
-    clearControlColumn(map as never, movingPopup());
-    expect(panBy).toHaveBeenCalledTimes(1);
-    expect(panBy).toHaveBeenCalledWith([0, -(222 + 12 - 217)], { animate: false });
-    // The popup is now clear, so the settled clear on moveend must not move it.
-    fire("moveend");
-    expect(panBy).toHaveBeenCalledTimes(1);
-  });
-
-  it("re-clears on moveend when autoPan pulls the popup back under the control at 1280px", () => {
-    const { map, panBy, fire, popup, movingPopup } = mapWithEvents(1280);
-    clearControlColumn(map as never, movingPopup());
-    expect(panBy).toHaveBeenCalledTimes(1);
-    // Simulate Leaflet autoPan moving the popup back under the control.
-    popup.top = 217;
-    fire("moveend");
-    expect(panBy).toHaveBeenCalledTimes(2);
-    expect(panBy).toHaveBeenLastCalledWith([0, -(222 + 12 - 217)], { animate: false });
-  });
-
-  it("does not run the settled clear again on a second moveend (one-shot)", () => {
-    const { map, panBy, fire, popup, movingPopup, moveendCount } = mapWithEvents(1280);
-    clearControlColumn(map as never, movingPopup());
-    popup.top = 217;
-    fire("moveend");
-    popup.top = 217;
-    fire("moveend");
-    expect(panBy).toHaveBeenCalledTimes(2);
-    expect(moveendCount()).toBe(0);
-  });
-
-  it("does not stack moveend listeners when the popup reopens", () => {
-    const { map, panBy, fire, popup, movingPopup, moveendCount } = mapWithEvents(1280);
-    clearControlColumn(map as never, movingPopup());
-    clearControlColumn(map as never, movingPopup());
-    // First open pans once; the reopen finds the popup clear and does not pan.
-    expect(panBy).toHaveBeenCalledTimes(1);
-    expect(moveendCount()).toBe(1);
-    popup.top = 217;
-    fire("moveend");
-    expect(panBy).toHaveBeenCalledTimes(2);
-  });
-
-  it("leaves narrow width unchanged: autoPan stays off and no settled re-clear is scheduled", () => {
-    const { map, panBy, fire, movingPopup, moveendCount } = mapWithEvents(390, 222);
-    expect(popupAutoPanOptions(map as never).autoPan).toBe(false);
-    clearControlColumn(map as never, movingPopup());
-    expect(panBy).toHaveBeenCalledTimes(1);
-    expect(panBy).toHaveBeenCalledWith([0, -(222 + 12 - 217)], { animate: false });
-    expect(moveendCount()).toBe(0);
-    fire("moveend");
-    expect(panBy).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -208,8 +168,9 @@ describe("geometry context below the popup (#116 Gate 2)", () => {
     const { map, panBy } = liveMap();
     const popup = { getElement: () => ({ getBoundingClientRect: () => ({ left: 60, right: 280, top: 53, bottom: 284 }) }) as unknown as HTMLElement };
     clearControlColumn(map as never, popup);
-    // Horizontal clear first (79 - 60 = 19), then the full vertical clear 222 + 12 - 53.
-    expect(panBy).toHaveBeenLastCalledWith([0, -(222 + 12 - 53)], { animate: false });
+    // One pan (#129): horizontal clear (79 - 60) and the full vertical clear 222 + 12 - 53.
+    expect(panBy).toHaveBeenCalledTimes(1);
+    expect(panBy).toHaveBeenCalledWith([-(79 - 60), -(222 + 12 - 53)], { animate: false });
   });
 });
 
@@ -241,5 +202,60 @@ describe("popup stays below the top-right incident badge (#116 Gate 2)", () => {
     clearControlColumn(map as never, tallPopup);
     const [[, y]] = panBy.mock.calls[0] as [[number, number]];
     expect(60 - y).toBe(117 + 12);
+  });
+});
+
+describe("320px popup beside an expanded Fit all control (#135)", () => {
+  // Live 320px FR capture: map 8..302 (294px), expanded Fit all right edge 202.
+  function frMap(suppressed: boolean) {
+    const control = { getBoundingClientRect: () => ({ left: 19, right: 202, top: 190, bottom: 222 }) };
+    const container = {
+      classList: { contains: (c: string) => suppressed && c === "fit-control-suppressed" },
+      getBoundingClientRect: () => ({ left: 8, top: 117, right: 302, bottom: 517 }),
+      querySelector: (sel: string) => (sel === ".fit-control" ? control : null),
+    };
+    return { getSize: () => ({ x: 294, y: 400 }), getContainer: () => container, panBy: vi.fn() };
+  }
+
+  it("reports that the control leaves too little width for a readable popup", () => {
+    expect(fitControlCrowdsPopup(frMap(false) as never)).toBe(true);
+    expect(fitControlCrowdsPopup(mapAt(390).map as never)).toBe(false);
+  });
+
+  it("sizes the popup against the zoom column once Fit all is hidden", () => {
+    const options = popupAutoPanOptions(frMap(true) as never);
+    expect(options.maxWidth).toBeGreaterThanOrEqual(140);
+    // 26px chrome + 79px column clearance + 8px right gap stay inside the 294px map.
+    expect(options.maxWidth! + 26 + 67 + 12 + 8).toBeLessThanOrEqual(294 + 8);
+  });
+
+  it("keeps the popup top inside the map when Fit all is hidden", () => {
+    const map = frMap(true);
+    clearControlColumn(map as never, popupAt(96, 40, 300));
+    // Map top 117: popup top 40 must move to 117 + 12 (not below the hidden control at 222).
+    // One pan (#129): it also brings the right edge (96 + 220) inside 302 - 8.
+    expect(map.panBy).toHaveBeenCalledWith([9, -(117 + 12 - 40)], { animate: false });
+  });
+});
+
+describe("autopan left padding follows the Fit all width (#129)", () => {
+  const rect = (left: number, right: number) => ({ getBoundingClientRect: () => ({ left, right }) });
+  const mapWith = (width: number, controlRight: number) => ({
+    getSize: () => ({ x: width }),
+    getContainer: () => ({
+      ...rect(100, 100 + width),
+      classList: { contains: () => false },
+      querySelector: () => rect(110, controlRight),
+    }) as unknown as HTMLElement,
+    panBy: () => {},
+  });
+
+  it("clears a control wider than the zoom column on a wide map", () => {
+    const options: Record<string, unknown> = {};
+    refreshPopupSize(mapWith(500, 198), { options, update: () => {} });
+    expect(options.autoPanPaddingTopLeft).toEqual([110, 16]);
+  });
+  it("keeps the zoom column padding when the control is narrow", () => {
+    expect(popupAutoPanOptions(mapWith(500, 140)).autoPanPaddingTopLeft).toEqual([79, 16]);
   });
 });

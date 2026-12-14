@@ -15,9 +15,11 @@ import type {
 } from "./types";
 import { DOMAIN_COLORS, DOMAIN_ICONS, getSeverityColor } from "./types";
 import { createElement as createSafeElement, finiteNumber, safeUrl } from "./safe-content";
-import { clearControlColumn, popupAutoPanOptions } from "./control-clearance";
-import { createIncidentPopup, extractIncidentDetails } from "./incident-popup";
+import { clearControlColumn, panOnMarkerFocus, popupAutoPanOptions } from "./control-clearance";
+import { alertLevelLabel, createIncidentPopup, extractIncidentDetails, refreshPopupCue } from "./incident-popup";
 import { cardNumber, french, localizeLeafletPopupClose, type CardLocale } from "./ha-locale";
+import { bindHandoffFit, createMapHandoff } from "./map-handoff";
+import { FOCUS_LABEL_ATTR } from "./focus-reveal";
 
 /** Domains that support location tracking */
 const LOCATION_DOMAINS: MarkerEntityDomain[] = [
@@ -387,10 +389,10 @@ function restoreMarkerFocus(element: HTMLElement): void {
 /**
  * Gets the unique geo_location entity IDs that the badge counts (#128).
  *
- * Unlike getAllEntities, this applies no coordinate or "unavailable" filter:
- * a polygon-only incident has no point but is still an incident. Only IDs
- * that exist in hass.states and start with "geo_location." are returned, so
- * zones and device trackers stay out.
+ * Unlike getAllEntities, this applies no coordinate filter: a polygon-only
+ * incident has no point but is still an incident. Unavailable states retain
+ * stale coordinates in HA and are excluded until recovery. Only existing
+ * geo_location IDs qualify; zones and device trackers stay out.
  */
 export function getBadgeEntityIds(
   hass: HomeAssistant,
@@ -411,7 +413,10 @@ export function getBadgeEntityIds(
   const ids = new Set<string>();
   for (const entityId of candidates) {
     if (!entityId.startsWith("geo_location.")) continue;
-    if (!hass.states[entityId]) continue;
+    const entity = hass.states[entityId];
+    // An unavailable entity is retained by HA with old coordinates. Do not
+    // present it as a current incident until its source resolves (#94).
+    if (!entity || entity.state === "unavailable") continue;
     ids.add(entityId);
   }
   return [...ids];
@@ -508,7 +513,9 @@ export function createPopupContent(
   };
 
   const isFrench = french(locale);
-  addRow(isFrench ? "État" : "State", data.state, "sr-only");
+  const state = isFrench ? ({ home: "À la maison", not_home: "Absent", unknown: "Inconnu", unavailable: "Indisponible" } as Record<string, string>)[data.state] ?? data.state
+    : ({ home: "Home", not_home: "Away", unknown: "Unknown", unavailable: "Unavailable" } as Record<string, string>)[data.state] ?? data.state;
+  addRow(isFrench ? "État" : "State", state, "sr-only");
 
   const battery = finiteNumber(data.battery);
   if (battery !== undefined) {
@@ -521,7 +528,43 @@ export function createPopupContent(
   }
 
   article.appendChild(list);
+  // View-only map handoff for explicitly selected places (#139). Incidents and
+  // other geo_location entities never get it: no warning-area destination.
+  if (data.domain === "person" || data.domain === "device_tracker") {
+    article.appendChild(createMapHandoff(data.latitude, data.longitude, locale));
+  }
   return article;
+}
+
+/**
+ * Serialises every input that createPopupContent renders, for change detection
+ * (#139). `lastUpdated` is the HA state timestamp: no popup renders it (the
+ * incident "Source updated" line comes from incidentDetails.updated, which is
+ * in the key), so a refresh that changes only it keeps the open popup DOM.
+ */
+export function popupKey(data: EntityMarkerData, config?: unknown, locale?: unknown, serverTimeZone?: string): string {
+  const { lastUpdated: _unrendered, ...rendered } = data;
+  void _unrendered;
+  return JSON.stringify([rendered, config ?? null, locale ?? null, serverTimeZone ?? null]);
+}
+
+/**
+ * Replaces popup content. If keyboard focus was inside the old content, it
+ * moves to the new content's map-handoff trigger, or the popup root (#139).
+ */
+export function replacePopupContent(
+  layer: { setPopupContent: (content: HTMLElement) => unknown; getPopup?: () => { getContent?: () => unknown } | undefined },
+  content: HTMLElement
+): void {
+  const old = layer.getPopup?.()?.getContent?.();
+  const active = (old as HTMLElement | undefined)?.getRootNode?.() as Document | ShadowRoot | undefined;
+  const hadFocus = old instanceof HTMLElement && !!active && "activeElement" in active && !!active.activeElement && old.contains(active.activeElement);
+  layer.setPopupContent(content);
+  if (hadFocus) {
+    const target = content.querySelector<HTMLElement>(".map-handoff-trigger") ?? content;
+    if (target === content && !content.hasAttribute("tabindex")) content.tabIndex = -1;
+    target.focus();
+  }
 }
 
 /**
@@ -530,11 +573,15 @@ export function createPopupContent(
 export class EntityMarkerManager {
   private _map: LeafletMap;
   private _markers: Map<string, Marker> = new Map();
+  /** Last popup inputs per entity; unchanged inputs keep the open popup DOM (#139). */
+  private _popupKeys: Map<string, string> = new Map();
   private _markerSize = 40;
   /** Card config for incident severity colours (#116 Gate 2). */
   private _colorConfig?: Parameters<typeof createIncidentPopup>[3];
   private _locale?: CardLocale;
   private _serverTimeZone?: string;
+  /** Wraps a keyboard activation: gets the live opener and the call that opens its popup. */
+  public onKeyboardOpen?: (opener: () => HTMLElement | undefined, open: () => void) => void;
 
   constructor(map: LeafletMap) {
     this._map = map;
@@ -559,6 +606,7 @@ export class EntityMarkerManager {
       if (!currentIds.has(entityId)) {
         marker.remove();
         this._markers.delete(entityId);
+        this._popupKeys.delete(entityId);
       }
     }
 
@@ -586,17 +634,24 @@ export class EntityMarkerManager {
       // the zoom state so a hidden marker stays out of the tab order.
       const iconElement = existingMarker.getElement();
       if (iconElement) syncMarkerFocus(iconElement);
+      this._decorateOpener(data.entityId, existingMarker, data);
+      panOnMarkerFocus(this._map as never, existingMarker as never);
 
       // Refresh tooltip content as HA registry names can change without changing
       // the entity ID (for example, after a user rename).
       existingMarker.setTooltipContent?.(data.name);
 
-      // Update popup content
-      existingMarker.setPopupContent(createPopupContent(data, this._colorConfig, this._locale, this._serverTimeZone));
+      // Update popup content only when its inputs change, so an unrelated
+      // state update does not reset an open map-handoff panel (#139).
+      const key = popupKey(data, this._colorConfig, this._locale, this._serverTimeZone);
+      if (this._popupKeys.get(data.entityId) !== key) {
+        this._popupKeys.set(data.entityId, key);
+        replacePopupContent(existingMarker, createPopupContent(data, this._colorConfig, this._locale, this._serverTimeZone));
+      }
     } else {
       // Create new marker
       const icon = this._createIcon(data);
-      const marker = L.marker(position, { icon })
+      const marker = L.marker(position, { icon, autoPanOnFocus: false })
         .bindPopup(createPopupContent(data, this._colorConfig, this._locale, this._serverTimeZone), {
           // Same width cap and minimum as the polygon popup (incident-polygons.ts
           // POPUP_MAX_WIDTH / minWidth), so the marker popup stays inside a 390px map (#202).
@@ -613,6 +668,8 @@ export class EntityMarkerManager {
       marker.on("popupopen", (e: { popup: { getElement?: () => HTMLElement | undefined } }) => {
         localizeLeafletPopupClose(e.popup.getElement?.(), this._locale);
         clearControlColumn(this._map, e.popup);
+        refreshPopupCue(e.popup.getElement?.());
+        bindHandoffFit(this._map, e.popup.getElement?.());
       });
 
       // Add tooltip with entity name on hover
@@ -623,7 +680,40 @@ export class EntityMarkerManager {
       });
 
       this._markers.set(data.entityId, marker);
+      this._decorateOpener(data.entityId, marker, data);
+      panOnMarkerFocus(this._map as never, marker as never);
+      marker.on("popupopen", () => marker.getElement()?.setAttribute("aria-expanded", "true"));
+      marker.on("popupclose", () => marker.getElement()?.setAttribute("aria-expanded", "false"));
+      this._popupKeys.set(data.entityId, popupKey(data, this._colorConfig, this._locale, this._serverTimeZone));
     }
+  }
+
+  /**
+   * Names a marker as a popup opener and makes Space open it like Enter (#307).
+   * Leaflet already opens on Enter and gives the icon tabindex and role button.
+   */
+  private _decorateOpener(entityId: string, marker: Marker, data: EntityMarkerData): void {
+    const el = marker.getElement();
+    if (!el) return;
+    const isFrench = french(this._locale);
+    const level = data.incidentDetails ? alertLevelLabel(data.incidentDetails.alert_level, isFrench) : "";
+    const kind = data.incidentDetails ? level : data.domain === "person" ? (isFrench ? "personne" : "person") : data.domain === "device_tracker" ? (isFrench ? "appareil" : "device") : "";
+    const action = isFrench ? "afficher les détails" : "show details";
+    el.setAttribute("aria-label", [data.name, kind, action].filter(Boolean).join(", "));
+    el.setAttribute("aria-haspopup", "dialog");
+    el.setAttribute(FOCUS_LABEL_ATTR, `${isFrench ? "Sélection au clavier : " : "Keyboard selection: "}${data.name}`);
+    if (!el.hasAttribute("aria-expanded")) el.setAttribute("aria-expanded", "false");
+    if (el.dataset.keyboardOpener === "1") return;
+    el.dataset.keyboardOpener = "1";
+    el.addEventListener("keydown", (event: KeyboardEvent) => {
+      if (event.isComposing || event.target !== el) return;
+      if (event.key !== " " && event.key !== "Enter") return;
+      event.preventDefault();
+      event.stopPropagation();
+      const open = () => { marker.openPopup(); };
+      if (this.onKeyboardOpen) this.onKeyboardOpen(() => this._markers.get(entityId)?.getElement(), open);
+      else open();
+    });
   }
 
   /**
@@ -642,9 +732,10 @@ export class EntityMarkerManager {
   /**
    * Gets all current marker positions for bounds calculation.
    */
-  public getMarkerPositions(): [number, number][] {
+  public getMarkerPositions(include: (entityId: string) => boolean = () => true): [number, number][] {
     const positions: [number, number][] = [];
-    for (const marker of this._markers.values()) {
+    for (const [entityId, marker] of this._markers) {
+      if (!include(entityId)) continue;
       const latLng = marker.getLatLng();
       positions.push([latLng.lat, latLng.lng]);
     }
@@ -698,6 +789,7 @@ export class EntityMarkerManager {
       marker.remove();
     }
     this._markers.clear();
+    this._popupKeys.clear();
   }
 
   /**

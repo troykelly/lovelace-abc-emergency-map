@@ -45,12 +45,16 @@ jobs:
 
       - name: Check bundle size
         run: |
+          # Units are KiB (1024 bytes). Gzip is level 9 with no file name (gzip -9 -n).
+          # The 500 KiB limit is an advisory warning, not a hard gate. No smaller
+          # budget is enforced. The bundle was 96,989 bytes gzipped (94 KiB) at
+          # main 53ada45, above the old "<50KB" target.
           RAW=$(stat -c%s dist/abc-emergency-map-card.js)
           GZIP=$(gzip -9 -n -c dist/abc-emergency-map-card.js | wc -c)
-          GZIP_KB=$((GZIP / 1024))
-          echo "Bundle size: ${GZIP_KB}KB gzipped (raw $((RAW / 1024))KB)"
-          if [ $GZIP_KB -gt 500 ]; then
-            echo "::warning::Bundle size is large (${GZIP_KB}KB gzipped). Target is <50KB gzipped."
+          GZIP_KIB=$((GZIP / 1024))
+          echo "Bundle size: ${GZIP} bytes gzipped (${GZIP_KIB} KiB), raw $((RAW / 1024)) KiB"
+          if [ $GZIP_KIB -gt 500 ]; then
+            echo "::warning::Bundle size is large (${GZIP_KIB} KiB gzipped). Advisory threshold is 500 KiB."
           fi
 
   browser-contract:

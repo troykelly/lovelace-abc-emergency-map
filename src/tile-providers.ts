@@ -14,7 +14,11 @@ import type {
 
 /**
  * OpenStreetMap tiles are an explicit legacy choice only.
- * The OSMF servers are best-effort and subject to their usage policy.
+ * The OSMF servers are best-effort and subject to their usage policy, which
+ * requires a valid Referer. Home Assistant serves `Referrer-Policy:
+ * no-referrer`, so tiles must override it per image or OSM returns its
+ * "Access blocked" tile (#294). `strict-origin` sends only the HA origin and
+ * nothing on an HTTPS-to-HTTP downgrade.
  */
 const osmPreset: TileProviderPreset = {
   name: "OpenStreetMap",
@@ -24,6 +28,7 @@ const osmPreset: TileProviderPreset = {
     attribution:
       '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
     maxZoom: 19,
+    referrerPolicy: "strict-origin",
   },
   // OSM doesn't have official dark tiles, so explicit dark mode uses light tiles
 };

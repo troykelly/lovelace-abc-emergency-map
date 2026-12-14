@@ -12,6 +12,7 @@ import type {
   FitBoundsOptions,
 } from "leaflet";
 import type { ABCEmergencyMapCardConfig } from "./types";
+import { french, type CardLocale } from "./ha-locale";
 import {
   DEFAULT_AUTO_FIT,
   DEFAULT_FIT_PADDING,
@@ -55,7 +56,7 @@ function fitOptionsKey(config: ABCEmergencyMapCardConfig): string {
 /**
  * Creates a custom Leaflet control for the "Fit to Entities" button.
  */
-function createFitControl(onClick: () => void): Control {
+function createFitControl(onClick: (all: boolean) => void, config: ABCEmergencyMapCardConfig, locale?: CardLocale): Control {
   const FitControl = L.Control.extend({
     options: {
       position: "topleft" as const,
@@ -67,18 +68,35 @@ function createFitControl(onClick: () => void): Control {
         "leaflet-bar leaflet-control fit-control"
       );
 
-      const button = L.DomUtil.create("a", "fit-control-button", container);
-      button.href = "#";
-      button.title = "Fit to all entities";
-      button.setAttribute("role", "button");
-      button.setAttribute("aria-label", "Fit map to show all entities");
-      button.innerHTML = `<ha-icon icon="mdi:fit-to-screen" style="--mdc-icon-size: 18px;"></ha-icon>`;
-
+      const hasPolicy = Boolean(config.fit_excluded_event_types?.length);
+      const isFrench = french(locale);
+      const verb = config.auto_fit === false && config.default_zoom !== undefined
+        ? isFrench ? "Centrer" : "Centre"
+        : isFrench ? "Ajuster" : "Fit";
+      const allLabel = isFrench ? "tout" : "all";
+      const localLabel = "local";
+      const allEntitiesLabel = isFrench ? "toutes les entités" : "all entities";
+      const localEntitiesLabel = isFrench ? "les entités locales" : "local entities";
+      const excludesLabel = isFrench ? "exclut" : "excludes";
+      for (const all of hasPolicy ? [false, true] : [true]) {
+        const button = L.DomUtil.create("button", "fit-control-button", container) as HTMLButtonElement;
+        button.type = "button";
+        button.textContent = all && isFrench ? `${verb} ${allEntitiesLabel}` : `${verb} ${all ? allLabel : localLabel}`;
+        button.title = all ? `${verb} ${allEntitiesLabel}` :
+          `${verb} ${localEntitiesLabel}; ${excludesLabel} ${config.fit_excluded_event_types?.join(", ")}`;
+        button.setAttribute("aria-label", button.title);
+        button.dataset.fit = all ? "all" : "local";
+        L.DomEvent.on(button, "click", (e: Event) => {
+          L.DomEvent.preventDefault(e);
+          onClick(all);
+        });
+      }
+      if (hasPolicy) {
+        const status = L.DomUtil.create("span", "fit-control-status", container);
+        status.hidden = true;
+        status.textContent = "No local geometry";
+      }
       L.DomEvent.disableClickPropagation(container);
-      L.DomEvent.on(button, "click", (e: Event) => {
-        L.DomEvent.preventDefault(e);
-        onClick();
-      });
 
       return container;
     },
@@ -91,8 +109,11 @@ function createFitControl(onClick: () => void): Control {
  * Manages map bounds fitting and provides fit-to-entities control.
  */
 export class BoundsManager {
+  /** Called when the camera move of a fit ends (#129). */
+  public onFitEnd?: () => void;
   private _map: LeafletMap;
   private _config: ABCEmergencyMapCardConfig;
+  private _locale?: CardLocale;
   private _fitControl?: Control;
   private _debounceTimer?: number;
   private _hasUserInteracted = false;
@@ -104,10 +125,18 @@ export class BoundsManager {
   /** Fallback timer that clears the programmatic-fit flag if moveend never fires. */
   private _programmaticFitTimer?: number;
 
-  constructor(map: LeafletMap, config: ABCEmergencyMapCardConfig) {
+  constructor(map: LeafletMap, config: ABCEmergencyMapCardConfig, locale?: CardLocale) {
     this._map = map;
     this._config = config;
+    this._locale = locale;
     this._setupUserInteractionTracking();
+  }
+
+  public updateLocale(locale?: CardLocale): void {
+    this._locale = locale;
+    if (!this._fitControl) return;
+    this.removeFitControl();
+    this.addFitControl();
   }
 
   /**
@@ -116,7 +145,14 @@ export class BoundsManager {
   public updateConfig(config: ABCEmergencyMapCardConfig): void {
     const fitOptionsChanged =
       fitOptionsKey(this._config) !== fitOptionsKey(config);
+    const controlsChanged = JSON.stringify(this._config.fit_excluded_event_types ?? []) !== JSON.stringify(config.fit_excluded_event_types ?? []) ||
+      (this._config.auto_fit === false && this._config.default_zoom !== undefined) !==
+      (config.auto_fit === false && config.default_zoom !== undefined);
     this._config = config;
+    if (controlsChanged && this._fitControl) {
+      this.removeFitControl();
+      this.addFitControl();
+    }
     // Config changes that affect the fit (padding, max zoom, default zoom,
     // auto-fit) must refit even though the extent is unchanged. Unrelated
     // config refreshes on every HA update must not, so only reset on change.
@@ -133,9 +169,7 @@ export class BoundsManager {
       return;
     }
 
-    this._fitControl = createFitControl(() => {
-      this.fitToPositionsAndBounds(this._lastKnownPositions, this._lastKnownPolygonBounds, true);
-    });
+    this._fitControl = createFitControl((all) => this.fitCurrent(all), this._config, this._locale);
 
     this._fitControl.addTo(this._map);
   }
@@ -148,6 +182,47 @@ export class BoundsManager {
       this._fitControl.remove();
       this._fitControl = undefined;
     }
+  }
+
+  private _allPositions: [number, number][] = [];
+  private _allPolygonBounds?: LatLngBounds | null;
+
+  /** Update camera inputs without changing displayed layers or incident data. */
+  public updateFitInputs(
+    positions: [number, number][], polygonBounds: LatLngBounds | null | undefined,
+    allPositions: [number, number][], allPolygonBounds: LatLngBounds | null | undefined
+  ): void {
+    this._allPositions = allPositions;
+    this._allPolygonBounds = allPolygonBounds;
+    this.fitToPositionsAndBounds(positions, polygonBounds);
+    const button = this._map.getContainer?.().querySelector<HTMLButtonElement>('[data-fit="local"]');
+    if (button) {
+      button.disabled = positions.length === 0 && !polygonBounds?.isValid();
+      const isFrench = french(this._locale);
+      const excluded = this._config.fit_excluded_event_types?.join(", ");
+      button.title = button.disabled
+        ? isFrench ? "Ajuster local : aucune géométrie admissible ; vue actuelle conservée. Utilisez le contrôle tout."
+          : "No eligible geometry; current view preserved. Use the all control."
+        : isFrench ? `${button.textContent} : exclut ${excluded}` : `${button.textContent}: excludes ${excluded}`;
+      button.setAttribute("aria-label", button.title);
+      const status = this._map.getContainer().querySelector<HTMLElement>(".fit-control-status");
+      if (status) {
+        status.textContent = isFrench ? "Aucune géométrie locale" : "No local geometry";
+        status.hidden = !button.disabled;
+      }
+    }
+  }
+
+  /** Explicit camera action; does not enable automatic fit or clear pan suppression. */
+  public fitCurrent(all = false): void {
+    const positions = this._lastKnownPositions;
+    const bounds = this._lastKnownPolygonBounds;
+    const localExtentKey = this._lastRequestedBounds;
+    this.fitToPositionsAndBounds(all ? this._allPositions : positions,
+      all ? this._allPolygonBounds : bounds, true);
+    this._lastKnownPositions = positions;
+    this._lastKnownPolygonBounds = bounds;
+    if (all) this._lastRequestedBounds = localExtentKey;
   }
 
   /** Stores the last known positions for the fit control button */
@@ -202,6 +277,9 @@ export class BoundsManager {
     const hasPositions = positions.length >= MIN_POSITIONS_FOR_BOUNDS;
     const hasPolygonBounds = polygonBounds?.isValid();
     if (!hasPositions && !hasPolygonBounds) {
+      if (this._debounceTimer) window.clearTimeout(this._debounceTimer);
+      this._debounceTimer = undefined;
+      this._lastRequestedBounds = undefined;
       return;
     }
 
@@ -292,7 +370,12 @@ export class BoundsManager {
         this._programmaticFit = false;
       }
     };
-    this._map.once("moveend", clearProgrammaticFit);
+    this._map.once("moveend", () => {
+      // A fit that did not move leaves this listener for a later user pan: skip that.
+      const fitEnded = token === this._fitToken && this._programmaticFit;
+      clearProgrammaticFit();
+      if (fitEnded) this.onFitEnd?.();
+    });
     // A zero-distance view may not emit moveend; don't suppress later input.
     if (this._programmaticFitTimer !== undefined) {
       window.clearTimeout(this._programmaticFitTimer);
