@@ -286,7 +286,7 @@ export class ABCEmergencyMapCard extends LitElement {
           ? html`<div class="source-status" part="source-status source-status-${this._sourceStatusState ?? "none"}" role="status" data-testid="source-status" data-state="${this._sourceStatusState ?? ""}">
               <ha-icon aria-hidden="true" icon="${sourceStatusIcon(this._sourceStatusState)}"></ha-icon>
               <span>${this._sourceStatusMessage}${this._sourceStatusState === "unavailable" || this._sourceStatusState === "partial"
-                ? french(this.hass?.locale) ? " La couverture des incidents peut être incomplète." : " Incident coverage may be incomplete." : ""}</span>
+                ? `${/[.!?…]$/u.test(this._sourceStatusMessage) ? "" : "."} ${french(this.hass?.locale) ? "La couverture des incidents peut être incomplète." : "Incident coverage may be incomplete."}` : ""}</span>
             </div>`
           : ""}
         ${this._config.fit_excluded_event_types?.length

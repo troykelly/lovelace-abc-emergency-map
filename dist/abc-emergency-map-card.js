@@ -1565,7 +1565,7 @@ function t(t,e){return e.forEach(function(e){e&&"string"!=typeof e&&!Array.isArr
           `:""}
         ${this._sourceStatusMessage?W`<div class="source-status" part="source-status source-status-${this._sourceStatusState??"none"}" role="status" data-testid="source-status" data-state="${this._sourceStatusState??""}">
               <ha-icon aria-hidden="true" icon="${function(t){switch(t){case"unavailable":case"partial":return"mdi:alert-circle-outline";default:return"mdi:information-outline"}}(this._sourceStatusState)}"></ha-icon>
-              <span>${this._sourceStatusMessage}${"unavailable"===this._sourceStatusState||"partial"===this._sourceStatusState?Ht(this.hass?.locale)?" La couverture des incidents peut être incomplète.":" Incident coverage may be incomplete.":""}</span>
+              <span>${this._sourceStatusMessage}${"unavailable"===this._sourceStatusState||"partial"===this._sourceStatusState?`${/[.!?…]$/u.test(this._sourceStatusMessage)?"":"."} ${Ht(this.hass?.locale)?"La couverture des incidents peut être incomplète.":"Incident coverage may be incomplete."}`:""}</span>
             </div>`:""}
         ${this._config.fit_excluded_event_types?.length?W`<div class="fit-control-explanation">Local view excludes ${this._config.fit_excluded_event_types.join(", ")} from camera fit, not from the map or list.</div>`:""}
         <div
