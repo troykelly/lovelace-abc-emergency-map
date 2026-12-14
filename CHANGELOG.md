@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.53] - 2026-12-14
+
+### Changed
+
+- The README screenshots now show the released v1.2.52 card with synthetic data: native and sensor-list source selection, grouped markers, a narrow screen, and the empty and unavailable states. No change to card behaviour (#154).
+
 ## [1.2.52] - 2026-12-14
 
 ### Added
