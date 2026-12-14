@@ -5,28 +5,36 @@
  * part of the page put in window.L. A host object can be incomplete or another
  * version, and a change to it (icon defaults) would reach other users of it.
  *
- * The bundled package assigns window.L while it is evaluated. noConflict()
- * restores the previous value. The bundled copy takes window.L only when the
- * page had none.
+ * The import is Leaflet's ESM build. Unlike the package's default (UMD) entry,
+ * it never writes window.L, so a non-writable or accessor property that the
+ * page already has is not touched.
  */
 
-import * as BundledLeaflet from "leaflet";
+import * as BundledLeaflet from "leaflet/dist/leaflet-src.esm.js";
 
 type Leaflet = typeof BundledLeaflet;
 
 const global = globalThis as unknown as { L?: unknown };
 
-export const bundledLeaflet: Leaflet =
-  (BundledLeaflet as unknown as { default?: Leaflet }).default ?? BundledLeaflet;
+export const bundledLeaflet: Leaflet = BundledLeaflet;
 
-/** Puts the bundled copy in window.L, only if the page has no value there. */
+/**
+ * Puts a copy of the bundled Leaflet in window.L, only if the page has no such
+ * property. "in" neither reads nor writes an existing one. The copy is mutable,
+ * so that a plugin can extend it, as it could extend the UMD object.
+ */
 export function exposeBundledLeaflet(): void {
-  if (global.L === undefined) global.L = bundledLeaflet;
+  if ("L" in global) return;
+  global.L = {
+    ...bundledLeaflet,
+    // The UMD build offers this. The page had no value to restore.
+    noConflict() {
+      global.L = undefined;
+      return this;
+    },
+  };
 }
 
-if (global.L === bundledLeaflet) {
-  (bundledLeaflet as unknown as { noConflict: () => void }).noConflict();
-}
 exposeBundledLeaflet();
 
 let selected: Leaflet | undefined;

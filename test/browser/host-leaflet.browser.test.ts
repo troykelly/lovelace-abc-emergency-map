@@ -42,6 +42,23 @@ const HOST_SCRIPTS = {
   stub: `<script>window.__host = window.L = { version: "1.9.4" };</script>`,
   incompatible: `<script>window.__host = window.L = { version: "0.7.7" };</script>`,
   "not Leaflet": `<script>window.__host = window.L = "en-AU";</script>`,
+  // A window.L that no script can write. A write attempt throws.
+  nonwritable: `<script>
+    window.__host = { version: "1.9.4" };
+    Object.defineProperty(window, "L", { value: window.__host, writable: false, enumerable: true, configurable: false });
+  </script>`,
+  // An accessor that counts every read and write.
+  accessor: `<script>
+    window.__host = { version: "1.9.4" };
+    window.__gets = 0;
+    window.__sets = 0;
+    Object.defineProperty(window, "L", {
+      get() { window.__gets++; return window.__host; },
+      set() { window.__sets++; },
+      enumerable: true,
+      configurable: false,
+    });
+  </script>`,
   none: "",
 } as const;
 
@@ -59,6 +76,7 @@ function page(layout: string, host: Host): string {
   <meta charset="utf-8">
   <title>ABC card host Leaflet</title>
   ${HOST_SCRIPTS[host]}
+  <script>window.__descriptor = Object.getOwnPropertyDescriptor(window, "L");</script>
   <script type="module" src="/${layout}/abc-emergency-map-card.js"></script>
 </head>
 <body></body>
@@ -201,19 +219,30 @@ describe("host Leaflet global (#314)", () => {
   });
 
   for (const [label, layout] of LAYOUTS) {
-    for (const host of ["real", "stub", "incompatible", "not Leaflet"] as const) {
+    for (const host of ["real", "stub", "incompatible", "not Leaflet", "nonwritable", "accessor"] as const) {
       it(`keeps the exact host window.L (${host}) and draws two cards (${label})`, async () => {
         const { p, external, errors } = await open(layout, host);
         try {
+          // Compares property descriptors, so an accessor is never read here.
           const same = () => p.evaluate(() => {
-            const w = window as unknown as { L: unknown; __host: unknown };
-            return w.L === w.__host;
+            const before = (window as unknown as { __descriptor: PropertyDescriptor }).__descriptor;
+            const after = Object.getOwnPropertyDescriptor(window, "L");
+            const keys = ["value", "get", "set", "writable", "enumerable", "configurable"] as const;
+            return !!before && !!after && keys.every((key) => before[key] === after[key]);
           });
           expect(await same()).toBe(true);
           await renderTwoCards(p);
           expect(await same()).toBe(true);
           expect(external).toEqual([]);
           expect(errors).toEqual([]);
+          if (host === "accessor") {
+            expect(
+              await p.evaluate(() => {
+                const w = window as unknown as { __gets: number; __sets: number };
+                return { gets: w.__gets, sets: w.__sets };
+              }),
+            ).toEqual({ gets: 0, sets: 0 });
+          }
           if (host !== "real") return;
           expect(
             await p.evaluate(() => {
@@ -250,6 +279,15 @@ describe("host Leaflet global (#314)", () => {
       try {
         await renderTwoCards(p);
         expect(await p.evaluate(() => (window as unknown as { L?: { version?: string } }).L?.version)).toBe("1.9.4");
+        // The exposed copy stays extensible for plugins and keeps noConflict().
+        expect(
+          await p.evaluate(() => {
+            const w = window as unknown as { L: Record<string, unknown> & { noConflict: () => unknown } };
+            const leaflet = w.L;
+            leaflet.plugin = true;
+            return leaflet.noConflict() === leaflet && leaflet.plugin === true && (w.L as unknown) === undefined;
+          }),
+        ).toBe(true);
         expect(external).toEqual([]);
         expect(errors).toEqual([]);
       } finally {
