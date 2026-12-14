@@ -36,6 +36,7 @@ import { clearControlColumn, POPUP_OPEN_CLASS, fitControlCrowdsPopup, isNarrowMa
 import { refreshPopupCue } from "./incident-popup";
 import { revealFocusedMarker } from "./focus-reveal";
 import { MarkerGrouping } from "./marker-grouping";
+import { composing } from "./map-handoff";
 import { pointInGeometry } from "./marker-groups";
 import { buildIncidentRows, isIncidentListEnabled, renderIncidentList, type IncidentListRow } from "./incident-list";
 import { cardNumber, french, localizeLeafletZoom } from "./ha-locale";
@@ -443,8 +444,7 @@ export class ABCEmergencyMapCard extends LitElement {
    * stays on the row. Any other Escape is left to the page.
    */
   private _handleRowKeydown(e: KeyboardEvent, id: string): void {
-    // keyCode 229 marks a key that an input method is still composing.
-    if (e.key !== "Escape" || e.defaultPrevented || e.isComposing || e.keyCode === 229) return;
+    if (e.key !== "Escape" || e.defaultPrevented || composing(e)) return;
     const popup = this._currentPopup();
     if (!popup || this._openerPopup !== popup || this._listOpenerId !== id) return;
     e.preventDefault();
@@ -638,7 +638,7 @@ export class ABCEmergencyMapCard extends LitElement {
     // Escape closes an open incident popup (#299). Listen on the map container
     // only, so no global listener leaks across cards, and leave an Escape that
     // an inner control already handled alone.
-    if (e.key === "Escape" && !e.defaultPrevented && !e.isComposing) {
+    if (e.key === "Escape" && !e.defaultPrevented && !composing(e)) {
       const popup = this._currentPopup();
       if (!popup) return;
       const bound = this._openerPopup === popup;

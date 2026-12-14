@@ -83,6 +83,35 @@ describe("#134 group_markers off (default)", () => {
   });
 });
 
+describe("#134 default-off map popup handoff", () => {
+  for (const [name, init] of [["isComposing", { isComposing: true }], ["keyCode 229", { keyCode: 229 }]] as const) {
+    it(`keeps the popup and handoff on a composing Escape (${name}), then closes in two steps`, async () => {
+      await mount({});
+      let marker: import("leaflet").Marker | undefined;
+      card._map.eachLayer((layer) => {
+        const m = layer as import("leaflet").Marker;
+        const content = m.getPopup?.()?.getContent() as HTMLElement | undefined;
+        if (content?.querySelector?.(".map-handoff")) marker = m;
+      });
+      marker!.openPopup();
+      await settle();
+      $(".leaflet-popup .map-handoff-trigger")!.click();
+      const press = (extra: KeyboardEventInit) => root().activeElement!.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true, composed: true, cancelable: true, ...extra }));
+      $(".leaflet-popup .map-handoff-cancel")!.focus();
+      press(init);
+      expect($(".leaflet-popup .map-handoff-panel")).not.toBeNull();
+      press({});
+      expect($(".leaflet-popup .map-handoff-panel")).toBeNull();
+      expect($(".leaflet-popup")).not.toBeNull();
+      const popupOpen = () => !!(marker!.getPopup() && marker!.isPopupOpen());
+      expect(popupOpen()).toBe(true);
+      press({});
+      expect(popupOpen()).toBe(false);
+    });
+  }
+});
+
 describe("#134 group_markers on", () => {
   afterEach(() => vi.restoreAllMocks());
 
