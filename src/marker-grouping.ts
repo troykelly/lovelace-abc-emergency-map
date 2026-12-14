@@ -55,6 +55,9 @@ interface Row {
 
 const NEAR_METRES = 500;
 
+/** Height of a focus outline and its offset, outside the focused box. */
+const FOCUS_RING = 6;
+
 export class MarkerGrouping {
   private _items: GroupedEntity[] = [];
   private _places: Place<GroupedEntity>[] = [];
@@ -284,7 +287,7 @@ export class MarkerGrouping {
       const { top, bottom } = element.getBoundingClientRect();
       // The handoff's pinned Cancel footer covers the bottom of the panel.
       const footer = panel.querySelector<HTMLElement>(".map-handoff-footer");
-      const floor = footer && !footer.contains(element) ? Math.min(box.bottom, footer.getBoundingClientRect().top || box.bottom) : box.bottom;
+      const floor = footer && !footer.contains(element) ? Math.min(box.bottom, (footer.getBoundingClientRect().top || box.bottom) - FOCUS_RING) : box.bottom;
       // A target taller than the panel keeps its start in view.
       if (top < box.top) panel.scrollTop += top - box.top;
       else if (bottom > floor) panel.scrollTop += Math.min(bottom - floor, top - box.top);

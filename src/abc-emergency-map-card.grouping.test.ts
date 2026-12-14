@@ -234,7 +234,7 @@ describe("#134 group_markers on", () => {
     });
     $(".group-panel .map-handoff-trigger")!.click();
     await settle();
-    expect(270 - scroll + 20).toBeLessThanOrEqual(232);
+    expect(270 - scroll + 20).toBeLessThanOrEqual(226); // room for the focus ring
   });
 
   it("closes only the open map handoff on Escape", async () => {
