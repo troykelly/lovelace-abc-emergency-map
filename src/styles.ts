@@ -197,7 +197,7 @@ export const styles = css`
   .group-panel h3,
   .group-panel a,
   .group-panel .map-handoff-heading,
-  button[data-incident-id] {
+  ha-card:has(.group-panel) button[data-incident-id] {
     scroll-margin-top: calc(var(--header-height, 0px) + var(--safe-area-inset-top, 0px));
   }
 

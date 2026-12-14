@@ -277,6 +277,59 @@ describe("#134 group_markers on", () => {
     expect((root().activeElement as HTMLElement).dataset.f).toBe("i:geo_location.fire");
   });
 
+  const without = (states: Record<string, unknown>, ...ids: string[]) => {
+    for (const id of ids) delete states[`${id.startsWith("person") ? "" : "geo_location."}${id}`];
+    return states;
+  };
+  const focused = () => (root().activeElement as HTMLElement).dataset.f;
+  // List order: fire (extreme), point (severe), flood (minor), then people.
+  for (const [open, gone, expected] of [
+    ["flood", ["flood", "point"], "fire"],
+    ["point", ["fire", "point"], "flood"],
+  ] as const) {
+    for (const detail of [false, true]) {
+      it(`keeps focus on a warning when ${gone.join(" and ")} go at once${detail ? " from an open detail" : ""}`, async () => {
+        await mount({ group_markers: true });
+        $(".group-rail-top button")!.click();
+        const row = $(`.group-panel [data-f="i:geo_location.${open}"]`)!;
+        if (detail) row.click();
+        else row.focus();
+        await push(without(ALL(), ...gone));
+        expect(focused()).toBe(`i:geo_location.${expected}`);
+      });
+    }
+  }
+
+  it("keeps the panel open on a composing Escape", async () => {
+    await mount({ group_markers: true });
+    $(".group-rail-top button")!.click();
+    $('.group-panel [data-f="i:geo_location.fire"]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", keyCode: 229, bubbles: true, composed: true, cancelable: true }));
+    expect(rows()).toContain("i:geo_location.fire");
+  });
+
+  it("keeps focus on a person when the focused nearby person goes", async () => {
+    const two = () => ({ ...ALL(), "person.bo": entity("person.bo", -33.5, 150.5) });
+    await mount({ group_markers: true }, two());
+    $(".group-rail-top button")!.click();
+    $('.group-panel [data-f="i:person.alex"]')!.focus();
+    await push(without(two(), "person.alex"));
+    expect(focused()).toBe("i:person.bo");
+  });
+
+  it("gives incident rows a header scroll margin in grouped mode only", async () => {
+    const { styles } = await import("./styles");
+    const css = String((styles as unknown as { cssText: string }).cssText).replace(/\/\*[\s\S]*?\*\//g, "");
+    const selectors = [...css.matchAll(/([^{}]+)\{[^{}]*scroll-margin-top[^{}]*\}/g)]
+      .flatMap((m) => m[1].split(",").map((x) => x.trim())).filter((x) => x.includes("data-incident-id"));
+    expect(selectors.length).toBeGreaterThan(0);
+    const matched = () => selectors.some((x) => $("button[data-incident-id]")!.matches(x));
+    await mount({ show_incident_list: true });
+    expect(matched()).toBe(false);
+    card.remove();
+    await mount({ show_incident_list: true, group_markers: true });
+    expect(matched()).toBe(true);
+  });
+
   it("keeps an open person handoff and its focus on a GPS update, with new coordinates only", async () => {
     await mount({ group_markers: true });
     $(".group-rail-bottom button")!.click();

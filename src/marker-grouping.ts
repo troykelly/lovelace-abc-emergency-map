@@ -7,7 +7,7 @@
  * camera, so closing the panel returns to the same map view.
  */
 
-import { HANDOFF_RESIZE_EVENT, updateMapHandoff } from "./map-handoff";
+import { composing, HANDOFF_RESIZE_EVENT, updateMapHandoff } from "./map-handoff";
 import { leaflet } from "./card-leaflet";
 import type { GeoJSON as LeafletGeoJSON, Map as LeafletMap, Marker, Polyline } from "leaflet";
 import { alertLevelLabel } from "./incident-popup";
@@ -55,6 +55,12 @@ interface Row {
 
 const NEAR_METRES = 500;
 
+/** A panel row and its list order, kept to recover focus when the row goes. */
+interface RowFocus {
+  f: string;
+  rows: Array<{ f: string; role: string }>;
+}
+
 /** Height of a focus outline and its offset, outside the focused box. */
 const FOCUS_RING = 6;
 
@@ -71,7 +77,7 @@ export class MarkerGrouping {
   private _rings: LeafletGeoJSON[] = [];
   private _hot?: { ids: string[]; keys: string[] };
   private _view?: View;
-  private _stack: Array<{ view: View; f: string; index: number }> = [];
+  private _stack: Array<{ view: View } & RowFocus> = [];
   private _origin?: Origin;
   private _signature?: string;
   private _panelView = "";
@@ -79,11 +85,11 @@ export class MarkerGrouping {
   private _panelSignature = "";
   private _markersVisible = true;
   private _pending?: ReturnType<MarkerGrouping["_focusState"]>;
-  private _resume?: number;
+  private _resume?: RowFocus;
   private readonly _onMove = () => this._layout();
   private readonly _onKey = (event: Event) => {
     const e = event as KeyboardEvent;
-    if (e.key !== "Escape" || e.defaultPrevented || e.isComposing || !this._view) return;
+    if (e.key !== "Escape" || e.defaultPrevented || composing(e) || !this._view) return;
     e.preventDefault();
     e.stopPropagation();
     this.close();
@@ -612,7 +618,7 @@ export class MarkerGrouping {
     let entry = this._stack.pop();
     while (entry && !this._valid(entry.view)) entry = this._stack.pop();
     this._view = entry?.view;
-    this._resume = entry?.index;
+    this._resume = entry;
     this._hot = undefined;
     return !!entry;
   }
@@ -710,11 +716,12 @@ export class MarkerGrouping {
       content.push(createPopupContent(item.data, config, locale, timeZone) as HTMLElement);
     } else {
       const list = document.createElement("ul");
-      rows.forEach((row, index) => {
+      rows.forEach((row) => {
         const button = this._button("group-row", row.title, row.lines, row.level);
         button.dataset.f = row.f;
+        button.dataset.role = this._items.some((i) => !i.warning && row.ids.includes(i.id)) ? "person" : "warning";
         button.addEventListener("click", () => {
-          this._stack.push({ view, f: row.f, index });
+          this._stack.push({ view, f: row.f, rows: this._rowOrder() });
           this._view = row.go;
           this._hot = undefined;
           this._drawPanel();
@@ -759,7 +766,7 @@ export class MarkerGrouping {
   private _focusState() {
     const active = this._host.root.activeElement as HTMLElement | null;
     const inPanel = !!active?.closest(".group-panel");
-    const rows = [...this._host.root.querySelectorAll<HTMLElement>(".group-row")].map((r) => r.dataset.f);
+    const rows = this._rowOrder();
     const opened = active ? this._items.find((i) => this._host.polygonOpener(i.id) === active) : undefined;
     return {
       active,
@@ -772,6 +779,10 @@ export class MarkerGrouping {
     };
   }
 
+  private _rowOrder(): RowFocus["rows"] {
+    return [...this._host.root.querySelectorAll<HTMLElement>(".group-row")].map((r) => ({ f: r.dataset.f!, role: r.dataset.role! }));
+  }
+
   private _restoreFocus(before: ReturnType<MarkerGrouping["_focusState"]>): void {
     if (!before.grouped) return;
     const current = this._host.root.activeElement as HTMLElement | null;
@@ -781,15 +792,16 @@ export class MarkerGrouping {
         const origin = this._origin?.();
         return this._reveal(origin?.isConnected ? origin : this._neighbour(0));
       }
+      const lost = this._resume ?? { f: before.f ?? "", rows: before.rows };
       const rows = [...this._host.root.querySelectorAll<HTMLElement>(".group-row")];
-      const index = this._resume ?? (before.f ? before.rows.indexOf(before.f) : 0);
-      // After a step back from a removed warning, focus the row that took its place.
-      // A removed warning hands focus to a warning that is left, not to a nearby person.
-      const view = this._view;
-      const left = view.kind === "place" ? this._places.find((p) => p.key === view.key)?.items.length ?? 0 : 0;
-      const at = left && index <= left ? Math.min(index, left - 1) : index;
-      const same = before.f && this._resume === undefined ? this._el(`.group-panel [data-f="${CSS.escape(before.f)}"]`) : null;
-      return this._reveal(same ?? rows[Math.min(Math.max(at, 0), rows.length - 1)] ?? this._el('.group-panel [data-f="title"]'));
+      const row = (f: string) => rows.find((r) => r.dataset.f === f);
+      const title = this._el<HTMLElement>('.group-panel [data-f="title"]');
+      const at = lost.rows.findIndex((r) => r.f === lost.f);
+      if (at < 0) return this._reveal(this._el<HTMLElement>(`.group-panel [data-f="${CSS.escape(lost.f)}"]`) ?? rows[0] ?? title);
+      // The same row, else the nearest one left of its own kind (warning or person): next, then previous.
+      const { role } = lost.rows[at];
+      const near = [...lost.rows.slice(at), ...lost.rows.slice(0, at).reverse()].find((r) => r.role === role && row(r.f));
+      return this._reveal((near && row(near.f)) ?? rows.find((r) => r.dataset.role === role) ?? rows[Math.min(at, rows.length - 1)] ?? title);
     }
     const place = before.place ? this._rail.get(before.place) : undefined;
     this._reveal(place?.isConnected ? place : this._neighbour(before.rail));

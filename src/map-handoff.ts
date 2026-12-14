@@ -24,6 +24,11 @@ let panelCounter = 0;
 /** Bubbling event fired when the handoff panel opens or closes. */
 export const HANDOFF_RESIZE_EVENT = "map-handoff-resize";
 
+/** True while an input method composes a key; keyCode 229 marks it where isComposing is not set. */
+export function composing(event: KeyboardEvent): boolean {
+  return event.isComposing || event.keyCode === 229;
+}
+
 /** Gap between the popup top and the map top (px). */
 const FIT_TOP_PX = 8;
 /** Popup margins, tip and top gap that the scroll area leaves free (px). */
@@ -250,7 +255,7 @@ export function createMapHandoff(
 
   const onScroll = () => syncCue(scroller);
   const onScrollerKey = (event: KeyboardEvent) => {
-    if (event.key !== "Escape" || event.isComposing) return;
+    if (event.key !== "Escape" || composing(event)) return;
     // First Escape closes only the panel; the next one reaches the map.
     event.stopPropagation();
     event.preventDefault();
@@ -348,7 +353,7 @@ export function createMapHandoff(
     footerEl = footer;
 
     const onEscape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
+      if (event.key !== "Escape" || composing(event)) return;
       // Collapse only the panel; do not let the map close the whole popup.
       event.stopPropagation();
       event.preventDefault();
