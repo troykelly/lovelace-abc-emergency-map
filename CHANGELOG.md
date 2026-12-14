@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.50] - 2026-12-14
+
+### Changed
+
+- The offline cold-start browser test now checks the applied Leaflet stylesheet layout and the visible markers. The Cast assessment and the loader and troubleshooting guidance are updated to match. No change to card behaviour. Cast is not verified on a receiver (Refs #126).
+
 ### Fixed
 
 - The source status line now separates a source problem from the coverage notice with a full stop, in English and French (#313).
