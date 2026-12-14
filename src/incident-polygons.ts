@@ -288,6 +288,14 @@ export class IncidentPolygonManager {
   /** Wraps a keyboard activation: gets the live opener and the call that opens its popup. */
   public onKeyboardOpen?: (opener: () => HTMLElement | undefined, open: () => void) => void;
 
+  /**
+   * Grouped mode (#134): when set, areas have no popup of their own. A pointer
+   * gives the tapped point; a keyboard activation gives none.
+   */
+  public onPick?: (id: string, latlng?: LatLng) => void;
+  /** Reports keyboard focus on a warning's opener (#134). */
+  public onOpenerFocus?: (id: string | undefined) => void;
+
   constructor(map: LeafletMap, config: ABCEmergencyMapCardConfig) {
     this._map = map;
     this._config = config;
@@ -298,6 +306,21 @@ export class IncidentPolygonManager {
     if (!source || typeof source !== "object") return undefined;
     const id = this._sourceIds.get(source);
     return id ? this._openers.get(id)?.marker.getElement() : undefined;
+  }
+
+  /** The keyboard opener element of one incident. */
+  public openerElement(id: string): HTMLElement | undefined {
+    return this._openers.get(id)?.marker.getElement();
+  }
+
+  /** The drawn geometry of one incident, or undefined when no area is drawn. */
+  public geometryFor(id: string): GeoJSONGeometry | undefined {
+    return this._layers.has(id) ? this._previousGeometries.get(id) : undefined;
+  }
+
+  /** Incident ids with a drawn area. */
+  public get drawnIds(): string[] {
+    return [...this._layers.keys()];
   }
 
   private _syncOpeners(): void {
@@ -348,10 +371,16 @@ export class IncidentPolygonManager {
       el.setAttribute("aria-label", isFrench
         ? `${incident.headline}, ${level}, afficher les détails de l’alerte`
         : `${incident.headline}, ${level}, show warning details`);
-      el.setAttribute("aria-haspopup", "dialog");
-      el.setAttribute("aria-expanded", "false");
+      // Grouped mode opens a panel under the map, not a dialog popup (#134).
+      if (!this.onPick) {
+        el.setAttribute("aria-haspopup", "dialog");
+        el.setAttribute("aria-expanded", "false");
+      }
       el.setAttribute(FOCUS_LABEL_ATTR, `${isFrench ? "Sélection au clavier : " : "Keyboard selection: "}${incident.headline}`);
+      el.addEventListener("focus", () => this.onOpenerFocus?.(id));
+      el.addEventListener("blur", () => this.onOpenerFocus?.(undefined));
       const activate = () => {
+        if (this.onPick) return this.onPick(id);
         const open = () => { this.openPolygonPopup(id); };
         if (this.onKeyboardOpen) this.onKeyboardOpen(() => this._openers.get(id)?.marker.getElement(), open);
         else open();
@@ -919,6 +948,11 @@ export class IncidentPolygonManager {
    * text uses textContent, and the link is set only when its URL is allowed (#127).
    */
   private _bindPopup(layer: Layer, incident: EmergencyIncident): void {
+    if (this.onPick) {
+      this._sourceIds.set(layer, incident.id);
+      (layer as Layer & { on?: (ev: string, fn: (e: { latlng: LatLng }) => void) => unknown }).on?.("click", (e) => this.onPick?.(incident.id, e.latlng));
+      return;
+    }
     const article = createIncidentPopup(incident.id, incident.headline,
       incident.details ?? { alert_level: incident.alert_level, event_type: incident.event_type,
         alert_text: incident.alert_text, external_link: incident.external_link }, this._config,

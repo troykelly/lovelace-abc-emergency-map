@@ -507,6 +507,13 @@ export class ABCEmergencyMapCardEditor extends LitElement {
           ${this._renderConfigWarnings()}
 
           ${this._renderToggle(
+            "Group Markers",
+            "Keep warnings at the same place reachable with linked controls below and above the map",
+            "group_markers",
+            this._config.group_markers ?? false
+          )}
+
+          ${this._renderToggle(
             "Show History Trails",
             "Display movement history for entities",
             "show_history",

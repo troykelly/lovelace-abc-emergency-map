@@ -24,6 +24,11 @@ let panelCounter = 0;
 /** Bubbling event fired when the handoff panel opens or closes. */
 export const HANDOFF_RESIZE_EVENT = "map-handoff-resize";
 
+/** True while an input method composes a key; keyCode 229 marks it where isComposing is not set. */
+export function composing(event: KeyboardEvent): boolean {
+  return event.isComposing || event.keyCode === 229;
+}
+
 /** Gap between the popup top and the map top (px). */
 const FIT_TOP_PX = 8;
 /** Popup margins, tip and top gap that the scroll area leaves free (px). */
@@ -198,6 +203,19 @@ export function buildMapLinks(latitude: number, longitude: number, platform: Map
   return links;
 }
 
+const handoffUpdaters = new WeakMap<HTMLElement, (latitude: number, longitude: number) => void>();
+
+/**
+ * Gives an existing handoff a new destination without rebuilding its controls.
+ * False when it cannot: no trigger, or coordinates that are not valid.
+ */
+export function updateMapHandoff(root: HTMLElement, latitude: unknown, longitude: unknown): boolean {
+  const update = handoffUpdaters.get(root);
+  if (!update || !validHandoffCoordinates(latitude, longitude)) return false;
+  update(latitude as number, longitude as number);
+  return true;
+}
+
 /**
  * Creates the handoff control: a trigger button and, after activation, an
  * inline panel with a fixed caution, a disclosure and the view-only links.
@@ -217,8 +235,8 @@ export function createMapHandoff(
       isFrench ? "Aucun lien de carte : les coordonnées ne sont pas valides." : "No map link: coordinates are not valid."));
     return root;
   }
-  const lat = latitude as number;
-  const lon = longitude as number;
+  let lat = latitude as number;
+  let lon = longitude as number;
 
   const panelId = `map-handoff-panel-${++panelCounter}`;
   const trigger = createElement("button", "map-handoff-trigger");
@@ -237,7 +255,7 @@ export function createMapHandoff(
 
   const onScroll = () => syncCue(scroller);
   const onScrollerKey = (event: KeyboardEvent) => {
-    if (event.key !== "Escape" || event.isComposing) return;
+    if (event.key !== "Escape" || composing(event)) return;
     // First Escape closes only the panel; the next one reaches the map.
     event.stopPropagation();
     event.preventDefault();
@@ -271,6 +289,17 @@ export function createMapHandoff(
     trigger.focus({ preventScroll: true });
   };
 
+  const coordinates = () => `${isFrench ? "Coordonnées :" : "Coordinates:"} ${coordinate(lat)}, ${coordinate(lon)}`;
+
+  handoffUpdaters.set(root, (newLat, newLon) => {
+    lat = newLat;
+    lon = newLon;
+    if (!panel) return;
+    panel.querySelector(".map-handoff-coordinates")!.textContent = coordinates();
+    const links = buildMapLinks(lat, lon, platform, locale);
+    panel.querySelectorAll<HTMLAnchorElement>(".map-handoff-link").forEach((anchor, i) => { anchor.href = links[i].href; });
+  });
+
   const expand = () => {
     panel = createElement("div", "map-handoff-panel");
     panel.id = panelId;
@@ -290,8 +319,7 @@ export function createMapHandoff(
     panel.appendChild(createElement("p", "map-handoff-note", isFrench
       ? "Le service de cartes choisi reçoit ces coordonnées. Le nom et l’identifiant de l’entité ne sont pas envoyés."
       : "The map service you choose receives these coordinates. The name and entity ID are not sent."));
-    panel.appendChild(createElement("p", "map-handoff-note",
-      `${isFrench ? "Coordonnées :" : "Coordinates:"} ${coordinate(lat)}, ${coordinate(lon)}`));
+    panel.appendChild(createElement("p", "map-handoff-note map-handoff-coordinates", coordinates()));
 
     const links = buildMapLinks(lat, lon, platform, locale);
     for (const link of links) {
@@ -324,13 +352,16 @@ export function createMapHandoff(
     footer.appendChild(cancel);
     footerEl = footer;
 
-    panel.addEventListener("keydown", (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || composing(event)) return;
       // Collapse only the panel; do not let the map close the whole popup.
       event.stopPropagation();
       event.preventDefault();
       collapse();
-    });
+    };
+    // Cancel is outside the panel, so the footer needs the same handler.
+    panel.addEventListener("keydown", onEscape);
+    footer.addEventListener("keydown", onEscape);
 
     root.appendChild(panel);
     // Sibling of the panel: with `display: contents` on the root, the scroll area is its sticky container.

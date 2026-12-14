@@ -174,6 +174,11 @@ export interface ABCEmergencyMapCardConfig extends LovelaceCardConfig {
    */
   show_incident_list?: boolean;
   /**
+   * Replace point markers with grouped, linked controls so warnings at the same
+   * coordinates stay reachable (#134). Default false.
+   */
+  group_markers?: boolean;
+  /**
    * Dynamic geo_location entity sources.
    * Configure sensor or binary_sensor entities that expose `entity_ids` or
    * `containing_entity_ids` attributes listing geo_location entity IDs.

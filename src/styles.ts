@@ -125,6 +125,179 @@ export const styles = css`
     font-size: 0.9em;
   }
 
+  /* #134 grouped markers */
+  ha-card:has(> .group-rail) {
+    position: relative;
+  }
+
+  .group-rail {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    padding: 6px;
+  }
+
+  .group-rail:empty {
+    display: none;
+  }
+
+  .group-control,
+  .group-action,
+  .group-row {
+    box-sizing: border-box;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 4px 8px;
+    font: inherit;
+    line-height: 1.25;
+    color: var(--primary-text-color, #111);
+    background: var(--ha-card-background, var(--card-background-color, #fff));
+    border: 2px solid var(--secondary-text-color, #5d6873);
+    border-radius: 8px;
+    cursor: pointer;
+    overflow-wrap: anywhere;
+    touch-action: manipulation;
+  }
+
+  .group-control {
+    flex: 1 1 6.5rem;
+    max-width: 16rem;
+    position: relative;
+    z-index: 2;
+    font-size: 0.85rem;
+    border-left-width: 6px;
+  }
+
+  .group-control.group-person {
+    border-left-style: double;
+  }
+
+  .group-control span,
+  .group-row span {
+    display: block;
+  }
+
+  .group-title {
+    font-weight: 700;
+  }
+
+  .group-panel {
+    flex: none;
+    max-height: 60vh;
+    overflow: auto;
+    padding: 8px;
+    overflow-wrap: anywhere;
+  }
+
+  /* Focus must stop below the Home Assistant header. */
+  .group-control,
+  .group-panel button,
+  .group-panel h3,
+  .group-panel a,
+  .group-panel .map-handoff-heading,
+  ha-card:has(.group-panel) button[data-incident-id] {
+    scroll-margin-top: calc(var(--header-height, 0px) + var(--safe-area-inset-top, 0px));
+  }
+
+  /* The handoff's pinned Cancel footer must not cover a focused link. */
+  .group-panel:has(.map-handoff-panel) {
+    scroll-padding-bottom: 5rem;
+  }
+
+  .group-panel:empty {
+    display: none;
+  }
+
+  .group-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .group-panel h3 {
+    margin: 8px 0;
+    font-size: 1rem;
+  }
+
+  .group-panel ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .group-panel li {
+    margin: 0 0 6px;
+  }
+
+  .group-row {
+    display: block;
+    width: 100%;
+    text-align: left;
+    border-left-width: 8px;
+  }
+
+  .group-control:focus-visible,
+  .group-action:focus-visible,
+  .group-row:focus-visible,
+  .group-target:focus-visible,
+  .group-panel h3:focus-visible {
+    outline: 3px solid var(--primary-color, #1a3fb0);
+    outline-offset: 2px;
+  }
+
+  .group-connectors {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  .group-target-icon {
+    background: none;
+    border: 0;
+  }
+
+  .group-target {
+    display: block;
+    position: relative;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    pointer-events: none;
+  }
+
+  .group-spot {
+    position: absolute;
+    width: 24px;
+    height: 24px;
+    margin: -12px 0 0 -12px;
+    cursor: pointer;
+    pointer-events: auto;
+  }
+
+  .group-spot::after {
+    content: "";
+    position: absolute;
+    inset: 5px;
+    border: 2px solid var(--primary-text-color, #111);
+    border-radius: 50%;
+    box-shadow: 0 0 0 1px var(--ha-card-background, #fff), inset 0 0 0 1px var(--ha-card-background, #fff);
+  }
+
+  .group-spot.group-person::after {
+    inset: 2px;
+    border-radius: 2px;
+  }
+
   .map-wrapper {
     position: relative;
     width: 100%;
@@ -1412,5 +1585,13 @@ export const styles = css`
     word-break: break-word;
     cursor: pointer;
   }
+  /* #134: after the host layout rules, which other rules depend on finding first. */
+  :host([layout="grid"]) .group-panel,
+  :host([layout="panel"]) .group-panel {
+    flex: 0 1 auto;
+    min-height: 6rem;
+    max-height: 50%;
+  }
+
 `;
 
