@@ -521,7 +521,7 @@ The card loads the stylesheet for each card in this order and stops at the first
 2. The stylesheet bundled in the card. Works offline.
 3. `unpkg.com`, then `cdn.jsdelivr.net`. Needs the network. Reached only if the bundled copy is not usable.
 
-The bundled script sets `window.L` as soon as the card module loads, and the card uses it. Home Assistant's Leaflet and the CDNs are only later fallbacks, used if `window.L` is removed. A failed link or script is removed and never counted as loaded.
+If `window.L` already holds a Leaflet 1.9 when the card module loads, the card keeps that object and draws with it. Otherwise the bundled script sets `window.L` and the card uses it. Home Assistant's Leaflet and the CDNs are only later fallbacks, used if `window.L` is removed. A failed link or script is removed and never counted as loaded.
 
 With no public network, a card that is configured with a local tile URL starts and draws its markers and tiles. The browser console shows `Using HA's local Leaflet CSS`, or `Using bundled Leaflet CSS` if Home Assistant's stylesheet is not available. The [Cast assessment](126-cast-assessment.md) records how this was checked.
 
