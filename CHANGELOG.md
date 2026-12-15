@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.54] - 2026-12-15
+
+### Changed
+
+- Updated the production dependency `home-assistant-js-websocket` and the dev-dependencies group (#321, #320).
+- Pinned `@vitest/coverage-v8` to 4.1.11 to match Vitest. The 5.x release failed `test:coverage` and needs Node 22, while CI uses Node 20 (#322, #323).
+
 ## [1.2.53] - 2026-12-14
 
 ### Changed
