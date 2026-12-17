@@ -950,6 +950,11 @@ export const styles = css`
     cursor: pointer;
   }
 
+  .fit-control-button.fit-control-compact {
+    min-width: 54px;
+    box-sizing: border-box;
+  }
+
   .fit-control-status:not([hidden]) {
     display: block;
     max-width: 84px;

@@ -82,10 +82,12 @@ function createFitControl(onClick: (all: boolean) => void, config: ABCEmergencyM
       for (const all of hasPolicy ? [false, true] : [true]) {
         const button = leaflet().DomUtil.create("button", "fit-control-button", container) as HTMLButtonElement;
         button.type = "button";
-        button.textContent = all && isFrench ? `${verb} ${allEntitiesLabel}` : `${verb} ${all ? allLabel : localLabel}`;
+        const compact = all && isFrench;
+        button.textContent = compact ? "Tout" : `${verb} ${all ? allLabel : localLabel}`;
+        if (compact) button.classList.add("fit-control-compact");
         button.title = all ? `${verb} ${allEntitiesLabel}` :
           `${verb} ${localEntitiesLabel}; ${excludesLabel} ${config.fit_excluded_event_types?.join(", ")}`;
-        button.setAttribute("aria-label", button.title);
+        button.setAttribute("aria-label", compact ? `Tout : ${button.title}` : button.title);
         button.dataset.fit = all ? "all" : "local";
         leaflet().DomEvent.on(button, "click", (e: Event) => {
           leaflet().DomEvent.preventDefault(e);
