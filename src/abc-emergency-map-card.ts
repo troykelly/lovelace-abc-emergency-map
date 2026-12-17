@@ -70,6 +70,7 @@ export class ABCEmergencyMapCard extends LitElement {
   @state() private _haTileLoading = false;
   private _haTileSession?: HaTileSession;
   private _haTileRetry?: () => void;
+  private _haTileCleanup?: () => void;
 
   /** Leaflet map instance */
   private _map?: LeafletMap;
@@ -961,39 +962,149 @@ export class ABCEmergencyMapCard extends LitElement {
       this._haTileLoading = false;
       this._haTileError = "Home Assistant map tiles are not available. Select another tile provider.";
     };
+    let redrawOnRefresh = false;
     this._haTileRetry = () => {
-      if (isCurrentSession()) void session.refresh().catch(showUnavailable);
+      if (!isCurrentSession()) return;
+      redrawOnRefresh = true;
+      void session.refresh().catch(showUnavailable);
     };
+    let updateUrl: ((url: string, forceRedraw: boolean) => void) | undefined;
     session.onUrlChange((url) => {
       if (!this._map || !isCurrentSession()) return;
-      if (this._tileLayer?.setUrl) {
-        this._tileLayer.setUrl(url);
+      const forceRedraw = redrawOnRefresh;
+      redrawOnRefresh = false;
+      if (updateUrl) {
+        updateUrl(url, forceRedraw);
         return;
       }
 
+      const map = this._map;
       const layer = L.tileLayer(url, { attribution: tileConfig.attribution, maxZoom: tileConfig.maxZoom });
-      let failures = 0;
-      // A URL refresh can replace the images without replacing their layer.
-      const isCurrentTile = (tile: HTMLElement) =>
-        isCurrentSession() && this._tileLayer === layer && layer.getContainer()?.contains(tile);
-      layer.on("tileerror", ({ tile }: TileEvent) => {
-        if (!isCurrentTile(tile)) return;
-        failures++;
-        this._haTileLoading = false;
-        this._haTileError = "Some map tiles could not load.";
-        if (failures === 1) void session.refresh().catch(() => undefined);
-      });
-      layer.on("tileload", ({ tile }: TileEvent) => {
-        if (!isCurrentTile(tile)) return;
-        if (failures > 0) failures--;
-        if (failures === 0) this._haTileError = undefined;
-        this._haTileLoading = false;
-      });
+      type TileStatus = "pending" | "loaded" | "failed";
+      const tiles = new Map<string, { tile: HTMLImageElement; status: TileStatus }>();
+      // Preserve a failed coordinate across URL redraws until its own image loads.
+      const unresolved = new Set<string>();
+      let autoRetried = false;
+      let redrawing = false;
+      let queued = false;
+      let currentUrl = url;
+      const keyFor = ({ x, y, z }: TileEvent["coords"]) => `${x}:${y}:${z}`;
+      const isCurrentLayer = () => isCurrentSession() && this._tileLayer === layer;
+
+      const updateStatus = () => {
+        if (!isCurrentLayer()) return;
+        const zoom = Math.round(map.getZoom());
+        const scale = map.getZoomScale(map.getZoom(), zoom);
+        const center = map.project(map.getCenter(), zoom).floor();
+        const halfSize = map.getSize().divideBy(scale * 2);
+        const tileSize = layer.getTileSize();
+        // Leaflet's tile events give unwrapped grid coordinates. Use the same
+        // pixel grid as Leaflet, not the retained buffer or wrapped tile URLs.
+        const min = center.subtract(halfSize).unscaleBy(tileSize).floor();
+        const max = center.add(halfSize).unscaleBy(tileSize).ceil().subtract([1, 1]);
+        const world = map.getPixelWorldBounds(zoom);
+        const minY = Math.max(min.y, Math.floor(world.min!.y / tileSize.y));
+        const maxY = Math.min(max.y, Math.ceil(world.max!.y / tileSize.y) - 1);
+        let pending = false;
+        let failed = false;
+        let count = 0;
+        if (zoom <= tileConfig.maxZoom) {
+          for (let y = minY; y <= maxY; y++) {
+            for (let x = min.x; x <= max.x; x++) {
+              count++;
+              const key = `${x}:${y}:${zoom}`;
+              const status = tiles.get(key)?.status;
+              if (status === "failed" || unresolved.has(key)) failed = true;
+              if (!status || status === "pending") pending = true;
+            }
+          }
+        }
+        if (failed) {
+          this._haTileLoading = false;
+          this._haTileError = "Some map tiles could not load.";
+          if (!autoRetried) {
+            autoRetried = true;
+            redrawOnRefresh = true;
+            void session.refresh().catch(() => undefined);
+          }
+        } else if (pending || count === 0) {
+          this._haTileLoading = true;
+          this._haTileError = undefined;
+        } else {
+          autoRetried = false;
+          this._haTileLoading = false;
+          this._haTileError = undefined;
+        }
+      };
+      // Leaflet can emit loading before tileloadstart and load before pruning.
+      // Reconcile after the synchronous batch, including view changes that
+      // reuse buffered tiles and therefore do not emit a fresh loading event.
+      const scheduleStatus = () => {
+        if (queued) return;
+        queued = true;
+        queueMicrotask(() => {
+          queued = false;
+          updateStatus();
+        });
+      };
+      const setStatus = ({ tile, coords }: TileEvent, status: TileStatus) => {
+        const key = keyFor(coords);
+        const entry = tiles.get(key);
+        if (!isCurrentLayer() || entry?.tile !== tile) return;
+        entry.status = status;
+        if (status === "failed") unresolved.add(key);
+        if (status === "loaded") unresolved.delete(key);
+        scheduleStatus();
+      };
+      const trackTile = ({ tile, coords }: TileEvent) => {
+        if (!isCurrentLayer()) return;
+        tiles.set(keyFor(coords), { tile, status: "pending" });
+        scheduleStatus();
+      };
+      const forgetTile = ({ tile, coords }: TileEvent) => {
+        const key = keyFor(coords);
+        if (!isCurrentLayer() || tiles.get(key)?.tile !== tile) return;
+        tiles.delete(key);
+        if (!redrawing) unresolved.delete(key);
+        scheduleStatus();
+      };
+      const tileEvents = {
+        loading: scheduleStatus,
+        load: scheduleStatus,
+        tileloadstart: trackTile,
+        tileerror: (event: TileEvent) => setStatus(event, "failed"),
+        tileload: (event: TileEvent) => setStatus(event, "loaded"),
+        tileunload: forgetTile,
+        tileabort: forgetTile,
+      };
+      layer.on(tileEvents);
+      updateUrl = (nextUrl, forceRedraw) => {
+        if (!isCurrentLayer() || (nextUrl === currentUrl && !forceRedraw)) return;
+        redrawing = true;
+        layer.setUrl(nextUrl, true);
+        currentUrl = nextUrl;
+        try {
+          layer.redraw();
+        } finally {
+          redrawing = false;
+          // Redraw drops off-viewport tiles; do not retain their failures.
+          for (const key of unresolved) {
+            if (!tiles.has(key)) unresolved.delete(key);
+          }
+        }
+        scheduleStatus();
+      };
       const previous = this._tileLayer;
       this._tileLayer = layer;
       this._currentTileConfig = tileConfig;
       previous?.remove();
-      layer.addTo(this._map);
+      layer.addTo(map);
+      map.on("move moveend zoom zoomend resize", scheduleStatus);
+      this._haTileCleanup = () => {
+        map.off("move moveend zoom zoomend resize", scheduleStatus);
+        layer.off(tileEvents);
+      };
+      scheduleStatus();
     });
     void session.start().catch(showUnavailable);
   }
@@ -1002,6 +1113,8 @@ export class ABCEmergencyMapCard extends LitElement {
     this._haTileSession?.dispose();
     this._haTileSession = undefined;
     this._haTileRetry = undefined;
+    this._haTileCleanup?.();
+    this._haTileCleanup = undefined;
   }
 
   /**

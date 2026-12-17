@@ -78,7 +78,7 @@ Configure the map appearance and behavior.
 
 Set `tile_provider: homeassistant` to request raster tiles through the Home Assistant map tile cache. This opt-in provider uses an internal API and requires Home Assistant 2026.9 or later. The card checks for the runtime token command; a server without that capability shows an error and does not switch to another tile host. It uses light raster tiles in both themes. The map keeps warning overlays, popup behavior, and OpenStreetMap attribution. Scoped tile tokens remain in card memory and appear only in same-origin tile requests; do not share unredacted network captures. Home Assistant's cache is bounded and in memory. This does not provide offline maps or guarantee upstream availability.
 
-Incident overlays stay visible while the basemap loads. The loading status stays visible until the first tile loads or an error replaces the status.
+Incident overlays stay visible while the basemap loads. The loading status stays visible until all tiles in the current map view load or an error replaces the status. A tile error outside that view does not show a warning. If a visible tile still fails after the automatic retry, select **Retry tiles** to try again.
 
 ```yaml
 tile_provider: homeassistant
