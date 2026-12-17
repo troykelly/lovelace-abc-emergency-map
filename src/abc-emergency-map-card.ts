@@ -23,6 +23,8 @@ import { isMarkerHiddenByPolygon, polygonExtentCache } from "./geometry-utils";
 import { loadLeaflet, injectLeafletCSS } from "./leaflet-loader";
 import { waitForElementById } from "./wait-for-element";
 import { resolveTileProvider } from "./tile-providers";
+import { haRasterTemplate, HaTileSession } from "./ha-tile-session";
+import { mountHaRaster, type HaBasemapState } from "./ha-raster-layer";
 import { EntityMarkerManager, getAllEntities, getBadgeEntityIds, NativeGeoLocationSourceIndex } from "./entity-markers";
 import { NativeSourceSubscription } from "./native-source-subscription";
 import { ZoneManager, getAllZones } from "./zone-renderer";
@@ -93,6 +95,9 @@ export class ABCEmergencyMapCard extends LitElement {
   @state() private _basemapMessage?: string;
   /** True only for a deliberate `none` basemap; never together with a warning (#133). */
   @state() private _basemapNeutral = false;
+  @state() private _haBasemap?: HaBasemapState;
+  private _haBasemapCleanup?: () => void;
+  private _haBasemapRetry?: () => void;
   @state() private _popupOpen = false;
   private _failedTileUrl?: string;
   private _tileErrors = 0;
@@ -220,6 +225,7 @@ export class ABCEmergencyMapCard extends LitElement {
     };
     if (this._map) {
       this._reconcileZoomListener();
+      this._checkThemeChange();
       // Apply tile provider deltas now, not on the next hass update (#124).
       // _updateTileLayer is idempotent: it returns early when url and
       // attribution are unchanged, so no second layer is added.
@@ -299,6 +305,7 @@ export class ABCEmergencyMapCard extends LitElement {
         ${this._config.fit_excluded_event_types?.length
           ? html`<div class="fit-control-explanation">Local view excludes ${this._config.fit_excluded_event_types.join(", ")} from camera fit, not from the map or list.</div>`
           : ""}
+        ${this._renderHaBasemapWarning()}
         ${this._config.group_markers
           ? html`<div class="group-rail group-rail-top" role="group" aria-label=${french(this.hass?.locale) ? "Emplacements des alertes" : "Warning locations"}></div>`
           : ""}
@@ -308,6 +315,9 @@ export class ABCEmergencyMapCard extends LitElement {
           aria-label=${cardTitle}
         >
           ${this._renderMapContent()}
+          ${this._haBasemap === "loading" && this._loadingState === "ready"
+            ? html`<div class="ha-tile-loading" role="status">${french(this.hass?.locale) ? "Chargement du fond de carte…" : "Loading base map…"}</div>`
+            : ""}
           ${this._basemapMessage && this._loadingState === "ready"
             ? html`<div class="basemap-status ${this._popupOpen ? "is-visually-hidden" : ""}" role="status" aria-live="polite" data-testid="basemap-status">
                 <strong>Basemap unavailable</strong>
@@ -341,6 +351,18 @@ export class ABCEmergencyMapCard extends LitElement {
         <div id="map-content-end" tabindex="-1"></div>
       </ha-card>
     `;
+  }
+
+  private _renderHaBasemapWarning(): TemplateResult | undefined {
+    if ((this._haBasemap !== "partial" && this._haBasemap !== "unavailable") || this._loadingState !== "ready") return;
+    const fr = french(this.hass?.locale);
+    const partial = this._haBasemap === "partial";
+    return html`<div class="ha-tile-error">
+      <span role="status">${partial
+        ? fr ? "Certaines tuiles du fond de carte n’ont pas pu être chargées." : "Some map tiles could not load."
+        : fr ? "Aucun fond de carte · incidents seulement. Les tuiles Home Assistant ne sont pas disponibles." : "No basemap · incidents only. Home Assistant tiles are unavailable."}</span>
+      ${this._haBasemapRetry ? html`<button type="button" @click=${this._haBasemapRetry}>${fr ? "Réessayer" : "Retry tiles"}</button>` : ""}
+    </div>`;
   }
 
   /**
@@ -814,6 +836,9 @@ export class ABCEmergencyMapCard extends LitElement {
 
       if (themeChanged) {
         this._checkThemeChange();
+      }
+      if (themeChanged || (this._config?.tile_provider === "homeassistant" && previousHass?.connection !== this.hass.connection)) {
+        if (previousHass?.connection !== this.hass.connection) this._stopHaBasemap();
         this._updateTileLayer();
       }
       if (localeChanged) {
@@ -1207,6 +1232,12 @@ export class ABCEmergencyMapCard extends LitElement {
       return;
     }
 
+    if (this._config.tile_provider === "homeassistant") {
+      this._startHaBasemap(this._map);
+      return;
+    }
+    this._stopHaBasemap();
+
     const darkMode = this._isDarkMode();
     const tileConfig = resolveTileProvider(this._config, darkMode);
     if (tileConfig.url !== this._currentTileConfig?.url) {
@@ -1276,6 +1307,69 @@ export class ABCEmergencyMapCard extends LitElement {
 
     // Store current config for change detection
     this._currentTileConfig = tileConfig;
+  }
+
+  private _startHaBasemap(map: LeafletMap): void {
+    if (this._haBasemapCleanup) return;
+    this._currentTileConfig = undefined;
+    this._failedTileUrl = undefined;
+    this._tileLayer?.remove();
+    this._tileLayer = undefined;
+    this._basemapNeutral = false;
+    this._basemapMessage = undefined;
+    const url = haRasterTemplate(this.hass, window.location);
+    if (!url) {
+      this._haBasemap = "unavailable";
+      return;
+    }
+
+    let active = true;
+    let raster: ReturnType<typeof mountHaRaster> | undefined;
+    let autoRetried = false;
+    let forceRedraw = false;
+    const session = new HaTileSession(this.hass.connection, (changed) => {
+      if (!active) return;
+      const redraw = changed || forceRedraw;
+      forceRedraw = false;
+      if (raster) {
+        if (redraw) raster.redraw();
+        return;
+      }
+      raster = mountHaRaster(map, url, session, (state) => {
+        if (!active) return;
+        this._haBasemap = state;
+        if (state === "ready") autoRetried = false;
+      }, () => {
+        if (!active || autoRetried) return;
+        autoRetried = true;
+        forceRedraw = true;
+        void session.refresh().catch(() => undefined);
+      });
+      this._tileLayer = raster.layer;
+    });
+    const refresh = () => {
+      if (!active) return;
+      forceRedraw = true;
+      void session.refresh().catch(() => {
+        if (active && !raster) this._haBasemap = "unavailable";
+      });
+    };
+    this._haBasemapCleanup = () => {
+      active = false;
+      session.dispose();
+      raster?.dispose();
+      if (raster && this._tileLayer === raster.layer) this._tileLayer = undefined;
+    };
+    this._haBasemapRetry = refresh;
+    this._haBasemap = "loading";
+    refresh();
+  }
+
+  private _stopHaBasemap(): void {
+    this._haBasemapCleanup?.();
+    this._haBasemapCleanup = undefined;
+    this._haBasemapRetry = undefined;
+    this._haBasemap = undefined;
   }
 
   /**
@@ -1348,6 +1442,7 @@ export class ABCEmergencyMapCard extends LitElement {
    * Called on disconnectedCallback to prevent memory leaks.
    */
   private _cleanup(): void {
+    this._stopHaBasemap();
     this._grouping?.destroy();
     this._grouping = undefined;
     // Clear any pending resize debounce

@@ -180,7 +180,7 @@ without promising that all geometry fits. With no explicit zoom, they fit bounds
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
-| `tile_provider` | string | `none` | Tile provider: `none`, `osm`, `cartodb`, `mapbox`, `custom` |
+| `tile_provider` | string | `none` | Tile provider: `none`, `osm`, `cartodb`, `mapbox`, `custom`, `homeassistant` (experimental) |
 | `tile_url` | string | - | Custom tile URL template (when `tile_provider: custom`) |
 | `tile_attribution` | string | - | Custom tile attribution text |
 | `api_key` | string | - | API key for providers requiring authentication (Mapbox) |
@@ -200,9 +200,22 @@ The provider selector uses the browser's native select control rather than a Hom
 | `osm` | OpenStreetMap (explicit legacy choice; OSMF policy applies) | No | No |
 | `cartodb` | CARTO Voyager (explicit choice; check current provider terms) | No | Yes |
 | `mapbox` | Mapbox Streets | Yes | Yes |
+| `homeassistant` | Experimental Home Assistant cached raster tiles | No | Light tiles in both themes |
 | `custom` | Your own tile server | Depends | Depends |
 
 **Migration and outages (#279):** Cards without `tile_provider` no longer contact an external tile server. They show a plain background with incident overlays and a small neutral, non-live label ("No basemap · incidents only"; French: "Aucun fond de carte · incidents seulement") at the bottom left. The label is not a warning, is not announced, ignores pointer input, and moves a bottom-left count badge up to avoid overlap. The warning notice appears only for a real fault: a provider that fails, an unknown provider, a missing Mapbox key or a missing custom URL. The label and the warning never show together. Existing explicit `tile_provider: osm` stays OSM; the card does not silently switch a configured provider. Explicit OSM requests use the canonical `https://tile.openstreetmap.org/{z}/{x}/{y}.png` template without subdomain rotation. The card uses Leaflet image tile requests and configures no cache-bypass headers. OSMF's [tile policy](https://operations.osmfoundation.org/policies/tiles/) requires attribution, a browser Referer and normal HTTP caching, and permits a block without notice. Home Assistant serves `Referrer-Policy: no-referrer`, which would strip the Referer and make OSM return its "Access blocked" tile (#294). OSM tile images therefore set their own `referrerpolicy="strict-origin"`: OSM receives your Home Assistant origin only (scheme, host and port, for example `https://ha.example.com/`), never the dashboard path or query, and nothing when an HTTPS page would load HTTP tiles. Other providers keep Home Assistant's policy. OSM can still block heavy or non-compliant use; for a dependable emergency map choose a provider whose terms cover your use. If a configured tile layer fails, the card removes it, keeps incidents visible and shows a notice; change provider settings or reload the card after service recovery. Choose and configure a tile service only when its terms permit your use. The card does not prefetch or cache tiles for offline use; browser HTTP caching and each provider's rules apply. External tile services receive map tile coordinates and browser request details, including the Referer per browser policy; `none` sends no basemap requests. Invalid provider names, absent Mapbox keys and missing custom URLs do not fall back to OSM. Home Assistant's [map_tiles integration](https://www.home-assistant.io/integrations/map_tiles/) serves HA's own maps on HA 2026.9+, but its internal API is not assumed to be a supported custom-card raster endpoint.
+
+### Experimental Home Assistant tiles
+
+```yaml
+tile_provider: homeassistant
+```
+
+This is an explicit opt-in. The provider uses the internal `map_tiles` integration introduced in Home Assistant 2026.9. It is not a supported public custom-card API and may change or disappear. The card detects capability at runtime; an older or incompatible server leaves the incidents visible without a basemap. It does not silently contact another tile host.
+
+The card uses the Home Assistant dashboard's own origin, sends a scoped short-lived tile token only in the `X-Map-Tiles-Token` request header, rejects redirects, and does not put credentials in card configuration or image URLs. Home Assistant supplies the cached OpenStreetMap raster tiles; they remain light in both themes. The card retains warning colours and attribution, and overzooms raster tiles above zoom 19 rather than requesting unsupported levels.
+
+The loading chip remains until all tiles for the current view load or the card reports a tile failure. The warning is outside the map, so the controls and incidents remain accessible. One automatic retry is attempted; if an error remains, select **Retry tiles**. A partial failure retains usable tiles. Home Assistant's bounded in-memory cache is not an offline map or an availability guarantee. Choose an alternative provider explicitly if needed.
 
 ### Example: Mapbox Tiles
 

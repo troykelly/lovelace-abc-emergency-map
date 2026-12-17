@@ -26,6 +26,7 @@ const TILE_PROVIDERS: { value: TileProviderId; label: string }[] = [
   { value: "osm", label: "OpenStreetMap (explicit; usage policy applies)" },
   { value: "cartodb", label: "CartoDB" },
   { value: "mapbox", label: "Mapbox (requires API key)" },
+  { value: "homeassistant", label: "Home Assistant (experimental)" },
   { value: "custom", label: "Custom URL" },
 ];
 
@@ -401,9 +402,12 @@ export class ABCEmergencyMapCardEditor extends LitElement {
             <label class="native-control-label" for="tile-provider">Tile Provider</label>
             <select id="tile-provider" class="native-control" aria-describedby="tile-provider-help"
               @change=${this._tileProviderChanged}>
-              ${TILE_PROVIDERS.map((provider) => html`<option value=${provider.value} ?selected=${(this._config?.tile_provider || "none") === provider.value}>${provider.value === "osm" ? "OpenStreetMap" : provider.label}</option>`)}
+              ${TILE_PROVIDERS.map((provider) => html`<option value=${provider.value} ?selected=${(this._config?.tile_provider || "none") === provider.value}>${provider.value === "osm" ? "OpenStreetMap" : provider.value === "homeassistant" && french(this.hass?.locale) ? "Home Assistant (expérimental)" : provider.label}</option>`)}
             </select>
             <div class="native-control-help" id="tile-provider-help">Select a basemap explicitly. OpenStreetMap use is subject to its usage policy.</div>
+            ${this._config.tile_provider === "homeassistant" ? html`<div class="native-control-help">${french(this.hass?.locale)
+              ? "Expérimental : utilise une API interne de Home Assistant (2026.9 ou version ultérieure). Les tuiles restent claires en mode sombre. Si elles ne sont pas disponibles, seuls les incidents sont affichés."
+              : "Experimental: uses an internal Home Assistant API (2026.9 or later). Tiles stay light in dark mode. Incidents remain visible if tiles are unavailable."}</div>` : nothing}
           </div>
 
           ${this._config.tile_provider === "mapbox"

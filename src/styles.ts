@@ -333,6 +333,46 @@ export const styles = css`
     pointer-events: none;
   }
 
+  /* Experimental provider: warning and retry are outside the map, not over
+     its incidents or controls. The neutral loading chip is noninteractive. */
+  .ha-tile-error {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 12px;
+    border-inline-start: 4px solid var(--warning-color, #a45600);
+    background: var(--card-background-color, #fff);
+    color: var(--primary-text-color, #182630);
+    font-size: 14px;
+  }
+
+  .ha-tile-error span { flex: 1; }
+  .ha-tile-error button {
+    min-height: 44px;
+    color: var(--primary-text-color, #182630);
+    background: var(--card-background-color, #fff);
+    border: 1px solid var(--divider-color, #9aa5ab);
+    border-radius: 4px;
+  }
+  .ha-tile-error button:focus-visible { outline: 2px solid var(--primary-color, #005a9c); outline-offset: 2px; }
+
+  .ha-tile-loading {
+    position: absolute;
+    z-index: 700;
+    left: 8px;
+    bottom: 8px;
+    max-width: calc(100% - 110px);
+    padding: 3px 8px;
+    border: 1px solid var(--divider-color, #9aa5ab);
+    border-radius: 10px;
+    background: var(--card-background-color, #fff);
+    color: var(--primary-text-color, #182630);
+    font-size: 12px;
+    pointer-events: none;
+  }
+  .map-wrapper:has(.ha-tile-loading) > .badge-bottom-left { bottom: 52px; }
+
   /* Neutral, non-live label for a deliberate "no basemap" choice (#133).
      Bottom-left, clear of the top-left controls, bottom-right attribution and popups. */
   .basemap-neutral {
@@ -1594,4 +1634,3 @@ export const styles = css`
   }
 
 `;
-

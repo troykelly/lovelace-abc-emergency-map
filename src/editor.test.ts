@@ -6,7 +6,7 @@
  * name that each element forwards to its own control (aria-label / label),
  * not an IDREF on the host, which would not cross the component shadow root.
  */
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import "./editor";
 import type { ABCEmergencyMapCardEditor } from "./editor";
 import { resolveTileProvider } from "./tile-providers";
@@ -43,7 +43,7 @@ describe("native cross-version provider selector (#131)", () => {
     const select = el.shadowRoot!.querySelector<HTMLSelectElement>("#tile-provider")!;
     expect(select.tagName).toBe("SELECT");
     expect(select.value).toBe("none");
-    expect(Array.from(select.options, (option) => option.value)).toEqual(["none", "osm", "cartodb", "mapbox", "custom"]);
+    expect(Array.from(select.options, (option) => option.value)).toEqual(["none", "osm", "cartodb", "mapbox", "homeassistant", "custom"]);
     expect(select.getAttribute("aria-describedby")).toBe("tile-provider-help");
     expect(el.shadowRoot!.querySelector("#tile-provider-help")?.textContent).toContain("usage policy");
     let count = 0;
@@ -61,6 +61,23 @@ describe("native cross-version provider selector (#131)", () => {
     await restored.updateComplete;
     expect(restored.shadowRoot!.querySelector<HTMLSelectElement>("#tile-provider")!.value).toBe("osm");
     restored.remove();
+    el.remove();
+  });
+
+  it("selects the experimental HA provider explicitly and explains its limits in French", async () => {
+    const el = await mountEditor();
+    (el as unknown as { hass: unknown }).hass = { states: {}, locale: { language: "fr-FR" } };
+    await el.updateComplete;
+    const select = el.shadowRoot!.querySelector<HTMLSelectElement>("#tile-provider")!;
+    expect(select.querySelector('option[value="homeassistant"]')?.textContent).toContain("expérimental");
+    const changed = vi.fn();
+    el.addEventListener("config-changed", changed);
+    select.value = "homeassistant";
+    select.dispatchEvent(new Event("change", { bubbles: true, composed: true }));
+    await el.updateComplete;
+    expect(changed).toHaveBeenCalledTimes(1);
+    expect(changed.mock.calls[0][0].detail.config.tile_provider).toBe("homeassistant");
+    expect(el.shadowRoot!.textContent).toContain("API interne de Home Assistant");
     el.remove();
   });
 });

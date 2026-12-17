@@ -11,6 +11,7 @@ import type {
   TileProviderPreset,
   ABCEmergencyMapCardConfig,
 } from "./types";
+import { HA_RASTER_ATTRIBUTION, HA_RASTER_MAX_ZOOM } from "./ha-raster-layer";
 
 /**
  * OpenStreetMap tiles are an explicit legacy choice only.
@@ -87,6 +88,15 @@ export const TILE_PROVIDERS: Record<
   osm: osmPreset,
   cartodb: cartodbPreset,
   mapbox: mapboxPreset,
+  homeassistant: {
+    name: "Home Assistant (experimental)",
+    requiresApiKey: false,
+    light: {
+      url: "/api/map_tiles/raster/{z}/{x}/{y}.png",
+      attribution: HA_RASTER_ATTRIBUTION,
+      maxZoom: HA_RASTER_MAX_ZOOM,
+    },
+  },
 };
 
 /**
