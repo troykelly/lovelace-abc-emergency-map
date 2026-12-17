@@ -37,10 +37,11 @@ vi.mock("./history-trails", () => ({
 }));
 
 import type { ABCEmergencyMapCard } from "./abc-emergency-map-card";
+import type { TileLayer } from "leaflet";
 
 type Internals = {
   _map: unknown;
-  _tileLayer?: unknown;
+  _tileLayer?: TileLayer;
   _currentTileConfig?: { url: string };
   _updateTileLayer: () => void;
   _updateMapData: () => void;
@@ -123,13 +124,13 @@ describe("ABCEmergencyMapCard tile config applies on setConfig (#124)", () => {
     };
   }
 
-  async function mountCard(extra: Record<string, unknown>): Promise<void> {
+  async function mountCard(extra: Record<string, unknown>, hass = hassFor()): Promise<void> {
     await import("./abc-emergency-map-card");
     card = document.createElement("abc-emergency-map-card") as ABCEmergencyMapCard;
     card.setConfig(baseConfig(extra) as never);
     document.body.appendChild(card);
     internals = card as unknown as Internals;
-    internals.hass = hassFor();
+    internals.hass = hass;
     for (let i = 0; i < 50 && !internals._map; i++) {
       await card.updateComplete;
       await new Promise<void>((resolve) => setTimeout(resolve, 10));
@@ -179,5 +180,93 @@ describe("ABCEmergencyMapCard tile config applies on setConfig (#124)", () => {
     expect(tileLayerCount(internals._map)).toBe(1);
     expect(tileLayerUrls(internals._map)).toEqual(before);
     expect(internals._tileLayer).toBe(layerBefore);
+  });
+
+  describe("Home Assistant tile readiness (#132)", () => {
+    const haProvider = { tile_provider: "homeassistant" };
+    const loadingChip = () => card.shadowRoot!.querySelector(".ha-tile-loading");
+    const errorBanner = () => card.shadowRoot!.querySelector(".ha-tile-error");
+
+    function currentHaTile(): HTMLImageElement {
+      const tile = card.shadowRoot!.querySelector<HTMLImageElement>(
+        'img.leaflet-tile[src*="/api/map_tiles/raster/"]',
+      );
+      expect(tile).not.toBeNull();
+      return tile!;
+    }
+
+    async function mountHaCard() {
+      const hass = hassFor();
+      hass.connection.sendMessagePromise.mockResolvedValue({ token: "test-token" });
+      await mountCard(haProvider, hass);
+      return hass.connection.sendMessagePromise;
+    }
+
+    it("keeps the status visible until a current tile image loads", async () => {
+      await mountHaCard();
+      const tile = currentHaTile();
+      expect(loadingChip()?.getAttribute("role")).toBe("status");
+
+      card.setConfig(baseConfig(haProvider) as never);
+      await card.updateComplete;
+      expect(loadingChip()).not.toBeNull();
+
+      tile.dispatchEvent(new Event("load"));
+      await card.updateComplete;
+      expect(loadingChip()).toBeNull();
+      expect(errorBanner()).toBeNull();
+    });
+
+    it("ignores late events from a removed HA layer after a provider switch", async () => {
+      const send = await mountHaCard();
+      const oldLayer = internals._tileLayer!;
+      const oldTile = currentHaTile();
+
+      card.setConfig(baseConfig({ tile_provider: "osm" }) as never);
+      card.setConfig(baseConfig(haProvider) as never);
+      await vi.waitFor(() => expect(tileLayerUrls(internals._map)[0]).toContain("/api/map_tiles/raster/"));
+      await card.updateComplete;
+      expect(internals._tileLayer).not.toBe(oldLayer);
+
+      const sentBefore = send.mock.calls.length;
+      // Emit a late layer event directly so Leaflet's own image-abort handling
+      // cannot hide a missing guard in the card's event handlers.
+      oldLayer.fire("tileerror", { tile: oldTile });
+      oldLayer.fire("tileload", { tile: oldTile });
+      await card.updateComplete;
+      expect(loadingChip()).not.toBeNull();
+      expect(errorBanner()).toBeNull();
+      expect(send).toHaveBeenCalledTimes(sentBefore);
+
+      currentHaTile().dispatchEvent(new Event("error"));
+      await card.updateComplete;
+      expect(loadingChip()).toBeNull();
+      expect(errorBanner()?.textContent).toContain("Some map tiles could not load.");
+
+      oldLayer.fire("tileload", { tile: oldTile });
+      await card.updateComplete;
+      expect(errorBanner()?.textContent).toContain("Some map tiles could not load.");
+    });
+
+    it("ignores late tile events after a token refresh redraws the same layer", async () => {
+      const send = await mountHaCard();
+      const layer = internals._tileLayer!;
+      const oldTile = currentHaTile();
+
+      send.mockResolvedValue({ token: "refreshed-test-token" });
+      oldTile.dispatchEvent(new Event("error"));
+      await vi.waitFor(() => expect(currentHaTile().src).toContain("token=refreshed-test-token"));
+      await card.updateComplete;
+      expect(internals._tileLayer).toBe(layer);
+      expect(errorBanner()).not.toBeNull();
+
+      layer.fire("tileload", { tile: oldTile });
+      await card.updateComplete;
+      expect(errorBanner()).not.toBeNull();
+
+      currentHaTile().dispatchEvent(new Event("load"));
+      await card.updateComplete;
+      expect(errorBanner()).toBeNull();
+    });
   });
 });

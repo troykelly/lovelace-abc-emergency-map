@@ -38,7 +38,7 @@ import {
   classifyCastError,
   getCastErrorMessage,
 } from "./cast-compat";
-import type { Map as LeafletMap, TileLayer } from "leaflet";
+import type { Map as LeafletMap, TileEvent, TileLayer } from "leaflet";
 
 // The editor loads on demand through the loader (#137).
 import "./editor-loader";
@@ -900,21 +900,22 @@ export class ABCEmergencyMapCard extends LitElement {
     const darkMode = this._isDarkMode();
     const tileConfig = resolveTileProvider(this._config, darkMode);
     if (this._config.tile_provider === "homeassistant") {
-      if (this._currentTileConfig && this._currentTileConfig.url !== tileConfig.url) {
+      if (!this._haTileSession) {
         this._tileLayer?.remove();
         this._tileLayer = undefined;
         this._currentTileConfig = undefined;
       }
-      this._haTileLoading = !this._tileLayer;
       this._startHaTiles(tileConfig);
       return;
     }
+    const wasHaProvider = this._haTileSession !== undefined;
     this._disposeHaTiles();
     this._haTileLoading = false;
     this._haTileError = undefined;
 
     // Skip update if tile config hasn't changed
     if (
+      !wasHaProvider &&
       this._currentTileConfig &&
       this._currentTileConfig.url === tileConfig.url &&
       this._currentTileConfig.attribution === tileConfig.attribution
@@ -942,52 +943,59 @@ export class ABCEmergencyMapCard extends LitElement {
   }
 
   private _startHaTiles(tileConfig: TileProviderConfig): void {
+    if (this._haTileSession) return;
     if (!this.hass?.connection) {
       this._haTileLoading = false;
       this._haTileError = "Home Assistant map tiles require a Home Assistant connection.";
       return;
     }
-    if (!this._haTileSession) {
-      const baseUrl = this.hass.hassUrl();
-      this._haTileSession = new HaTileSession(this.hass.connection, baseUrl.replace(/\/$/, ""));
-      this._haTileRetry = () => {
-        void this._haTileSession?.refresh().catch(() => {
-          if (this._config?.tile_provider === "homeassistant" && !this._haTileSession?.isDisposed()) this._haTileError = "Home Assistant map tiles are not available. Select another tile provider.";
-        });
-      };
-      this._haTileSession.onUrlChange((url) => {
-        if (!this._map || this._config?.tile_provider !== "homeassistant") return;
-        let layer = this._tileLayer as (TileLayer & { setUrl?: (url: string) => void }) | undefined;
-        if (layer && this._currentTileConfig?.url === tileConfig.url && layer.setUrl) {
-          layer.setUrl(url);
-        } else {
-          const next = L.tileLayer(url, { attribution: tileConfig.attribution, maxZoom: tileConfig.maxZoom });
-          let failures = 0;
-          next.on("tileerror", () => {
-            failures++;
-            this._haTileError = "Some map tiles could not load.";
-            if (failures === 1) void this._haTileSession?.refresh().catch(() => undefined);
-          });
-          next.on("tileload", () => {
-            if (failures > 0) failures--;
-            if (failures === 0) this._haTileError = undefined;
-            this._haTileLoading = false;
-          });
-          this._tileLayer?.remove();
-          this._tileLayer = next.addTo(this._map);
-          layer = this._tileLayer as TileLayer & { setUrl?: (url: string) => void };
-        }
-        this._currentTileConfig = { ...tileConfig, url: tileConfig.url };
+    this._haTileLoading = true;
+    this._haTileError = undefined;
+    const baseUrl = this.hass.hassUrl();
+    const session = new HaTileSession(this.hass.connection, baseUrl.replace(/\/$/, ""));
+    this._haTileSession = session;
+    const isCurrentSession = () =>
+      this._haTileSession === session && this._config?.tile_provider === "homeassistant";
+    const showUnavailable = () => {
+      if (!isCurrentSession()) return;
+      this._haTileLoading = false;
+      this._haTileError = "Home Assistant map tiles are not available. Select another tile provider.";
+    };
+    this._haTileRetry = () => {
+      if (isCurrentSession()) void session.refresh().catch(showUnavailable);
+    };
+    session.onUrlChange((url) => {
+      if (!this._map || !isCurrentSession()) return;
+      if (this._tileLayer?.setUrl) {
+        this._tileLayer.setUrl(url);
+        return;
+      }
+
+      const layer = L.tileLayer(url, { attribution: tileConfig.attribution, maxZoom: tileConfig.maxZoom });
+      let failures = 0;
+      // A URL refresh can replace the images without replacing their layer.
+      const isCurrentTile = (tile: HTMLElement) =>
+        isCurrentSession() && this._tileLayer === layer && layer.getContainer()?.contains(tile);
+      layer.on("tileerror", ({ tile }: TileEvent) => {
+        if (!isCurrentTile(tile)) return;
+        failures++;
+        this._haTileLoading = false;
+        this._haTileError = "Some map tiles could not load.";
+        if (failures === 1) void session.refresh().catch(() => undefined);
+      });
+      layer.on("tileload", ({ tile }: TileEvent) => {
+        if (!isCurrentTile(tile)) return;
+        if (failures > 0) failures--;
+        if (failures === 0) this._haTileError = undefined;
         this._haTileLoading = false;
       });
-      const activeSession = this._haTileSession;
-      void activeSession.start().catch(() => {
-        if (this._config?.tile_provider === "homeassistant" && !activeSession.isDisposed()) {
-          this._haTileLoading = false;
-          this._haTileError = "Home Assistant map tiles are not available. Select another tile provider.";
-        }
-      });
-    }
+      const previous = this._tileLayer;
+      this._tileLayer = layer;
+      this._currentTileConfig = tileConfig;
+      previous?.remove();
+      layer.addTo(this._map);
+    });
+    void session.start().catch(showUnavailable);
   }
 
   private _disposeHaTiles(): void {
