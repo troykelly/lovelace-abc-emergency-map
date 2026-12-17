@@ -143,6 +143,18 @@ describe("ABCEmergencyMapCard config deltas on an existing card (#124)", () => {
     expect(card.shadowRoot!.querySelectorAll(".fit-control-button").length).toBe(1);
   });
 
+  it("keeps the French all-control compact without losing the action name (#324)", async () => {
+    await mountCard({ default_zoom: undefined });
+    const manager = internals._boundsManager as unknown as { updateLocale(locale: { language: string }): void };
+    manager.updateLocale({ language: "fr" });
+    const button = card.shadowRoot!.querySelector<HTMLButtonElement>('[data-fit="all"]')!;
+    expect(button.textContent).toBe("Tout");
+    expect(button.title).toBe("Ajuster toutes les entités");
+    expect(button.getAttribute("aria-label")).toBe(`Tout : ${button.title}`);
+    manager.updateLocale({ language: "en" });
+    expect(card.shadowRoot!.querySelector('[data-fit="all"]')?.textContent).toBe("Fit all");
+  });
+
   it("rejects a scalar policy instead of matching substrings (#94)", async () => {
     await mountCard({});
     expect(() => card.setConfig({ ...base, fit_excluded_event_types: "Extreme Heat" } as never)).toThrow("must be a list");

@@ -10,9 +10,10 @@ import type { LovelaceCardConfig } from "custom-card-helpers";
  * - osm: OpenStreetMap (explicit legacy choice; subject to OSMF usage policy)
  * - cartodb: CartoDB/Carto tiles (light/dark variants available)
  * - mapbox: Mapbox tiles (requires API key)
+ * - homeassistant: Experimental same-origin Home Assistant raster tiles
  * - custom: User-provided tile URL template
  */
-export type TileProviderId = "none" | "osm" | "cartodb" | "mapbox" | "custom";
+export type TileProviderId = "none" | "osm" | "cartodb" | "mapbox" | "custom" | "homeassistant";
 
 /**
  * Configuration for a tile provider.

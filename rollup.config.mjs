@@ -2,6 +2,8 @@ import typescript from "@rollup/plugin-typescript";
 import nodeResolve from "@rollup/plugin-node-resolve";
 import commonjs from "@rollup/plugin-commonjs";
 import terser from "@rollup/plugin-terser";
+import { fileURLToPath } from "node:url";
+import { cleanZipChunks } from "./scripts/clean-zip-chunks.mjs";
 import { leafletCssAsString } from "./scripts/leaflet-css-plugin.mjs";
 
 
@@ -9,7 +11,7 @@ const production = !process.env.ROLLUP_WATCH;
 
 const banner = `/* ABC Emergency Map Card - v${process.env.npm_package_version || "0.1.0"} */`;
 
-function makeConfig(output) {
+function makeConfig(output, outputPlugins = []) {
 return {
   input: "src/abc-emergency-map-card.ts",
   output: {
@@ -20,6 +22,7 @@ return {
     sourcemap: true,
     // Banner with version info for debugging
     banner,
+    plugins: outputPlugins,
   },
   plugins: [
     leafletCssAsString(),
@@ -66,5 +69,8 @@ return {
 // Lazy ZIP build: the editor is a separate chunk in dist/zip/ (#137).
 export default [
   makeConfig({ file: "dist/abc-emergency-map-card.js", inlineDynamicImports: true }),
-  makeConfig({ dir: "dist/zip", entryFileNames: "abc-emergency-map-card.js", chunkFileNames: "[name]-[hash].js" }),
+  makeConfig(
+    { dir: "dist/zip", entryFileNames: "abc-emergency-map-card.js", chunkFileNames: "[name]-[hash].js" },
+    production ? [cleanZipChunks(fileURLToPath(new URL(".", import.meta.url)))] : [],
+  ),
 ];

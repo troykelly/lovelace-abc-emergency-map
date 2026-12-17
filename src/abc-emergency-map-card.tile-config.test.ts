@@ -20,6 +20,7 @@ vi.mock("./leaflet-loader", async () => ({
 vi.mock("./zone-renderer", () => ({
   ZoneManager: class {
     updateConfig() {}
+    updateLocale() {}
     updateZones() {}
     destroy() {}
     getZonePositions() {
@@ -37,10 +38,11 @@ vi.mock("./history-trails", () => ({
 }));
 
 import type { ABCEmergencyMapCard } from "./abc-emergency-map-card";
+import type { Coords, Map as LeafletMap, TileLayer } from "leaflet";
 
 type Internals = {
-  _map: unknown;
-  _tileLayer?: unknown;
+  _map: LeafletMap;
+  _tileLayer?: TileLayer;
   _currentTileConfig?: { url: string };
   _updateTileLayer: () => void;
   _updateMapData: () => void;
@@ -71,10 +73,12 @@ function entity(id: string, lat: number, lng: number, geojson: unknown) {
 
 function hassFor() {
   return {
+    hassUrl: (path = "") => `${window.location.origin}${path}`,
     states: {
       "geo_location.fire_a": entity("geo_location.fire_a", -33.5, 150.5, POLYGON),
     },
     connection: {
+      sendMessagePromise: vi.fn().mockRejectedValue(new Error("unsupported")),
       subscribeEvents: () => Promise.resolve(() => {}),
       subscribeMessage: () => Promise.resolve(() => {}),
     },
@@ -121,13 +125,13 @@ describe("ABCEmergencyMapCard tile config applies on setConfig (#124)", () => {
     };
   }
 
-  async function mountCard(extra: Record<string, unknown>): Promise<void> {
+  async function mountCard(extra: Record<string, unknown>, hass = hassFor()): Promise<void> {
     await import("./abc-emergency-map-card");
     card = document.createElement("abc-emergency-map-card") as ABCEmergencyMapCard;
     card.setConfig(baseConfig(extra) as never);
     document.body.appendChild(card);
     internals = card as unknown as Internals;
-    internals.hass = hassFor();
+    internals.hass = hass;
     for (let i = 0; i < 50 && !internals._map; i++) {
       await card.updateComplete;
       await new Promise<void>((resolve) => setTimeout(resolve, 10));
@@ -145,6 +149,7 @@ describe("ABCEmergencyMapCard tile config applies on setConfig (#124)", () => {
   afterEach(() => {
     card?.remove();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
     delete (globalThis as unknown as { L?: unknown }).L;
   });
 
@@ -187,5 +192,272 @@ describe("ABCEmergencyMapCard tile config applies on setConfig (#124)", () => {
     card.setConfig(baseConfig({ tile_provider: "cartodb" }) as never);
     const carto = internals._tileLayer as { options: { referrerPolicy?: unknown } };
     expect(carto.options.referrerPolicy).toBe(false);
+  });
+
+  describe("Home Assistant tile readiness (#132)", () => {
+    const haProvider = { tile_provider: "homeassistant" };
+    const loadingChip = () => card.shadowRoot!.querySelector(".ha-tile-loading");
+    const errorBanner = () => card.shadowRoot!.querySelector(".ha-tile-error");
+    const coordinates = new WeakMap<HTMLImageElement, Coords>();
+
+    beforeEach(async () => {
+      const { TileLayer } = (await import("leaflet")).default;
+      const fire = TileLayer.prototype.fire;
+      vi.spyOn(TileLayer.prototype, "fire").mockImplementation(function (this: TileLayer, type, data, propagate) {
+        if (type === "tileloadstart" && data) coordinates.set(data.tile, data.coords);
+        return fire.call(this, type, data, propagate);
+      });
+      vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
+    });
+
+    function haTiles(): HTMLImageElement[] {
+      if (!tileLayerUrls(internals._map).some((url) => url.includes("/api/map_tiles/raster/"))) return [];
+      return [...card.shadowRoot!.querySelectorAll<HTMLImageElement>("img.leaflet-tile")];
+    }
+
+    function currentHaTile(): HTMLImageElement {
+      expect(haTiles().length).toBeGreaterThan(0);
+      return haTiles()[0];
+    }
+
+    function tilePath(tile: HTMLImageElement) {
+      const { x, y, z } = tileCoords(tile);
+      return `${z}/${x}/${y}`;
+    }
+
+    function tileCoords(tile: HTMLImageElement) {
+      return coordinates.get(tile)!;
+    }
+
+    function sizeMap() {
+      Object.defineProperties(internals._map.getContainer(), {
+        clientWidth: { value: 360, configurable: true },
+        clientHeight: { value: 300, configurable: true },
+      });
+      internals._map.invalidateSize({ pan: false });
+      expect(haTiles().length).toBeGreaterThan(1);
+    }
+
+    function loadTiles(tiles: HTMLImageElement[]) {
+      tiles.forEach((tile) => tile.dispatchEvent(new Event("load")));
+    }
+
+    async function mountHaCard() {
+      const hass = hassFor();
+      hass.connection.sendMessagePromise.mockResolvedValue({ token: "a".repeat(64) });
+      await mountCard(haProvider, hass);
+      await vi.waitFor(() => expect(haTiles().length).toBeGreaterThan(0));
+      return hass.connection.sendMessagePromise;
+    }
+
+    it("does not obtain a token by default or contact a third-party tile host", async () => {
+      const hass = hassFor();
+      await mountCard({}, hass);
+      expect(tileLayerCount(internals._map)).toBe(0);
+      expect(hass.connection.sendMessagePromise).not.toHaveBeenCalled();
+      expect(fetch).not.toHaveBeenCalled();
+    });
+
+    it("uses an HA scoped header with redirects disabled and no token in the tile URL", async () => {
+      await mountHaCard();
+      expect(tileLayerUrls(internals._map)[0]).toBe(`${window.location.origin}/api/map_tiles/raster/{z}/{x}/{y}.png`);
+      expect(fetch).toHaveBeenCalledWith(
+        expect.stringMatching(/\/api\/map_tiles\/raster\/\d+\/\d+\/\d+\.png$/),
+        expect.objectContaining({
+          redirect: "error",
+          mode: "same-origin",
+          credentials: "omit",
+          referrerPolicy: "no-referrer",
+          headers: { "X-Map-Tiles-Token": "a".repeat(64) },
+        }),
+      );
+    });
+
+    it("keeps incidents and reports unsupported HA without installing a fallback layer", async () => {
+      await mountCard({ ...haProvider, show_incident_list: true });
+      await vi.waitFor(() => expect(errorBanner()?.textContent).toContain("No basemap"));
+      expect(card.shadowRoot?.textContent).toContain("geo_location.fire_a");
+      expect(tileLayerCount(internals._map)).toBe(0);
+      expect(fetch).not.toHaveBeenCalled();
+    });
+
+    it("does not obtain a token for a mismatched HA origin", async () => {
+      const hass = { ...hassFor(), hassUrl: (path = "") => `https://other.example${path}` };
+      await mountCard(haProvider, hass);
+      await vi.waitFor(() => expect(errorBanner()?.textContent).toContain("No basemap"));
+      expect(hass.connection.sendMessagePromise).not.toHaveBeenCalled();
+      expect(fetch).not.toHaveBeenCalled();
+    });
+
+    it("retains a light raster across dark mode and localizes fallback without obscuring the map", async () => {
+      await mountHaCard();
+      const original = internals._tileLayer;
+      card.setConfig(baseConfig({ ...haProvider, dark_mode: "dark" }) as never);
+      await card.updateComplete;
+      expect(card.shadowRoot!.querySelector("ha-card")?.classList.contains("theme-dark")).toBe(true);
+      expect(internals._tileLayer).toBe(original);
+
+      const unsupported = { ...hassFor(), locale: { language: "fr-FR" } };
+      internals.hass = unsupported;
+      await vi.waitFor(() => expect(errorBanner()?.textContent).toContain("Aucun fond de carte"));
+      expect(errorBanner()?.closest(".map-wrapper")).toBeNull();
+      expect(tileLayerCount(internals._map)).toBe(0);
+    });
+
+    it("keeps the status visible until all current viewport tile images load", async () => {
+      await mountHaCard();
+      sizeMap();
+      const [first, ...remaining] = haTiles();
+      await vi.waitFor(() => expect(loadingChip()?.getAttribute("role")).toBe("status"));
+
+      card.setConfig(baseConfig(haProvider) as never);
+      await vi.waitFor(() => expect(loadingChip()).not.toBeNull());
+
+      first.dispatchEvent(new Event("load"));
+      await card.updateComplete;
+      expect(loadingChip()).not.toBeNull();
+      loadTiles(remaining);
+      await vi.waitFor(() => expect(loadingChip()).toBeNull());
+      expect(errorBanner()).toBeNull();
+    });
+
+    it("does not wait for a still-pending buffered tile after panning", async () => {
+      await mountHaCard();
+      sizeMap();
+      const original = haTiles();
+      const leftmostX = Math.min(...original.map((tile) => tileCoords(tile).x));
+      const buffered = original.filter((tile) => tileCoords(tile).x === leftmostX);
+
+      internals._map.panBy([256, 0], { animate: false });
+      expect(haTiles()).toContain(buffered[0]);
+      loadTiles(haTiles().filter((tile) => !buffered.includes(tile)));
+      await vi.waitFor(() => expect(loadingChip()).toBeNull());
+      expect(internals._tileLayer!.isLoading()).toBe(true);
+      expect(errorBanner()).toBeNull();
+    });
+
+    it("ignores late events from a removed HA layer after a provider switch", async () => {
+      const send = await mountHaCard();
+      const oldLayer = internals._tileLayer!;
+      const oldTile = currentHaTile();
+      const oldEvent = { tile: oldTile, coords: tileCoords(oldTile) };
+
+      card.setConfig(baseConfig({ tile_provider: "osm" }) as never);
+      card.setConfig(baseConfig(haProvider) as never);
+      await vi.waitFor(() => expect(tileLayerUrls(internals._map)[0]).toContain("/api/map_tiles/raster/"));
+      await vi.waitFor(() => expect(loadingChip()).not.toBeNull());
+      expect(internals._tileLayer).not.toBe(oldLayer);
+
+      const sentBefore = send.mock.calls.length;
+      // Emit a late layer event directly so Leaflet's own image-abort handling
+      // cannot hide a missing guard in the card's event handlers.
+      oldLayer.fire("tileerror", oldEvent);
+      oldLayer.fire("tileload", oldEvent);
+      await card.updateComplete;
+      expect(loadingChip()).not.toBeNull();
+      expect(errorBanner()).toBeNull();
+      expect(send).toHaveBeenCalledTimes(sentBefore);
+
+      currentHaTile().dispatchEvent(new Event("error"));
+      await vi.waitFor(() => expect(errorBanner()?.textContent).toContain("Some map tiles could not load."));
+      expect(loadingChip()).toBeNull();
+
+      oldLayer.fire("tileload", oldEvent);
+      await card.updateComplete;
+      expect(errorBanner()?.textContent).toContain("Some map tiles could not load.");
+    });
+
+    it("ignores late tile events after a token refresh redraws the same layer", async () => {
+      const send = await mountHaCard();
+      sizeMap();
+      const layer = internals._tileLayer!;
+      const oldTile = currentHaTile();
+      const secondOldTile = haTiles()[1];
+      const secondFailedPath = tilePath(secondOldTile);
+      const oldCoords = tileCoords(oldTile);
+
+      send.mockResolvedValue({ token: "b".repeat(64) });
+      oldTile.dispatchEvent(new Event("error"));
+      secondOldTile.dispatchEvent(new Event("error"));
+      await vi.waitFor(() => expect(haTiles()).not.toContain(oldTile));
+      await vi.waitFor(() => expect(haTiles().some((tile) => tilePath(tile) === secondFailedPath)).toBe(true));
+      await card.updateComplete; // Replacement has started, but no replacement tile has completed.
+      expect(internals._tileLayer).toBe(layer);
+      expect(errorBanner()).not.toBeNull();
+
+      layer.fire("tileload", { tile: oldTile, coords: oldCoords });
+      await card.updateComplete;
+      expect(errorBanner()).not.toBeNull();
+
+      loadTiles(haTiles().filter((tile) => tilePath(tile) !== secondFailedPath));
+      await card.updateComplete;
+      expect(errorBanner()).not.toBeNull();
+
+      const pendingReplacement = haTiles().find((tile) => tilePath(tile) === secondFailedPath)!;
+      pendingReplacement.dispatchEvent(new Event("load"));
+      await vi.waitFor(() => expect(errorBanner()).toBeNull());
+      expect(loadingChip()).toBeNull();
+
+      layer.fire("tileerror", { tile: oldTile, coords: oldCoords });
+      await card.updateComplete;
+      expect(errorBanner()).toBeNull();
+      expect(send).toHaveBeenCalledTimes(2);
+    });
+
+    it("ignores retained off-viewport errors, then tracks errors when panned back", async () => {
+      const send = await mountHaCard();
+      sizeMap();
+      const oldTiles = haTiles();
+      const leftmost = oldTiles.reduce((left, tile) =>
+        tileCoords(tile).x < tileCoords(left).x ? tile : left);
+      const sentBefore = send.mock.calls.length;
+
+      internals._map.panBy([256, 0], { animate: false });
+      expect(haTiles()).toContain(leftmost); // Leaflet's keepBuffer retains the tile.
+      leftmost.dispatchEvent(new Event("error"));
+      loadTiles(haTiles().filter((tile) => tile !== leftmost));
+      await vi.waitFor(() => expect(loadingChip()).toBeNull());
+      expect(errorBanner()).toBeNull();
+      expect(send).toHaveBeenCalledTimes(sentBefore);
+
+      internals._map.panBy([-256, 0], { animate: false });
+      await vi.waitFor(() => expect(errorBanner()).not.toBeNull());
+      expect(send).toHaveBeenCalledTimes(sentBefore + 1);
+      await vi.waitFor(() => expect(haTiles()).not.toContain(leftmost));
+      loadTiles(haTiles());
+      await vi.waitFor(() => expect(errorBanner()).toBeNull());
+      expect(loadingChip()).toBeNull();
+    });
+
+    it("keeps a persistent failure visible without an automatic refresh loop, then retries", async () => {
+      const send = await mountHaCard();
+      sizeMap();
+      const sentBefore = send.mock.calls.length;
+      const initial = currentHaTile();
+      initial.dispatchEvent(new Event("error"));
+      await vi.waitFor(() => expect(haTiles()).not.toContain(initial));
+      expect(send).toHaveBeenCalledTimes(sentBefore + 1);
+
+      const failed = currentHaTile();
+      failed.dispatchEvent(new Event("error"));
+      loadTiles(haTiles().filter((tile) => tile !== failed));
+      await vi.waitFor(() => expect(errorBanner()).not.toBeNull());
+      expect(send).toHaveBeenCalledTimes(sentBefore + 1);
+
+      errorBanner()!.querySelector("button")!.click();
+      await vi.waitFor(() => expect(haTiles()).not.toContain(failed));
+      expect(send).toHaveBeenCalledTimes(sentBefore + 2);
+      loadTiles(haTiles());
+      await vi.waitFor(() => expect(errorBanner()).toBeNull());
+      expect(loadingChip()).toBeNull();
+
+      internals._map.zoomIn(1, { animate: false });
+      await vi.waitFor(() => expect(loadingChip()).not.toBeNull());
+      const zoomedTiles = haTiles().filter((tile) => tileCoords(tile).z === internals._map.getZoom());
+      expect(zoomedTiles.length).toBeGreaterThan(1);
+      loadTiles(zoomedTiles);
+      await vi.waitFor(() => expect(loadingChip()).toBeNull());
+      expect(errorBanner()).toBeNull();
+    });
   });
 });

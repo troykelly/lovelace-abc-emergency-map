@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-17
+
+### Added
+
+- An explicit experimental `homeassistant` basemap provider (#132). Uses Home Assistant's internal cached raster tile API over same-origin requests. Shows incidents without a basemap when the API is unavailable. Existing providers and the default `none` are unchanged.
+
 ## [1.2.54] - 2026-12-15
 
 ### Changed
