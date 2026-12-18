@@ -4,7 +4,7 @@
 
 import { describe, it, expect } from "vitest";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, existsSync, chmodSync, utimesSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -65,6 +65,29 @@ describe("release ZIP packaging", () => {
     ]);
   });
 
+  it("produces identical bytes across input timestamps, permissions and time zones (#329)", () => {
+    const fixture = makeFixture();
+    const input = join(fixture, "README.md");
+    function pack(tz: string): Buffer {
+      const out = join(fixture, "release.zip");
+      execFileSync("node", [script, "--root", fixture, "--out", out], { env: { ...process.env, TZ: tz } });
+      return readFileSync(out);
+    }
+    const before = pack("UTC");
+    chmodSync(input, 0o755);
+    utimesSync(input, 1234567890, 1234567890);
+    expect(pack("Australia/Sydney").equals(before)).toBe(true);
+  });
+
+  it("rejects linked inputs without replacing an existing archive (#329)", () => {
+    const fixture = makeFixture();
+    const out = join(fixture, "existing.zip");
+    writeFileSync(out, "previous");
+    symlinkSync(join(fixture, "LICENSE"), join(fixture, "dist", "extra.js"));
+    expect(() => execFileSync("node", [script, "--root", fixture, "--out", out], { stdio: "pipe" })).toThrow();
+    expect(readFileSync(out, "utf8")).toBe("previous");
+  });
+
   it("fails when a required file is missing", () => {
     const fixture = makeFixture();
     execFileSync("rm", [join(fixture, "LICENSE")]);
@@ -101,5 +124,13 @@ describe("release workflow", () => {
 
   it("does not use continue-on-error", () => {
     expect(text).not.toContain("continue-on-error");
+  });
+
+  it("publishes checksums and verifies the tag before packaging (#329)", () => {
+    expect(text).toContain("persist-credentials: false");
+    expect(text).toContain("fail_on_unmatched_files: true");
+    expect(text).toContain("dist/SHA256SUMS");
+    expect(text).toContain("sha256sum -c SHA256SUMS");
+    expect(text).toContain('test "$GITHUB_REF_NAME" = "v$version"');
   });
 });
