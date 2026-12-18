@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-18
+
+### Security
+
+- Refresh Vitest, TypeScript ESLint and the Rollup minifier to remove vulnerable development dependencies from the lockfile (#327). No dashboard configuration changes are needed.
+
 ## [1.3.0] - 2026-12-17
 
 ### Added
