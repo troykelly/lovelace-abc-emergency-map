@@ -12,8 +12,8 @@
  */
 
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, renameSync, rmSync, utimesSync } from "node:fs";
+import { basename, dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const scriptDir = dirname(fileURLToPath(import.meta.url));
@@ -60,13 +60,41 @@ function main() {
     .filter((rel) => !required.includes(rel));
   const inputs = [...new Set([...required, ...chunks])];
 
-  mkdirSync(dirname(out), { recursive: true });
-  rmSync(out, { force: true });
-
-  // -j stores each file at the archive root, without its directory.
-  execFileSync("zip", ["-j", "-q", out, ...inputs.map((rel) => join(root, rel))], {
-    stdio: "inherit",
+  // Normalize copies only. Previously timestamps and local permissions changed
+  // the digest, and a failed zip command destroyed the previous archive.
+  const base = realpathSync(root);
+  const files = inputs.sort().map((rel) => {
+    const source = resolve(base, rel);
+    if (!source.startsWith(base + sep) || realpathSync(source) !== source || !lstatSync(source).isFile()) {
+      throw new Error(`expected a regular release input inside the project: ${rel}`);
+    }
+    return source;
   });
+  if (new Set(files.map((file) => basename(file))).size !== files.length) {
+    throw new Error("duplicate release filenames");
+  }
+  mkdirSync(dirname(out), { recursive: true });
+  const target = join(realpathSync(dirname(out)), basename(out));
+  if (files.includes(target)) throw new Error("output would overwrite a release input");
+  const stage = mkdtempSync(join(dirname(target), ".release-"));
+  try {
+    const copies = files.map((file) => {
+      const copy = join(stage, basename(file));
+      copyFileSync(file, copy);
+      chmodSync(copy, 0o644);
+      const epoch = new Date("2000-01-01T00:00:00Z");
+      utimesSync(copy, epoch, epoch);
+      return copy;
+    });
+    const archive = join(stage, "release.zip");
+    execFileSync("zip", ["-X", "-j", "-q", archive, ...copies], {
+      stdio: "inherit",
+      env: { ...process.env, TZ: "UTC", ZIPOPT: "" },
+    });
+    renameSync(archive, target);
+  } finally {
+    rmSync(stage, { recursive: true, force: true });
+  }
   console.log(`wrote ${out}`);
 }
 

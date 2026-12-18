@@ -54,6 +54,7 @@ Use HACS to update the card until you upgrade to Marketplace. The legacy downloa
 ### Manual installation
 
 1. Download the standalone `abc-emergency-map-card.js` from the [latest release](https://github.com/troykelly/lovelace-abc-emergency-map/releases/latest), not the ZIP or the source archive.
+   To check the download before installing it, save `SHA256SUMS` from the **same release** in the same folder. On Linux, run `sha256sum --check --ignore-missing SHA256SUMS` there and confirm `abc-emergency-map-card.js: OK`. On macOS, compare `shasum -a 256 abc-emergency-map-card.js` with its entry. On Windows, use `Get-FileHash .\abc-emergency-map-card.js -Algorithm SHA256` in PowerShell. If the values differ, do not install the file. These checks detect corrupted downloads, not publisher identity.
 2. Copy it to `www/abc-emergency-map-card.js` inside your Home Assistant configuration directory. Restart Home Assistant if you just created the `www` directory.
 3. Register `/local/abc-emergency-map-card.js` as a **JavaScript module** in **Settings** > **Dashboards** > three-dot menu > **Resources**. Enable Advanced Mode in your profile if you do not see **Resources**.
 4. If you manage resources in YAML, use this entry instead. Merge it into your existing `lovelace` section; do not add a second section:

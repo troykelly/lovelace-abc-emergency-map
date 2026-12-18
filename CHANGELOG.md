@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.2] - 2026-12-18
+
+### Changed
+
+- Publish SHA-256 checksums for manual downloads. Normalize Marketplace ZIP metadata, reject linked inputs, and preserve the previous archive if packaging fails (#329).
+
 ## [1.3.1] - 2026-12-18
 
 ### Security

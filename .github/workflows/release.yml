@@ -16,6 +16,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v6
@@ -27,6 +29,11 @@ jobs:
         with:
           node-version: "20"
           cache: "pnpm"
+
+      - name: Verify release tag matches package
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          test "$GITHUB_REF_NAME" = "v$version"
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -40,18 +47,23 @@ jobs:
       - name: Package Marketplace ZIP
         run: node scripts/package-release-zip.mjs --js-dir dist/zip
 
-      - name: Get version from tag
-        id: version
-        run: echo "version=${GITHUB_REF#refs/tags/v}" >> $GITHUB_OUTPUT
+      - name: Verify ZIP and create download checksums
+        working-directory: dist
+        run: |
+          unzip -tq abc-emergency-map-card.zip
+          sha256sum abc-emergency-map-card.js abc-emergency-map-card.js.map abc-emergency-map-card.zip > SHA256SUMS
+          sha256sum -c SHA256SUMS
 
       - name: Create Release
         uses: softprops/action-gh-release@v3
         with:
-          name: v${{ steps.version.outputs.version }}
+          name: ${{ github.ref_name }}
+          fail_on_unmatched_files: true
           generate_release_notes: true
           files: |
             dist/abc-emergency-map-card.zip
             dist/abc-emergency-map-card.js
             dist/abc-emergency-map-card.js.map
+            dist/SHA256SUMS
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
