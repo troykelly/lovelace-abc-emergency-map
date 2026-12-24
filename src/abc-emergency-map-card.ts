@@ -1062,6 +1062,10 @@ export class ABCEmergencyMapCard extends LitElement {
         "map",
         () => this.updateComplete
       );
+      // The card can leave the page during the awaits above, after its cleanup
+      // has run. A map built now would never be destroyed (#337). The state is
+      // "ready", so connectedCallback builds it if the card returns.
+      if (!this.isConnected) return;
       if (!mapContainer) {
         throw new Error("Map container not found in shadow DOM");
       }
