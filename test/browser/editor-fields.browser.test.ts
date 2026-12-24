@@ -42,6 +42,10 @@ const THEMES: [string, Theme][] = [
   ["faint text (4.5:1)", { ...LIGHT, "--primary-text-color": "#767676", "--secondary-text-color": "#767676" }],
   ["cream", { ...LIGHT, "--dialog": "#fff3d6", "--card-background-color": "#fff3d6", "--primary-text-color": "#3b2a00", "--secondary-text-color": "#6b5520", "--mdc-text-field-fill-color": "#ffe9b0" }],
 ];
+/** Broken theme values: each makes a declaration that uses it invalid, and a var() fallback does not help. */
+const BROKEN: [string, Theme][] = Object.entries({ invalid: "not-a-colour", currentColor: "currentColor", empty: " " })
+  .flatMap(([name, value]) => [["light", LIGHT], ["dark", DARK]].map(([base, theme]): [string, Theme] =>
+    [`${base as string} with ${name} text colour`, { ...(theme as Theme), "--primary-text-color": value }]));
 
 interface Colours { line: number; lineWidth: number; lineStyle: string; ink: number; option: number | null; height: number; outline: string; outlineContrast: number }
 
@@ -60,17 +64,17 @@ const read = (page: Page, selector: string) => page.evaluate((field: string): Co
   };
   const contrast = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
   const dialog = getComputedStyle(document.body).backgroundColor;
-  const under = style.backgroundClip === "padding-box" ? [dialog] : [dialog, style.backgroundColor];
+  const edge = getComputedStyle(element.closest(".native-field") ?? element, element.closest(".native-field") ? "::after" : undefined);
   const option = element.querySelector("option");
   const list = option && getComputedStyle(option);
   return {
-    line: contrast(luminance(...under, style.borderBottomColor), luminance(dialog)),
-    lineWidth: parseFloat(style.borderBottomWidth), lineStyle: style.borderBottomStyle,
+    line: contrast(luminance(dialog, style.backgroundColor, edge.borderBottomColor), luminance(dialog)),
+    lineWidth: parseFloat(edge.borderBottomWidth), lineStyle: edge.borderBottomStyle,
     ink: contrast(luminance(dialog, style.backgroundColor, style.color), luminance(dialog, style.backgroundColor)),
     // The browser draws the open list on white, with the field's fill under the options.
     option: list && contrast(luminance("#ffffff", style.backgroundColor, list.backgroundColor, list.color), luminance("#ffffff", style.backgroundColor, list.backgroundColor)),
     height: element.getBoundingClientRect().height,
-    outline: style.outlineStyle, outlineContrast: contrast(luminance(dialog, style.outlineColor), luminance(dialog)),
+    outline: edge.outlineStyle, outlineContrast: contrast(luminance(dialog, edge.outlineColor), luminance(dialog)),
   };
 }, selector);
 
@@ -103,6 +107,8 @@ describe("editor field boundaries (#351)", () => {
     if (!chromePath) throw new Error("CHROME_PATH must point to Chromium; this browser suite does not skip");
     browser = await launch({ executablePath: chromePath, headless: true, args: ["--no-sandbox", "--disable-gpu"] });
     vite = await createServer({ root: ROOT, configFile: false, appType: "spa", server: { host: "127.0.0.1", port: 0 }, logLevel: "error",
+      // Pre-bundling on a cold cache reloads the page while a test runs.
+      optimizeDeps: { noDiscovery: true },
       plugins: [{ name: "field-browser-fixture", configureServer(server) {
         server.middlewares.use((request, response, next) => {
           if (request.url !== "/") return next();
@@ -122,12 +128,12 @@ describe("editor field boundaries (#351)", () => {
     await vite?.close();
   });
 
-  it.each(THEMES)("has a visible line, readable text and clear states in the %s theme", async (_name, theme) => {
+  it.each([...THEMES, ...BROKEN])("has a visible line, readable text and clear states in the %s theme", async (_name, theme) => {
     const page = await open(theme);
     try {
       const poor: string[] = [];
       const check = (state: string, field: string, seen: Colours, ok: boolean) => {
-        if (!ok) poor.push(`${field} ${state}: line ${seen.line.toFixed(2)}, text ${seen.ink.toFixed(2)}, list ${seen.option?.toFixed(2)}, ${seen.height}px, ${seen.outline} ${seen.outlineContrast.toFixed(2)}`);
+        if (!ok) poor.push(`${field} ${state}: line ${seen.line.toFixed(2)} ${seen.lineWidth}px ${seen.lineStyle}, text ${seen.ink.toFixed(2)}, list ${seen.option?.toFixed(2)}, ${seen.height}px, ${seen.outline} ${seen.outlineContrast.toFixed(2)}`);
       };
       const visible = (seen: Colours) => seen.line >= 3 && seen.lineWidth >= 1 && seen.lineStyle !== "none";
       for (const field of FIELDS) {
@@ -138,12 +144,12 @@ describe("editor field boundaries (#351)", () => {
         const handle = await page.evaluateHandle((selector: string) => document.querySelector("abc-emergency-map-card-editor")!.shadowRoot!.querySelector(selector)!, field);
         await handle.hover();
         const hover = await read(page, field);
-        check("hover", field, hover, visible(hover) && hover.line > rest.line);
+        check("hover", field, hover, visible(hover) && hover.lineWidth > rest.lineWidth);
         await page.mouse.move(0, 0);
 
         await inField(page, field, "focus");
         const focus = await read(page, field);
-        check("focus", field, focus, visible(focus) && focus.line > rest.line && focus.outline === "solid" && focus.outlineContrast >= 3);
+        check("focus", field, focus, visible(focus) && focus.lineWidth > rest.lineWidth && focus.outline === "solid" && focus.outlineContrast >= 3);
 
         await inField(page, field, "disable");
         const disabled = await read(page, field);

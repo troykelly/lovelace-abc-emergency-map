@@ -1402,7 +1402,7 @@ describe("browser contract: the size threshold is readable on every theme (#336)
         document.body.appendChild(loader);
         const find = (root: ParentNode): Element | undefined => {
           for (const element of root.querySelectorAll("*")) {
-            if (element.matches(".number-control")) return element;
+            if (element.matches("#marker_polygon_threshold")) return element;
             const inside = element.shadowRoot && find(element.shadowRoot);
             if (inside) return inside;
           }

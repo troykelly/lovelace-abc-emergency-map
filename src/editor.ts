@@ -114,41 +114,59 @@ export class ABCEmergencyMapCardEditor extends LitElement {
     }
 
     /* Filled, with one line at the bottom, like the Home Assistant fields beside them.
-       The line has the dialog's text colour, because the outline, divider and field
-       line colours of a theme can be too faint, and lies on the dialog, not on the
-       fill: at least 3:1 whatever the fill is (#351). */
+       The line and the focus ring have the dialog's text colour, because the outline,
+       divider and field line colours of a theme can be too faint (#351). When the text
+       colour is not a colour, is empty or is currentColor, they get this element's own
+       colour instead: a grey that is at least 3:1 on light and on dark dialogs. For
+       that, a var() must not be in a shorthand with the width and the style. */
+    .native-field {
+      position: relative;
+      width: 100%;
+    }
+
+    .native-field::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      color: #767676;
+      border-bottom: 1px solid;
+      border-bottom-color: color-mix(in srgb, var(--primary-text-color) 70%, currentColor);
+    }
+
+    .native-field:hover::after,
+    .native-field:focus-within::after {
+      border-bottom-width: 2px;
+      border-bottom-color: var(--primary-text-color);
+    }
+
+    .native-field:focus-within::after {
+      border-radius: 4px 4px 0 0;
+      outline: 2px solid;
+      outline-color: var(--primary-text-color);
+      outline-offset: 2px;
+    }
+
+    .native-field:has(:disabled)::after {
+      border-bottom-style: dotted;
+    }
+
     .native-control {
+      display: block;
       box-sizing: border-box;
       width: 100%;
       height: 56px;
       padding: 0 16px;
       border: 0;
-      border-bottom: 1px solid var(--primary-text-color, #141414);
-      border-bottom-color: color-mix(in srgb, var(--primary-text-color, #141414) 80%, transparent);
       border-radius: 4px 4px 0 0;
+      outline: none;
       /* The ink that belongs to the field fill: a theme can set both. */
       color: var(--mdc-text-field-ink-color, var(--primary-text-color));
       background: var(--mdc-text-field-fill-color, var(--secondary-background-color, #f5f5f5));
-      background-clip: padding-box;
       font: inherit;
     }
 
-    .native-control:hover,
-    .native-control:focus {
-      border-bottom-color: var(--primary-text-color, #141414);
-    }
-
-    .native-control:focus {
-      border-bottom-width: 2px;
-    }
-
-    .native-control:focus-visible {
-      outline: 2px solid var(--primary-text-color, #141414);
-      outline-offset: 2px;
-    }
-
     .native-control:disabled {
-      border-bottom-style: dotted;
       color: var(--mdc-text-field-label-ink-color, var(--secondary-text-color));
       cursor: not-allowed;
     }
@@ -167,12 +185,11 @@ export class ABCEmergencyMapCardEditor extends LitElement {
 
     @supports (color: color(from red srgb-linear clamp(0, (0.5 - r) * 1000000, 1) g b / 1)) {
       .native-control option {
-        --option-ink: rgb(from var(--primary-text-color, #141414) r g b / 1);
         --option-luminance: (0.2126 * r + 0.7152 * g + 0.0722 * b);
         --option-fill: calc(clamp(0, (0.179 - var(--option-luminance)) * 1000000, 1) +
           clamp(0, (var(--option-luminance) - 0.228) * 1000000, 0.0116122));
-        color: var(--option-ink);
-        background: color(from var(--option-ink) srgb-linear var(--option-fill) var(--option-fill) var(--option-fill) / 1);
+        color: rgb(from var(--primary-text-color, #141414) r g b / 1);
+        background: color(from currentColor srgb-linear var(--option-fill) var(--option-fill) var(--option-fill) / 1);
       }
     }
 
@@ -270,11 +287,6 @@ export class ABCEmergencyMapCardEditor extends LitElement {
       overflow: hidden;
       clip-path: inset(50%);
       white-space: nowrap;
-    }
-
-    .number-control {
-      flex: 1;
-      min-width: 0;
     }
 
     .source-help {
@@ -491,10 +503,10 @@ export class ABCEmergencyMapCardEditor extends LitElement {
 
           <div class="form-row">
             <label class="native-control-label" for="tile-provider">${this._t("Tile Provider", "Fournisseur du fond de carte")}</label>
-            <select id="tile-provider" class="native-control" aria-describedby=${tileHelp ? "tile-provider-help" : nothing}
+            <div class="native-field"><select id="tile-provider" class="native-control" aria-describedby=${tileHelp ? "tile-provider-help" : nothing}
               @change=${this._tileProviderChanged}>
               ${TILE_PROVIDERS.map((provider) => html`<option value=${provider.value} ?selected=${(this._config?.tile_provider || "none") === provider.value}>${this._t(provider.en, provider.fr)}</option>`)}
-            </select>
+            </select></div>
             ${tileHelp ? html`<div class="native-control-help" id="tile-provider-help">${tileHelp}</div>` : nothing}
           </div>
 
@@ -803,7 +815,7 @@ export class ABCEmergencyMapCardEditor extends LitElement {
     return html`
       <div class="form-row">
         <label class="native-control-label" for=${configKey}>${label}</label>
-        <input
+        <div class="native-field"><input
           id=${configKey}
           class="native-control"
           type="text"
@@ -817,7 +829,7 @@ export class ABCEmergencyMapCardEditor extends LitElement {
             // The Home Assistant dialog saves on this key press, before the change event.
             if (e.key === "Enter" && !e.isComposing) this._apiKeyChanged(e, configKey);
           }}
-        />
+        /></div>
         <div class="native-control-help" id="${configKey}-help">${help.map((line) => html`<div>${line}</div>`)}</div>
       </div>
     `;
@@ -978,9 +990,9 @@ export class ABCEmergencyMapCardEditor extends LitElement {
           <div class="toggle-description" id="${configKey}-help">${description}</div>
         </div>
         <div class="input-with-unit">
-          <input
+          <div class="native-field"><input
             id=${configKey}
-            class="native-control number-control"
+            class="native-control"
             type="number"
             aria-describedby="${configKey}-help ${configKey}-unit"
             .value=${String(displayValue)}
@@ -989,7 +1001,7 @@ export class ABCEmergencyMapCardEditor extends LitElement {
             step=${step}
             @change=${(e: Event) => this._numberInputChanged(e, configKey)}
             placeholder=${this._t("Disabled", "Désactivé")}
-          />
+          /></div>
           <span class="unit-label" id="${configKey}-unit">${unit}</span>
         </div>
       </div>
