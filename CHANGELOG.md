@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Incident markers have a thin contrasting edge, and a dark symbol on orange and yellow. Over map tiles the edge is a white and a dark line. Incident markers with a picture are now the same size as other markers. The warning colours are unchanged (#336).
 - The incident count has stronger contrast in light and dark themes, with a thin outline over map tiles (#336).
 - Two editor options have clearer names: "Show Warning Levels" is now "Show Warning Areas", and "Show Badge" is now "Show Incident Count". The YAML keys `show_warning_levels` and `show_badge` are unchanged (#336).
+- Build, test and release on Node.js 26 instead of Node.js 20, which is end of life. Building the card from source now needs Node.js 24 or later; using the released files does not need Node.js (#346).
+- Update Rollup from 4.70.2 to 5.1.0 (#342). The built card JavaScript is byte-for-byte unchanged. Source maps are about 4% larger because they now include variable scope information for debuggers.
 
 ### Fixed
 
