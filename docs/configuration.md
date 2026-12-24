@@ -616,7 +616,7 @@ dark_mode: auto
 1. Request a free key at [carto.com/basemaps/apikey](https://carto.com/basemaps/apikey/). You need an e-mail address, not a CARTO account. Personal use is free up to 5 million tiles a month, commercial use up to 1 million.
 2. Put the key in the **CARTO API Key** field of the visual editor, or in `carto_api_key`. A Mapbox key in `api_key` is not used for CARTO.
 
-Without a key the card requests nothing from CARTO. It keeps the incidents on the map and says "CARTO needs an API key. Add it in card settings."
+Without a key the card requests nothing from CARTO. It keeps the incidents on the map and says "Incidents are still shown. CARTO needs an API key. Add it in card settings."
 
 **Who can see the key:** anyone who can open the dashboard, because the browser needs it to load the tiles. Any signed-in Home Assistant user can also read it through the API, even if the dashboard is limited to administrators. This is also true with `!secret`, and for a Mapbox key.
 

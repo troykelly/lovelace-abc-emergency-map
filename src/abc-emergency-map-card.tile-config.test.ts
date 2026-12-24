@@ -211,6 +211,7 @@ describe("ABCEmergencyMapCard tile config applies on setConfig (#124)", () => {
     internals.hass = { ...hass, locale: { language: "fr" } };
     await card.updateComplete;
     await card.updateComplete;
+    // \s+ in message() also replaces the no-break space.
     expect(message()).toBe("Fond de carte indisponible Les incidents restent affichés. CARTO nécessite une clé d’API. Ajoutez-la dans la configuration de la carte.");
 
     card.setConfig(baseConfig({ tile_provider: "cartodb", api_key: "pk.dummy-mapbox", carto_api_key: "dummy-carto" }) as never);
@@ -241,22 +242,22 @@ describe("ABCEmergencyMapCard tile config applies on setConfig (#124)", () => {
   it.each([
     [{ tile_provider: "mapbox", carto_api_key: "dummy-carto" }, false,
       "Incidents are still shown. Mapbox needs an API key. Add it in card settings.",
-      "Les incidents restent affichés. Mapbox nécessite une clé d’API. Ajoutez-la dans la configuration de la carte."],
+      "Les incidents restent affichés. Mapbox nécessite une clé d’API. Ajoutez-la dans la configuration de la\u00a0carte."],
     [{ tile_provider: "mapbox", api_key: "pk.dummy-mapbox" }, true,
-      "Mapbox tiles could not be loaded. Check the API key in card settings.",
-      "Les tuiles Mapbox n’ont pas pu être chargées. Vérifiez la clé d’API dans la configuration de la carte."],
+      "Incidents are still shown. Mapbox tiles could not be loaded. Check the API key in card settings.",
+      "Les incidents restent affichés. Les tuiles Mapbox n’ont pas pu être chargées. Vérifiez la clé d’API dans la configuration de la\u00a0carte."],
     [{ tile_provider: "cartodb", carto_api_key: "dummy-carto" }, true,
-      "CARTO tiles could not be loaded. Check the API key in card settings.",
-      "Les tuiles CARTO n’ont pas pu être chargées. Vérifiez la clé d’API dans la configuration de la carte."],
+      "Incidents are still shown. CARTO tiles could not be loaded. Check the API key in card settings.",
+      "Les incidents restent affichés. Les tuiles CARTO n’ont pas pu être chargées. Vérifiez la clé d’API dans la configuration de la\u00a0carte."],
     [{ tile_provider: "osm" }, true,
-      "The selected tile provider did not respond. Check its access and card settings.",
-      "Le fournisseur n’a pas répondu. Vérifiez l’accès à ce service et la configuration de la carte."],
+      "Incidents are still shown. The selected tile provider did not respond. Check its access and card settings.",
+      "Les incidents restent affichés. Le fournisseur de tuiles n’a pas répondu. Vérifiez votre accès à ce fournisseur et la configuration de la\u00a0carte."],
     [{ tile_provider: "custom" }, false,
-      "The custom provider needs a valid tile URL in card settings.",
-      "Le fournisseur personnalisé nécessite une URL de tuiles valide. Saisissez-la dans la configuration de la carte."],
+      "Incidents are still shown. The custom provider needs a valid tile URL in card settings.",
+      "Les incidents restent affichés. Le fournisseur personnalisé nécessite une URL de tuiles valide, à saisir dans la configuration de la\u00a0carte."],
     [{ tile_provider: "nope" }, false,
-      "The tile provider is not recognized. Choose a supported provider in card settings.",
-      "Fournisseur non reconnu. Choisissez un fournisseur pris en charge dans la configuration de la carte."],
+      "Incidents are still shown. The tile provider is not recognized. Choose a supported provider in card settings.",
+      "Les incidents restent affichés. Fournisseur non reconnu. Choisissez un fournisseur pris en charge dans la configuration de la\u00a0carte."],
   ])("explains the problem of %j in both languages (#351)", async (config, fails, english, french) => {
     const hass = { ...hassFor(), locale: { language: "en" } };
     await mountCard(config, hass as never);
@@ -268,6 +269,19 @@ describe("ABCEmergencyMapCard tile config applies on setConfig (#124)", () => {
     await card.updateComplete;
     await card.updateComplete;
     expect(message()).toBe(french);
+  });
+
+  it.each([
+    ["en", "Basemap unavailable: Incidents"],
+    ["fr", "Fond de carte indisponible\u00a0: Les incidents"],
+  ])("separates the title from the text once in the one-line Sections notice (%s, #351)", async (language, start) => {
+    await mountCard({ tile_provider: "cartodb" }, { ...hassFor(), locale: { language } } as never);
+    const text = () => card.shadowRoot!.querySelector("[data-testid=basemap-live]")!.textContent!.replace(/[ \n]+/g, " ").trim();
+    expect(text()).not.toContain(":");
+    (card as unknown as { layout: string }).layout = "grid";
+    await card.updateComplete;
+    expect(text().startsWith(start)).toBe(true);
+    expect(text().match(/:/g)).toHaveLength(1);
   });
 
   it("announces the notice once, in a live region that exists before it, and not on state updates (#351)", async () => {

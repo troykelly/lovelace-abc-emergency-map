@@ -130,7 +130,7 @@ describe("basemap key request rules (#351)", () => {
   it("stops after a refused key, names CARTO and keeps the incident, without the key in the page text", async () => {
     const { page, external } = await open({ tile_provider: "cartodb", carto_api_key: CARTO }, { status: 403 });
     try {
-      expect(await notice(page)).toBe("CARTO tiles could not be loaded. Check the API key in card settings.");
+      expect(await notice(page)).toBe("Incidents are still shown. CARTO tiles could not be loaded. Check the API key in card settings.");
       expect(await markers(page)).toBe(1);
       const before = external.length;
       await page.evaluate(() => { const card = document.querySelector("abc-emergency-map-card") as HTMLElement & { hass: object }; card.hass = { ...card.hass }; });

@@ -113,21 +113,67 @@ export class ABCEmergencyMapCardEditor extends LitElement {
       width: 100%;
     }
 
+    /* Filled, with one line at the bottom, like the Home Assistant fields beside them.
+       The line has the dialog's text colour, because the outline, divider and field
+       line colours of a theme can be too faint, and lies on the dialog, not on the
+       fill: at least 3:1 whatever the fill is (#351). */
     .native-control {
       box-sizing: border-box;
       width: 100%;
-      min-height: 40px;
-      padding: 8px 12px;
-      border: 1px solid var(--outline-color, #777);
-      border-radius: 4px;
-      color: var(--primary-text-color);
-      background: var(--card-background-color, #fff);
+      height: 56px;
+      padding: 0 16px;
+      border: 0;
+      border-bottom: 1px solid var(--primary-text-color, #141414);
+      border-bottom-color: color-mix(in srgb, var(--primary-text-color, #141414) 80%, transparent);
+      border-radius: 4px 4px 0 0;
+      /* The ink that belongs to the field fill: a theme can set both. */
+      color: var(--mdc-text-field-ink-color, var(--primary-text-color));
+      background: var(--mdc-text-field-fill-color, var(--secondary-background-color, #f5f5f5));
+      background-clip: padding-box;
       font: inherit;
     }
 
+    .native-control:hover,
+    .native-control:focus {
+      border-bottom-color: var(--primary-text-color, #141414);
+    }
+
+    .native-control:focus {
+      border-bottom-width: 2px;
+    }
+
     .native-control:focus-visible {
-      outline: 2px solid var(--primary-color, #03a9f4);
+      outline: 2px solid var(--primary-text-color, #141414);
       outline-offset: 2px;
+    }
+
+    .native-control:disabled {
+      border-bottom-style: dotted;
+      color: var(--mdc-text-field-label-ink-color, var(--secondary-text-color));
+      cursor: not-allowed;
+    }
+
+    .native-control::placeholder {
+      color: var(--mdc-text-field-label-ink-color, var(--secondary-text-color));
+      opacity: 1;
+    }
+
+    /* The open list is not on the dialog, so a translucent theme colour cannot fill it.
+       Its fill is computed from the text colour, as for the incident count (#336). */
+    .native-control option {
+      color: CanvasText;
+      background: Canvas;
+    }
+
+    @supports (color: color(from red srgb-linear clamp(0, (0.5 - r) * 1000000, 1) g b / 1)) {
+      .native-control option {
+        --option-ink: rgb(from var(--primary-text-color, #141414) r g b / 1);
+        --option-luminance: (0.2126 * r + 0.7152 * g + 0.0722 * b);
+        --option-fill: calc(clamp(0, (0.179 - var(--option-luminance)) * 1000000, 1) +
+          clamp(0, (var(--option-luminance) - 0.228) * 1000000, 0.0116122));
+        color: var(--option-ink);
+        background: color(from var(--option-ink) srgb-linear var(--option-fill) var(--option-fill) var(--option-fill) / 1);
+      }
     }
 
     .native-control-label {
@@ -228,27 +274,7 @@ export class ABCEmergencyMapCardEditor extends LitElement {
 
     .number-control {
       flex: 1;
-      box-sizing: border-box;
       min-width: 0;
-      height: 56px;
-      padding: 0 16px;
-      border: 0;
-      border-bottom: 1px solid var(--mdc-text-field-idle-line-color, #777);
-      border-radius: 4px 4px 0 0;
-      /* The ink that belongs to the field fill: a theme can set both. */
-      color: var(--mdc-text-field-ink-color, var(--primary-text-color));
-      background: var(--mdc-text-field-fill-color, var(--secondary-background-color, #f5f5f5));
-      font: inherit;
-    }
-
-    .number-control::placeholder {
-      color: var(--mdc-text-field-label-ink-color, var(--secondary-text-color));
-      opacity: 1;
-    }
-
-    .number-control:focus-visible {
-      outline: 2px solid var(--primary-color, #03a9f4);
-      outline-offset: 2px;
     }
 
     .source-help {
@@ -954,7 +980,7 @@ export class ABCEmergencyMapCardEditor extends LitElement {
         <div class="input-with-unit">
           <input
             id=${configKey}
-            class="number-control"
+            class="native-control number-control"
             type="number"
             aria-describedby="${configKey}-help ${configKey}-unit"
             .value=${String(displayValue)}

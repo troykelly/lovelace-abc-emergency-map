@@ -308,10 +308,10 @@ export class ABCEmergencyMapCard extends LitElement {
           ? html`<div class="fit-control-explanation">Local view excludes ${this._config.fit_excluded_event_types.join(", ")} from camera fit, not from the map or list.</div>`
           : ""}
         ${this._renderHaBasemapWarning()}
-        <!-- The live region stays; only a new or changed notice is announced (#351). -->
+        <!-- The live region stays; only a new or changed notice is announced. In Sections the title and the text share a line (#351). -->
         <div role="status" aria-live="polite" data-testid="basemap-live">${this._basemapMessage && this._loadingState === "ready"
           ? html`<div class="basemap-status" data-testid="basemap-status">
-              <strong><ha-icon aria-hidden="true" icon="mdi:alert-circle-outline"></ha-icon> ${french(this.hass?.locale) ? "Fond de carte indisponible" : "Basemap unavailable"}</strong>
+              <strong><ha-icon aria-hidden="true" icon="mdi:alert-circle-outline"></ha-icon> ${french(this.hass?.locale) ? "Fond de carte indisponible" : "Basemap unavailable"}${this.layout === "grid" ? french(this.hass?.locale) ? "\u00a0:" : ":" : ""}</strong>
               <span>${this._basemapMessage}</span>
             </div>`
           : ""}</div>
@@ -1325,26 +1325,32 @@ export class ABCEmergencyMapCard extends LitElement {
 
   /** Text for a basemap that is not shown. It never contains a URL or a key. */
   private _basemapProblem(issue?: TileProviderConfig["issue"]): string {
-    const fr = french(this.hass?.locale);
+    return french(this.hass?.locale)
+      ? `Les incidents restent affichés. ${this._basemapCause(true, issue)} la configuration de la\u00a0carte.`
+      : `Incidents are still shown. ${this._basemapCause(false, issue)} card settings.`;
+  }
+
+  /** What is wrong and what to do, up to the name of the place to do it. */
+  private _basemapCause(fr: boolean, issue?: TileProviderConfig["issue"]): string {
     const preset = TILE_PROVIDERS[this._config?.tile_provider as keyof typeof TILE_PROVIDERS] as TileProviderPreset | undefined;
     if (issue === "missing-key") {
-      return fr ? `Les incidents restent affichés. ${preset?.name} nécessite une clé d’API. Ajoutez-la dans la configuration de la carte.`
-        : `Incidents are still shown. ${preset?.name} needs an API key. Add it in card settings.`;
+      return fr ? `${preset?.name} nécessite une clé d’API. Ajoutez-la dans`
+        : `${preset?.name} needs an API key. Add it in`;
     }
     if (issue === "missing-url") {
-      return fr ? "Le fournisseur personnalisé nécessite une URL de tuiles valide. Saisissez-la dans la configuration de la carte."
-        : "The custom provider needs a valid tile URL in card settings.";
+      return fr ? "Le fournisseur personnalisé nécessite une URL de tuiles valide, à saisir dans"
+        : "The custom provider needs a valid tile URL in";
     }
     if (issue === "unknown") {
-      return fr ? "Fournisseur non reconnu. Choisissez un fournisseur pris en charge dans la configuration de la carte."
-        : "The tile provider is not recognized. Choose a supported provider in card settings.";
+      return fr ? "Fournisseur non reconnu. Choisissez un fournisseur pris en charge dans"
+        : "The tile provider is not recognized. Choose a supported provider in";
     }
     if (preset?.apiKeyOption) {
-      return fr ? `Les tuiles ${preset.name} n’ont pas pu être chargées. Vérifiez la clé d’API dans la configuration de la carte.`
-        : `${preset.name} tiles could not be loaded. Check the API key in card settings.`;
+      return fr ? `Les tuiles ${preset.name} n’ont pas pu être chargées. Vérifiez la clé d’API dans`
+        : `${preset.name} tiles could not be loaded. Check the API key in`;
     }
-    return fr ? "Le fournisseur n’a pas répondu. Vérifiez l’accès à ce service et la configuration de la carte."
-      : "The selected tile provider did not respond. Check its access and card settings.";
+    return fr ? "Le fournisseur de tuiles n’a pas répondu. Vérifiez votre accès à ce fournisseur et"
+      : "The selected tile provider did not respond. Check its access and";
   }
 
   private _startHaBasemap(map: LeafletMap): void {
