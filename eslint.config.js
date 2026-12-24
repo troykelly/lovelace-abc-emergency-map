@@ -7,7 +7,7 @@ export default tseslint.config(
   ...tseslint.configs.recommended,
   eslintConfigPrettier,
   {
-    files: ["src/**/*.ts"],
+    files: ["src/**/*.ts", "test/**/*.ts", "vitest*.config.ts"],
     languageOptions: {
       parserOptions: {
         project: ["./tsconfig.browser.json", "./tsconfig.test.json"],

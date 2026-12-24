@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Build, test and release on Node.js 26 instead of Node.js 20, which is end of life. Building the card from source now needs Node.js 24 or later; using the released files does not need Node.js (#346).
 - Update Rollup from 4.70.2 to 5.1.0 (#342). The built card JavaScript is byte-for-byte unchanged. Source maps are about 4% larger because they now include variable scope information for debuggers.
 - Type-check the browser source without Node.js types, so Node globals and newer built-ins fail the check (#350). No change to the built card.
+- Type-check and lint the browser contract tests and Vitest configs (#354). No change to the built card.
 
 ### Fixed
 
