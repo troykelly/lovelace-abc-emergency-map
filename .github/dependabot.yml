@@ -26,6 +26,7 @@ updates:
           - "@types/*"
           - "@rollup/*"
           - "@typescript-eslint/*"
+          - "typescript-eslint"
           - "eslint*"
           - "prettier"
           - "typescript"
