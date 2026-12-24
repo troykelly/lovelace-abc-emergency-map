@@ -166,6 +166,11 @@ export class ABCEmergencyMapCardEditor extends LitElement {
       font: inherit;
     }
 
+    /* Chromium indents the text of a list by 4px. */
+    select.native-control {
+      padding-inline: 12px;
+    }
+
     .native-control:disabled {
       color: var(--mdc-text-field-label-ink-color, var(--secondary-text-color));
       cursor: not-allowed;

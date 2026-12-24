@@ -1383,13 +1383,30 @@ function t(t,e,i,n){var o,s=arguments.length,r=s<3?e:null===n?n=Object.getOwnPro
     min-height: 200px;
   }
 
-  /* Five assigned rows also hold the basemap notice: its title runs in, and the
-     map keeps the height that its controls need (#351). */
+  /* Five assigned rows also hold the basemap notice, with up to four lines in
+     French: its title runs in, the lines are closer, and the map keeps the height
+     that its controls need (#351). */
   :host([layout="grid"]) .basemap-status {
     display: block;
     margin-block: 0;
     font-size: 13px;
-    line-height: 1.3;
+    line-height: 1.2;
+  }
+
+  :host([layout="grid"]) ha-card:has(.basemap-status) .basemap-status {
+    padding-block: 1px;
+  }
+
+  /* Not taller than its line. */
+  :host([layout="grid"]) .basemap-status ha-icon {
+    --mdc-icon-size: 15px;
+    display: inline-flex;
+    height: 15px;
+    vertical-align: text-bottom;
+  }
+
+  :host([layout="grid"]) ha-card:has(.basemap-status) .source-status {
+    padding-block: 2px;
   }
 
   :host([layout="grid"]) ha-card:has(.basemap-status) .map-wrapper {
@@ -2024,6 +2041,11 @@ function t(t,e,i,n){var o,s=arguments.length,r=s<3?e:null===n?n=Object.getOwnPro
       color: var(--mdc-text-field-ink-color, var(--primary-text-color));
       background: var(--mdc-text-field-fill-color, var(--secondary-background-color, #f5f5f5));
       font: inherit;
+    }
+
+    /* Chromium indents the text of a list by 4px. */
+    select.native-control {
+      padding-inline: 12px;
     }
 
     .native-control:disabled {

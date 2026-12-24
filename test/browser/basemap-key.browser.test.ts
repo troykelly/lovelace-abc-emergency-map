@@ -45,7 +45,7 @@ afterAll(async () => {
 interface Request { url: URL; referer?: string }
 interface Opened { page: Page; external: Request[]; console: string[] }
 
-async function open(config: Record<string, unknown>, { status = 200, layout = "", height = 0, width = 360 } = {}): Promise<Opened> {
+async function open(config: Record<string, unknown>, { status = 200, layout = "", height = 0, width = 360, language = "en" } = {}): Promise<Opened> {
   const page = await browser.newPage();
   const external: Request[] = [];
   const lines: string[] = [];
@@ -60,7 +60,7 @@ async function open(config: Record<string, unknown>, { status = 200, layout = ""
   });
   await page.goto(`${base}/lovelace/secret-path`);
   await page.addScriptTag({ url: `${base}/card.js`, type: "module" });
-  await page.evaluate((cardConfig, cardLayout, cardHeight, cardWidth) => {
+  await page.evaluate((cardConfig, cardLayout, cardHeight, cardWidth, cardLanguage) => {
     const box = document.createElement("div");
     box.style.width = `${cardWidth}px`;
     if (cardHeight) box.style.height = `${cardHeight}px`;
@@ -69,12 +69,12 @@ async function open(config: Record<string, unknown>, { status = 200, layout = ""
     card.setConfig({ type: "custom:abc-emergency-map-card", title: "Emergency", entities: ["geo_location.fire"], default_zoom: 10, dark_mode: "light", ...cardConfig });
     box.append(card);
     document.body.append(box);
-    card.hass = { locale: { language: "en" }, states: { "geo_location.fire": {
+    card.hass = { locale: { language: cardLanguage }, states: { "geo_location.fire": {
       entity_id: "geo_location.fire", state: "12", attributes: { friendly_name: "Fire", latitude: -33.5, longitude: 150.5, source: "ABC Emergency", alert_level: "extreme" },
       last_changed: "2026-01-01T00:00:00Z", last_updated: "2026-01-01T00:00:00Z", context: { id: "fixture" },
     } }, connection: { subscribeEvents: () => Promise.resolve(() => {}), subscribeMessage: () => Promise.resolve(() => {}) } };
-  }, config, layout, height, width);
-  await page.addStyleTag({ content: "body{margin:0} ha-card{display:block}" });
+  }, config, layout, height, width, language);
+  await page.addStyleTag({ content: "body{margin:0;font:14px/20px Roboto,Arial,sans-serif} ha-card{display:block;box-sizing:border-box;border:1px solid}" });
   await page.waitForFunction(() => !!document.querySelector("abc-emergency-map-card")?.shadowRoot?.querySelector(".leaflet-marker-icon"), { timeout: 20000 });
   await page.waitForNetworkIdle({ idleTime: 500 });
   return { page, external, console: lines };
@@ -139,9 +139,14 @@ describe("basemap key request rules (#351)", () => {
     } finally { await page.close(); }
   });
 
-  it.each([["grid", 312, 320], ["grid", 312, 360], ["grid", 376, 500], ["panel", 584, 320], ["panel", 844, 1224]])(
-    "fits the notice in a fixed %s card of %ipx height and %ipx width", async (layout, height, width) => {
-      const { page } = await open({ tile_provider: "cartodb" }, { layout, height, width });
+  it.each([
+    ["grid", 312, 320, "en", "cartodb"], ["grid", 312, 360, "en", "cartodb"], ["grid", 376, 500, "en", "cartodb"],
+    // The longest texts: four lines on a phone, three on a desktop section.
+    ["grid", 312, 304, "fr", "custom"], ["grid", 312, 344, "fr", "custom"], ["grid", 312, 500, "fr", "custom"], ["grid", 312, 304, "fr", "nope"],
+    ["panel", 584, 320, "fr", "custom"], ["panel", 844, 1224, "en", "cartodb"],
+  ])(
+    "fits the notice in a fixed %s card of %ipx height and %ipx width (%s, %s)", async (layout, height, width, language, tile_provider) => {
+      const { page } = await open({ tile_provider, native_geo_location_sources: ["ABC Emergency"] }, { layout, height, width, language });
       try {
         const box = await page.evaluate(() => {
           const shadow = document.querySelector("abc-emergency-map-card")!.shadowRoot!;
@@ -149,6 +154,7 @@ describe("basemap key request rules (#351)", () => {
           const card = shadow.querySelector("ha-card")!;
           return { over: card.scrollHeight - card.clientHeight, card: rect("ha-card"), map: rect(".map-wrapper"), notice: rect(".basemap-status"), fit: rect(".fit-control"), attribution: rect(".leaflet-control-attribution") };
         });
+        expect(await page.evaluate(() => !!document.querySelector("abc-emergency-map-card")!.shadowRoot!.querySelector(".source-status"))).toBe(true);
         expect(box.over).toBe(0);
         expect(box.map.height).toBeGreaterThanOrEqual(176);
         expect(box.notice.bottom).toBeLessThanOrEqual(box.map.top + 0.5);

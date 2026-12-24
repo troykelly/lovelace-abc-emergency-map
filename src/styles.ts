@@ -1389,13 +1389,30 @@ export const styles = css`
     min-height: 200px;
   }
 
-  /* Five assigned rows also hold the basemap notice: its title runs in, and the
-     map keeps the height that its controls need (#351). */
+  /* Five assigned rows also hold the basemap notice, with up to four lines in
+     French: its title runs in, the lines are closer, and the map keeps the height
+     that its controls need (#351). */
   :host([layout="grid"]) .basemap-status {
     display: block;
     margin-block: 0;
     font-size: 13px;
-    line-height: 1.3;
+    line-height: 1.2;
+  }
+
+  :host([layout="grid"]) ha-card:has(.basemap-status) .basemap-status {
+    padding-block: 1px;
+  }
+
+  /* Not taller than its line. */
+  :host([layout="grid"]) .basemap-status ha-icon {
+    --mdc-icon-size: 15px;
+    display: inline-flex;
+    height: 15px;
+    vertical-align: text-bottom;
+  }
+
+  :host([layout="grid"]) ha-card:has(.basemap-status) .source-status {
+    padding-block: 2px;
   }
 
   :host([layout="grid"]) ha-card:has(.basemap-status) .map-wrapper {
