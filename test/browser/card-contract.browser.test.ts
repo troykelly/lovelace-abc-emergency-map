@@ -417,7 +417,7 @@ describe("browser contract: handoff survives a timestamp-only refresh (#139)", (
       const refresh = (lat: number, updated: string) =>
         page.evaluate(
           (la: number, ts: string) => {
-            const card = document.querySelector("abc-emergency-map-card") as HTMLElement & { hass: { states: Record<string, any> } };
+            const card = document.querySelector("abc-emergency-map-card") as HTMLElement & { hass: { states: Record<string, { attributes: object }> } };
             const prev = card.hass.states["person.alex"];
             const next = { ...prev, last_updated: ts, attributes: { ...prev.attributes, latitude: la } };
             for (const cb of (window as unknown as { __stateCbs?: Array<(e: unknown) => void> }).__stateCbs ?? []) {
@@ -525,7 +525,7 @@ describe("browser contract: first open on a short card (#298)", () => {
         });
       const open = async () => {
         await page.evaluate((mode: string) => {
-          const card = document.querySelector("abc-emergency-map-card") as HTMLElement & { _map: any };
+          const card = document.querySelector("abc-emergency-map-card") as unknown as HTMLElement & { _map: import("leaflet").Map };
           card._map.closePopup();
           card._map.setView([-33.55, 150.55], 10, { animate: false });
           const marker = card.shadowRoot!.querySelector<HTMLElement>('.entity-marker[aria-label^="Synthetic Phone"]')!;
@@ -705,7 +705,6 @@ async function focusState(page: Page) {
       return !!at && target.contains(at);
     };
     const map = root.querySelector(".map-container")!.getBoundingClientRect();
-    const b = el?.getBoundingClientRect();
     const popup = root.querySelector(".leaflet-popup-content-wrapper")?.getBoundingClientRect();
     const control = root.querySelector<HTMLElement>(".focus-selection");
     const c = control?.getBoundingClientRect();

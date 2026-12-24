@@ -214,7 +214,7 @@ Before submitting:
 ### TypeScript
 
 - Use TypeScript strict mode
-- Browser source has no Node.js types (`tsconfig.browser.json`); only test files get them (`tsconfig.test.json`). Check types with `pnpm run typecheck`; a bare `tsc` checks nothing
+- Browser source has no Node.js types (`tsconfig.browser.json`); only tests and the Vitest configs get them (`tsconfig.test.json`). Check types with `pnpm run typecheck`; a bare `tsc` checks nothing
 - Prefer interfaces over type aliases for objects
 - Use meaningful variable and function names
 - Add JSDoc comments for public APIs
