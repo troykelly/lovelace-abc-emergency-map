@@ -5,12 +5,11 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { launch, type Browser } from "puppeteer-core";
 import { fileURLToPath } from "node:url";
-import { createServer as createHttpServer } from "node:http";
-import { createViteServer as createServer, type ViteDevServer } from "vitest/node";
+import { createViteServer as createServer, type Vite } from "vitest/node";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 let browser: Browser;
-let vite: ViteDevServer;
+let vite: Vite.ViteDevServer;
 let origin: string;
 
 describe("native provider selector in Chromium (#131)", () => {
@@ -43,7 +42,7 @@ describe("native provider selector in Chromium (#131)", () => {
     await page.goto(origin);
     await page.addScriptTag({ type: "module", url: `${origin}/src/editor.ts` });
     await page.evaluate(async () => {
-      const editor = document.createElement("abc-emergency-map-card-editor") as HTMLElement & { hass: unknown; setConfig(config: unknown): void; updateComplete: Promise<void> };
+      const editor = document.createElement("abc-emergency-map-card-editor") as HTMLElement & { hass: unknown; setConfig(config: unknown): void; updateComplete: Promise<boolean> };
       editor.hass = { states: {} };
       editor.setConfig({ type: "custom:abc-emergency-map-card" });
       document.body.append(editor);
