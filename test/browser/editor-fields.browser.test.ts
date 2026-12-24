@@ -101,32 +101,35 @@ const inField = (page: Page, selector: string, action: "focus" | "disable") => p
   else element.disabled = true;
 }, selector, action);
 
-describe("editor field boundaries (#351)", () => {
-  beforeAll(async () => {
-    const chromePath = process.env.CHROME_PATH;
-    if (!chromePath) throw new Error("CHROME_PATH must point to Chromium; this browser suite does not skip");
-    browser = await launch({ executablePath: chromePath, headless: true, args: ["--no-sandbox", "--disable-gpu"] });
-    vite = await createServer({ root: ROOT, configFile: false, appType: "spa", server: { host: "127.0.0.1", port: 0 }, logLevel: "error",
-      // Pre-bundling on a cold cache reloads the page while a test runs.
-      optimizeDeps: { noDiscovery: true },
-      plugins: [{ name: "field-browser-fixture", configureServer(server) {
-        server.middlewares.use((request, response, next) => {
-          if (request.url !== "/") return next();
-          response.setHeader("Content-Type", "text/html");
-          response.end("<!doctype html><html><body></body></html>");
-        });
-      } }],
-    });
-    await vite.listen();
-    const address = vite.httpServer?.address();
-    if (!address || typeof address === "string") throw new Error("Vite server did not expose a TCP address");
-    origin = `http://127.0.0.1:${address.port}`;
-  }, 60000);
-
-  afterAll(async () => {
-    await browser?.close();
-    await vite?.close();
+async function start(): Promise<void> {
+  const chromePath = process.env.CHROME_PATH;
+  if (!chromePath) throw new Error("CHROME_PATH must point to Chromium; this browser suite does not skip");
+  browser = await launch({ executablePath: chromePath, headless: true, args: ["--no-sandbox", "--disable-gpu"] });
+  vite = await createServer({ root: ROOT, configFile: false, appType: "spa", server: { host: "127.0.0.1", port: 0 }, logLevel: "error",
+    // Pre-bundling on a cold cache reloads the page while a test runs.
+    optimizeDeps: { noDiscovery: true },
+    plugins: [{ name: "field-browser-fixture", configureServer(server) {
+      server.middlewares.use((request, response, next) => {
+        if (request.url !== "/") return next();
+        response.setHeader("Content-Type", "text/html");
+        response.end("<!doctype html><html><body></body></html>");
+      });
+    } }],
   });
+  await vite.listen();
+  const address = vite.httpServer?.address();
+  if (!address || typeof address === "string") throw new Error("Vite server did not expose a TCP address");
+  origin = `http://127.0.0.1:${address.port}`;
+}
+
+async function stop(): Promise<void> {
+  await browser?.close();
+  await vite?.close();
+}
+
+describe("editor field boundaries (#351)", () => {
+  beforeAll(start, 60000);
+  afterAll(stop);
 
   it.each([...THEMES, ...BROKEN])("has a visible line, readable text and clear states in the %s theme", async (_name, theme) => {
     const page = await open(theme);
@@ -155,6 +158,100 @@ describe("editor field boundaries (#351)", () => {
         const disabled = await read(page, field);
         check("disabled", field, disabled, visible(disabled) && disabled.lineStyle !== rest.lineStyle);
       }
+      expect(poor).toEqual([]);
+    } finally {
+      await page.close();
+    }
+  });
+});
+
+/** Text colours for the colour fields (#348): a value that is not a colour, or one that is (almost) invisible. */
+const TEXT: [string, string | undefined][] = [
+  ["the default", undefined], ["an invalid", "not-a-colour"], ["an empty", " "], ["a currentColor", "currentColor"],
+  ["a transparent", "transparent"], ["a 10% alpha", "rgba(128, 128, 128, 0.1)"],
+];
+const RING_THEMES = TEXT.flatMap(([name, value]) => [["light", LIGHT], ["dark", DARK]].map(([base, theme]): [string, Theme] => [
+  `${base as string} with ${name} text colour`,
+  { ...(theme as Theme), ...(value === undefined ? {} : { "--primary-text-color": value }) },
+]));
+
+/** Customised colours: the editor then shows the four pickers and hex fields. */
+async function openColours(theme: Theme): Promise<Page> {
+  const page = await open(theme);
+  await page.evaluate(async () => {
+    const editor = document.querySelector("abc-emergency-map-card-editor") as HTMLElement & { setConfig(config: unknown): void; updateComplete: Promise<boolean> };
+    editor.setConfig({ type: "custom:abc-emergency-map-card", tile_provider: "cartodb", alert_colors: { extreme: "#cc0000" } });
+    await editor.updateComplete;
+  });
+  return page;
+}
+
+/** The outline of an element and its contrast against the dialog. */
+const ring = (page: Page, selector: string) => page.evaluate((target: string) => {
+  const element = document.querySelector("abc-emergency-map-card-editor")!.shadowRoot!.querySelector<HTMLElement>(target)!;
+  const style = getComputedStyle(element);
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 1;
+  const context = canvas.getContext("2d", { willReadFrequently: true })!;
+  const luminance = (...layers: string[]) => {
+    context.clearRect(0, 0, 1, 1);
+    for (const layer of layers) { context.fillStyle = layer; context.fillRect(0, 0, 1, 1); }
+    const [red, green, blue] = [...context.getImageData(0, 0, 1, 1).data].map((value) => (value / 255 <= 0.04045 ? value / 255 / 12.92 : ((value / 255 + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * red! + 0.7152 * green! + 0.0722 * blue!;
+  };
+  const dialog = getComputedStyle(document.body).backgroundColor;
+  const [a, b] = [luminance(dialog, style.outlineColor), luminance(dialog)];
+  return {
+    style: style.outlineStyle, width: style.outlineWidth, offset: style.outlineOffset, radius: style.borderTopLeftRadius,
+    contrast: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05),
+  };
+}, selector);
+
+/** Keyboard focus, so that :focus-visible applies as it does for the user. */
+async function tabTo(page: Page, selector: string): Promise<void> {
+  await page.evaluate((target: string) => document.querySelector("abc-emergency-map-card-editor")!.shadowRoot!.querySelector<HTMLElement>(target)!.focus(), selector);
+  await page.keyboard.down("Shift");
+  await page.keyboard.press("Tab");
+  await page.keyboard.up("Shift");
+  await page.keyboard.press("Tab");
+}
+
+describe("editor colour fields and focus rings (#348)", () => {
+  beforeAll(start, 60000);
+  afterAll(stop);
+
+  it.each(RING_THEMES)("marks every field, picker and help link in the %s theme", async (_name, theme) => {
+    const page = await openColours(theme);
+    try {
+      const poor: string[] = [];
+      const check = (what: string, ok: boolean, seen: object) => { if (!ok) poor.push(`${what}: ${JSON.stringify(seen)}`); };
+      const visible = (seen: Colours) => seen.line >= 3 && seen.lineWidth >= 1 && seen.lineStyle !== "none";
+      for (const field of [".color-input", ...FIELDS]) {
+        const rest = await read(page, field);
+        check(`${field} rest`, visible(rest) && (field !== ".color-input" || rest.height === 32), rest);
+        const handle = await page.evaluateHandle((selector: string) => document.querySelector("abc-emergency-map-card-editor")!.shadowRoot!.querySelector(selector)!, field);
+        await handle.hover();
+        const hover = await read(page, field);
+        check(`${field} hover`, visible(hover) && hover.lineWidth === 2, hover);
+        await page.mouse.move(0, 0);
+        await tabTo(page, field);
+        const focus = await read(page, field);
+        check(`${field} focus`, visible(focus) && focus.lineWidth === 2 && focus.outline === "solid" && focus.outlineContrast >= 3, focus);
+      }
+
+      const resting = await ring(page, ".color-picker");
+      check("picker rest", resting.style === "none", resting);
+      await (await page.evaluateHandle(() => document.querySelector("abc-emergency-map-card-editor")!.shadowRoot!.querySelector(".color-picker")!)).hover();
+      const hovered = await ring(page, ".color-picker");
+      check("picker hover", hovered.style === "none", hovered);
+      await page.mouse.move(0, 0);
+      await tabTo(page, ".color-picker");
+      const picked = await ring(page, ".color-picker");
+      check("picker focus", picked.style === "solid" && picked.width === "2px" && picked.offset === "2px" && picked.contrast >= 3, picked);
+
+      await tabTo(page, ".native-control-help a");
+      const link = await ring(page, ".native-control-help a");
+      check("help link focus", link.style === "solid" && link.width === "2px" && link.radius === "2px" && link.contrast >= 3, link);
       expect(poor).toEqual([]);
     } finally {
       await page.close();

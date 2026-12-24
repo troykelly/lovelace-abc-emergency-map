@@ -113,12 +113,26 @@ export class ABCEmergencyMapCardEditor extends LitElement {
       width: 100%;
     }
 
-    /* Filled, with one line at the bottom, like the Home Assistant fields beside them.
-       The line and the focus ring have the dialog's text colour, because the outline,
-       divider and field line colours of a theme can be too faint (#351). When the text
-       colour is not a colour, is empty or is currentColor, they get this element's own
-       colour instead: a grey that is at least 3:1 on light and on dark dialogs. For
-       that, a var() must not be in a shorthand with the width and the style. */
+    /* One colour for the field lines and all focus rings (#351, #348): the dialog's
+       text colour, because the outline, divider and field line colours of a theme can
+       be too faint. A text colour with an alpha of 0.5 or less is replaced by
+       #767676 (118), which is at least 3:1 on light and on dark dialogs. When the
+       text colour is not a colour, is empty or is currentColor, each user gets its
+       own colour instead. For that, a var() of --field-ring must not be in a
+       shorthand with the width and the style. */
+    :host {
+      --field-ring: var(--primary-text-color);
+    }
+
+    @supports (color: rgb(from red calc(r * clamp(0, (alpha - 0.5) * 1000000, 1)) g b / alpha)) {
+      :host {
+        --field-ring-on: clamp(0, (alpha - 0.5) * 1000000, 1);
+        --field-ring: rgb(from var(--primary-text-color) calc(118 + (r - 118) * var(--field-ring-on))
+          calc(118 + (g - 118) * var(--field-ring-on)) calc(118 + (b - 118) * var(--field-ring-on)) / max(alpha, 1 - var(--field-ring-on)));
+      }
+    }
+
+    /* Filled, with one line at the bottom, like the Home Assistant fields beside them. */
     .native-field {
       position: relative;
       width: 100%;
@@ -131,19 +145,19 @@ export class ABCEmergencyMapCardEditor extends LitElement {
       pointer-events: none;
       color: #767676;
       border-bottom: 1px solid;
-      border-bottom-color: color-mix(in srgb, var(--primary-text-color) 70%, currentColor);
+      border-bottom-color: color-mix(in srgb, var(--field-ring) 70%, currentColor);
     }
 
     .native-field:hover::after,
     .native-field:focus-within::after {
       border-bottom-width: 2px;
-      border-bottom-color: var(--primary-text-color);
+      border-bottom-color: var(--field-ring);
     }
 
     .native-field:focus-within::after {
       border-radius: 4px 4px 0 0;
       outline: 2px solid;
-      outline-color: var(--primary-text-color);
+      outline-color: var(--field-ring);
       outline-offset: 2px;
     }
 
@@ -215,9 +229,13 @@ export class ABCEmergencyMapCardEditor extends LitElement {
       color: inherit;
     }
 
+    /* Without a usable text colour the ring takes the link's own colour, which is
+       that of the help text. */
     .native-control-help a:focus-visible {
-      outline: 2px solid var(--primary-color, #03a9f4);
+      outline: 2px solid;
+      outline-color: var(--field-ring);
       outline-offset: 2px;
+      border-radius: 2px;
     }
 
     ha-entity-picker {
@@ -344,22 +362,20 @@ export class ABCEmergencyMapCardEditor extends LitElement {
     .color-label {
       flex: 1;
       font-size: 14px;
+      text-wrap: balance;
     }
 
-    .color-input {
-      width: 80px;
-      padding: 4px 8px;
-      border: 1px solid var(--divider-color);
-      border-radius: 4px;
+    /* The hex fields are the filled fields above, in a compact size (#348). */
+    .color-row .native-field {
+      width: 88px;
+      flex: none;
+    }
+
+    .color-row .native-control {
+      height: 32px;
+      padding: 0 8px;
       font-family: monospace;
       font-size: 12px;
-      background: var(--card-background-color);
-      color: var(--primary-text-color);
-    }
-
-    .color-input:focus {
-      outline: none;
-      border-color: var(--primary-color);
     }
 
     .color-picker-wrapper {
@@ -373,6 +389,15 @@ export class ABCEmergencyMapCardEditor extends LitElement {
       border: none;
       border-radius: 4px;
       cursor: pointer;
+    }
+
+    /* The ring of the fields (#348). The colour of the picker shows nothing but
+       the ring when the text colour is unusable. */
+    .color-picker:focus-visible {
+      color: #767676;
+      outline: 2px solid;
+      outline-color: var(--field-ring);
+      outline-offset: 2px;
     }
 
     .color-preview-row {
@@ -1228,14 +1253,16 @@ export class ABCEmergencyMapCardEditor extends LitElement {
                 @input=${(e: Event) => this._customColorChanged(e, level)}
               />
               <span class="color-label">${label}</span>
-              <input
+              <div class="native-field"><input
                 type="text"
-                class="color-input"
+                class="native-control color-input"
                 aria-label=${this._t(`${label}: hex code`, `${label}\u00a0: code hexadécimal`)}
                 .value=${color}
                 @input=${(e: Event) => this._customColorTextChanged(e, level)}
                 placeholder="#000000"
-              />
+                spellcheck="false"
+                autocomplete="off"
+              /></div>
             </div>
           `;
         })}

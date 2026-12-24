@@ -30,6 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - With reduced motion, nothing else in the card moves or fades either: keyboard, button, wheel, double-click and pinch zoom, keyboard panning and pans to a focused marker happen at once, a dragged map stops where you let go, pins do not grow on hover, and popups, tiles, hidden markers and the skip link appear without a fade or slide. A change of the setting applies without a reload. Normal motion is unchanged (#348).
 - The visual editor is now fully in French for French users. Sliders no longer show their label twice, and the size threshold, colour fields and colour preview have names for screen readers (#336).
 - Incident markers keep a visible border in forced-colours mode, such as Windows contrast themes (#336).
+- The custom colour fields in the visual editor now look like the other fields: a filled field with a line that stays visible, and a focus ring of at least 3:1. The colour pickers and the help link have the same ring. A theme text colour that is invalid or mostly transparent no longer hides these lines and rings. The hex fields have no spelling marks or autofill (#348).
 
 ## [1.3.3] - 2026-12-24
 
