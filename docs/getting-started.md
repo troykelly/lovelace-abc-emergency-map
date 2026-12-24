@@ -96,7 +96,7 @@ Not tested: installation or update through Marketplace or HACS (including which 
 
 ### Automated checks
 
-The project's [CI workflow](../.github/workflows/ci.yml) uses Node.js 20 and pnpm 9. It does not run Home Assistant.
+The project's [CI workflow](../.github/workflows/ci.yml) uses Node.js 26 and pnpm 9. It does not run Home Assistant.
 
 - The dependency upgrade gate (Dependabot branches only) passed for [#265](https://github.com/troykelly/lovelace-abc-emergency-map/actions/runs/48087314272/job/147551207253) and [#266](https://github.com/troykelly/lovelace-abc-emergency-map/actions/runs/48084887606/job/147542595310).
 - A throwaway pull request, [#182](https://github.com/troykelly/lovelace-abc-emergency-map/pull/182), added the unit test step and a deliberately wrong assertion. Its [hosted Build and Test job failed](https://github.com/troykelly/lovelace-abc-emergency-map/actions/runs/47578888834/job/145858539161) on that assertion, as intended. It was closed without merge. This shows that a failing test fails the check; it does not show that branch protection blocks a merge.

@@ -1062,6 +1062,11 @@ export class IncidentPolygonManager {
     }
   }
 
+  /** Bounds of each drawn incident area. */
+  public getAreaBounds(): LatLngBounds[] {
+    return [...this._layers.values()].map((layer) => layer.getBounds()).filter((bounds) => bounds.isValid());
+  }
+
   /**
    * Gets all polygon bounds for map fitting.
    */

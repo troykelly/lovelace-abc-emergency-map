@@ -27,7 +27,7 @@ This project follows the [Contributor Covenant Code of Conduct](https://www.cont
 
 ### Prerequisites
 
-- Node.js 18+
+- Node.js 24 or later (CI uses 26)
 - pnpm package manager
 - Git
 - A Home Assistant development environment (recommended)
@@ -214,6 +214,7 @@ Before submitting:
 ### TypeScript
 
 - Use TypeScript strict mode
+- Browser source has no Node.js types (`tsconfig.browser.json`); only test files get them (`tsconfig.test.json`). Check types with `pnpm run typecheck`; a bare `tsc` checks nothing
 - Prefer interfaces over type aliases for objects
 - Use meaningful variable and function names
 - Add JSDoc comments for public APIs

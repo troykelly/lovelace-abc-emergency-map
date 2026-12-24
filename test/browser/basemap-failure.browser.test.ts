@@ -185,7 +185,7 @@ describe("basemap access failure (#279)", () => {
       await page.waitForFunction(() => !!document.querySelector("abc-emergency-map-card")?.shadowRoot?.querySelector(".leaflet-popup"));
       expect(await page.evaluate(() => {
         const notice = (document.querySelector("abc-emergency-map-card") as any).shadowRoot.querySelector(".basemap-status");
-        return { connected: notice.isConnected, liveRole: notice.getAttribute("role"), ariaLive: notice.getAttribute("aria-live"), className: notice.className, clipped: getComputedStyle(notice).clipPath };
+        return { connected: notice.isConnected, liveRole: notice.parentElement.getAttribute("role"), ariaLive: notice.parentElement.getAttribute("aria-live"), className: notice.className, clipped: getComputedStyle(notice).clipPath };
       })).toMatchObject({ connected: true, liveRole: "status", ariaLive: "polite", className: "basemap-status", clipped: "none" });
       const title = await page.evaluate(() => {
         const el: any = document.querySelector("abc-emergency-map-card");

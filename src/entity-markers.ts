@@ -5,6 +5,7 @@
  * Supports device_tracker, person, and geo_location entities.
  */
 
+import { readableOn } from "./contrast";
 import { leaflet } from "./card-leaflet";
 import type { HomeAssistant } from "custom-card-helpers";
 import type { HassEntity } from "home-assistant-js-websocket";
@@ -439,29 +440,6 @@ function stackOffset(data: EntityMarkerData): number {
 }
 
 const DARK_PIN_SYMBOL = "#212121";
-const LIGHT_PIN_SYMBOL = "#ffffff";
-
-/** WCAG relative luminance of a #rrggbb colour. */
-function relativeLuminance(hex: string): number {
-  const [red, green, blue] = [1, 3, 5].map((start) => {
-    const channel = parseInt(hex.slice(start, start + 2), 16) / 255;
-    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
-  });
-  return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
-}
-
-/**
- * Symbol and edge colour of an incident pin: light or dark, whichever has the
- * higher contrast on the fill. Custom colours that are not hex keep the light symbol.
- */
-function pinSymbolColor(fill: string): string {
-  const hex = fill.replace(/^#(.)(.)(.)$/, "#$1$1$2$2$3$3");
-  if (!/^#[0-9a-f]{6}$/i.test(hex)) return LIGHT_PIN_SYMBOL;
-  const luminance = relativeLuminance(hex);
-  const lightContrast = 1.05 / (luminance + 0.05);
-  const darkContrast = (luminance + 0.05) / (relativeLuminance(DARK_PIN_SYMBOL) + 0.05);
-  return lightContrast >= darkContrast ? LIGHT_PIN_SYMBOL : DARK_PIN_SYMBOL;
-}
 
 /**
  * Builds the DOM for a marker icon. The picture URL is validated and applied as
@@ -479,7 +457,7 @@ export function createMarkerIconElement(
   const color = data.incidentDetails
     ? getSeverityColor(data.incidentDetails.alert_level, config)
     : DOMAIN_COLORS[data.domain];
-  const symbolColor = data.incidentDetails ? pinSymbolColor(color) : "white";
+  const symbolColor = data.incidentDetails ? readableOn(color, DARK_PIN_SYMBOL) : "white";
   const picture = safeUrl(data.picture);
 
   const root = document.createElement("div");

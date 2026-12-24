@@ -275,16 +275,11 @@ function allDeclarationsFor(css: string, selector: string): string[] {
 describe("incident badge contrast and placement (#128)", () => {
   const css = styles.cssText;
 
-  it("gives the badge an opaque background and a contrasting text color", () => {
-    const block = declarationsFor(css, ".incident-badge");
-    expect(block).toBeDefined();
-    // Inverse of the card (#336): text colour behind, card colour in front.
-    expect(block).toMatch(/background(-color)?:\s*var\(--primary-text-color,\s*#212121\)/);
-    expect(block).toMatch(/[\s;]color:\s*var\(--card-background-color,\s*#ffffff\)/);
-  });
-
-  it("uses the same theme pair in the dark theme, without an override (#336)", () => {
-    expect(declarationsFor(css, "ha-card.theme-dark .incident-badge")).toBeUndefined();
+  // The real colours are checked in the browser: test/browser/card-contract.browser.test.ts.
+  it("never uses the card background as the text colour: themes make it transparent (#336)", () => {
+    for (const block of allDeclarationsFor(css, ".incident-badge")) {
+      expect(block).not.toMatch(/--(ha-)?card-background-color/);
+    }
   });
 
   it("draws a 1px line in the text colour over map tiles only (#336)", () => {
