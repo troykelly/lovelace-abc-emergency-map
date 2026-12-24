@@ -148,8 +148,12 @@ describe("ABCEmergencyMapCard tile config applies on setConfig (#124)", () => {
     (globalThis as unknown as { L: unknown }).L = leaflet.default ?? leaflet;
   });
 
-  afterEach(() => {
+  afterEach(async () => {
     card?.remove();
+    // The card cleans up in a 0 ms timer. Wait for it before taking Leaflet
+    // away: on a loaded host the card's auto-fit timer can be due already, and
+    // it then runs first and needs Leaflet (#337).
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
     delete (globalThis as unknown as { L?: unknown }).L;
@@ -248,7 +252,7 @@ describe("ABCEmergencyMapCard tile config applies on setConfig (#124)", () => {
       // No incidents, so the camera stays where the tests put it. With one, the
       // card pans to it 300 ms after mount and asks for new tiles, which on a
       // loaded host could happen in the middle of a test (#337).
-      const hass = { ...hassFor(), states: {} };
+      const hass = { ...hassFor(), states: {} as ReturnType<typeof hassFor>["states"] };
       hass.connection.sendMessagePromise.mockResolvedValue({ token: "a".repeat(64) });
       await mountCard(haProvider, hass);
       await vi.waitFor(() => expect(haTiles().length).toBeGreaterThan(0));
