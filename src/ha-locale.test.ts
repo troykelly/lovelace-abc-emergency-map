@@ -78,7 +78,8 @@ describe("Home Assistant locale formatting (#135)", () => {
     expect(koreanDmy.indexOf("12월")).toBeLessThan(koreanDmy.indexOf("2026년"));
     expect(koreanDmy).toBe("8일 12월 2026년 13:04 UTC");
     const korean12h = cardDate(date, locale({ language: "ko-KR", date_format: "DMY", time_format: "12", time_zone: "server" }), "UTC");
-    expect(korean12h).toBe("8일 12월 2026년 PM 1:04 UTC");
+    // The day period comes from the runtime: ICU 78.2 returns "PM", ICU 78.3 (Node 26) returns "오후".
+    expect(korean12h).toMatch(/^8일 12월 2026년 (?:오후|PM) 1:04 UTC$/);
     const twentyFourHour = cardDate(date, locale({ language: "en-US", date_format: "MDY", time_format: "24", time_zone: "server" }), "UTC");
     expect(twentyFourHour).toMatch(/Dec 8, 2026/);
     expect(twentyFourHour).toMatch(/13:04/);
