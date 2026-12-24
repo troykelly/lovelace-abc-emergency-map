@@ -21,9 +21,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The visual editor is now fully in French for French users. Sliders no longer show their label twice, and the size threshold, colour fields and colour preview have names for screen readers (#336).
 - Incident markers keep a visible border in forced-colours mode, such as Windows contrast themes (#336).
 
+## [1.3.3] - 2026-12-24
+
+### Fixed
+
+- The map no longer changes to "Map container is already initialized." or stays empty when you leave a dashboard view and return, or when Home Assistant rearranges the cards while the map loads (#337).
+
 ### Security
 
 - Pin GitHub Actions to commit SHAs, give CI read-only repository access, and limit release write access to the release job. The HACS validation action still pulls its own `main` container image, which this pin does not fix. No change to card behaviour (#335).
+
+### Changed
+
+- Updated development dependencies (including TypeScript 6) and `home-assistant-js-websocket`, which the card uses for types only.
 
 ## [1.3.2] - 2026-12-18
 
