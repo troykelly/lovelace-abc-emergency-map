@@ -1383,6 +1383,28 @@ export const styles = css`
     }
   }
 
+  /* No transition, hover scale or fade-in either (#348). Hidden markers, the
+     skip link and popups still change, at once; the pointer still shows that a
+     pin can be selected. */
+  @media (prefers-reduced-motion: reduce) {
+    .entity-marker > div,
+    .entity-marker.zoom-hidden,
+    .entity-marker:not(.zoom-hidden),
+    .skip-link,
+    .leaflet-fade-anim .leaflet-popup {
+      transition: none !important;
+    }
+
+    .entity-marker:hover > div {
+      transform: none;
+    }
+
+    /* Leaflet fades tiles in with inline opacity. */
+    .leaflet-tile-loaded {
+      opacity: 1 !important;
+    }
+  }
+
   /* Animation disabled via config */
   .animations-disabled .incident-layer-new,
   .animations-disabled .incident-layer-updated,

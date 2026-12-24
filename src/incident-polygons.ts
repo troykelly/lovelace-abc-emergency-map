@@ -27,6 +27,7 @@ import {
   panOnMarkerFocus,
   type ClearanceMap,
 } from "./control-clearance";
+import { reducedMotion } from "./reduced-motion";
 import { alertLevelLabel, createIncidentPopup, extractIncidentDetails, refreshPopupCue } from "./incident-popup";
 import { FOCUS_LABEL_ATTR } from "./focus-reveal";
 import { french } from "./ha-locale";
@@ -601,13 +602,15 @@ export class IncidentPolygonManager {
 
     const animate = (currentTime: number) => {
       const elapsed = currentTime - startTime;
-      const progress = Math.min(elapsed / duration, 1);
+      // The setting can change during a transition: finish it at once (#348).
+      const still = reducedMotion();
+      const progress = still ? 1 : Math.min(elapsed / duration, 1);
 
       // Easing function (ease-out cubic)
       const t = 1 - Math.pow(1 - progress, 3);
 
       // Interpolate geometry
-      const interpolatedGeometry = this._interpolateGeometry(fromGeometry, toGeometry, t);
+      const interpolatedGeometry = still ? toGeometry : this._interpolateGeometry(fromGeometry, toGeometry, t);
       const feature = createFeature(incident, interpolatedGeometry);
 
       // Update layer with interpolated geometry. A failure here must not leave
@@ -869,6 +872,7 @@ export class IncidentPolygonManager {
         geometryChanged &&
         previousGeometry &&
         this._geometryTransitionsEnabled() &&
+        !reducedMotion() &&
         geometry.type !== "Point"
       ) {
         // Animate transition from old geometry to new

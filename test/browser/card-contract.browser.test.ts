@@ -1500,3 +1500,97 @@ describe("browser contract: the size threshold is readable on every theme (#336)
     }
   });
 });
+
+describe("browser contract: reduced motion (#348)", () => {
+  type Motion = { moved: number; panAnimating: boolean; zoom: number };
+
+  /** Presses a key on the focused map and reports the camera in the same task. */
+  async function press(page: Page, key: "ArrowRight" | "+"): Promise<Motion> {
+    await page.evaluate(() => {
+      const card = document.querySelector("abc-emergency-map-card") as unknown as HTMLElement & {
+        _map: { _stop: () => void; _getMapPanePos: () => { x: number }; getZoom: () => number; getContainer: () => HTMLElement };
+      };
+      const map = card._map;
+      const container = map.getContainer();
+      container.focus({ preventScroll: true });
+      const x = map._getMapPanePos().x;
+      container.addEventListener("keydown", () => {
+        queueMicrotask(() => {
+          (window as unknown as { __motion: unknown }).__motion = {
+            moved: Math.round(x - map._getMapPanePos().x),
+            panAnimating: !!card.shadowRoot!.querySelector(".leaflet-pan-anim"),
+            zoom: map.getZoom(),
+          };
+        });
+      }, { once: true });
+    });
+    await page.keyboard.press(key);
+    return page.evaluate(() => (window as unknown as { __motion: Motion }).__motion);
+  }
+
+  async function hover(page: Page): Promise<{ scale: string; transition: string; tile: string }> {
+    await page.mouse.move(0, 0);
+    const box = await page.evaluate(() => {
+      const icon = document.querySelector("abc-emergency-map-card")!.shadowRoot!.querySelector(".entity-marker > div")!;
+      const r = icon.getBoundingClientRect();
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    });
+    await page.mouse.move(box.x, box.y);
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    return page.evaluate(() => {
+      const root = document.querySelector("abc-emergency-map-card")!.shadowRoot!;
+      const style = getComputedStyle(root.querySelector(".entity-marker > div")!);
+      return {
+        scale: style.transform,
+        transition: style.transitionDuration,
+        tile: getComputedStyle(root.querySelector(".leaflet-tile-loaded")!).opacity,
+      };
+    });
+  }
+
+  /** Waits until the camera holds still. */
+  async function settle(): Promise<void> {
+    await new Promise((resolve) => setTimeout(resolve, 800));
+  }
+
+  it("moves at once without hover scale, and follows the setting live", async () => {
+    const motion = (value: "reduce" | "no-preference") => [{ name: "prefers-reduced-motion", value }];
+    const { page, external } = await openCard(
+      { type: "custom:abc-emergency-map-card", entities: ["geo_location.fire_a"], default_zoom: 10 },
+      1,
+      undefined,
+      STATES,
+      (p) => p.emulateMediaFeatures(motion("reduce")),
+    );
+    try {
+      await settle();
+      expect(await hover(page)).toEqual({ scale: "none", transition: "0s", tile: "1" });
+      expect(await press(page, "ArrowRight")).toMatchObject({ moved: 100, panAnimating: false });
+      await settle();
+      // The new level is there at once.
+      expect(await press(page, "+")).toMatchObject({ zoom: 11 });
+
+      // The setting is turned off while the card is on screen.
+      await page.emulateMediaFeatures(motion("no-preference"));
+      await settle();
+      const hovered = await hover(page);
+      expect(hovered.scale).toBe("matrix(1.1, 0, 0, 1.1, 0, 0)");
+      expect(hovered.transition).toBe("0.2s");
+      const pan = await press(page, "ArrowRight");
+      expect(pan.panAnimating).toBe(true);
+      expect(pan.moved).toBeLessThan(100);
+      await settle();
+      // An animated zoom keeps the old level until it ends.
+      expect(await press(page, "+")).toMatchObject({ zoom: 11 });
+      await settle();
+      expect(await page.evaluate(() => (document.querySelector("abc-emergency-map-card") as unknown as { _map: { getZoom: () => number } })._map.getZoom())).toBe(12);
+
+      // And on again.
+      await page.emulateMediaFeatures(motion("reduce"));
+      expect(await press(page, "ArrowRight")).toMatchObject({ moved: 100, panAnimating: false });
+      expect(external).toEqual([]);
+    } finally {
+      await page.close();
+    }
+  });
+});

@@ -35,6 +35,7 @@ import { IncidentPolygonManager } from "./incident-polygons";
 import { IncidentBadgeTracker, badgeLabel, resolveBadgePosition, type IncidentBadgeState } from "./incident-badge";
 import { DEFAULT_SHOW_BADGE, DEFAULT_SHOW_NEW_INDICATOR } from "./types";
 import { clearControlColumn, POPUP_OPEN_CLASS, fitControlCrowdsPopup, isNarrowMap } from "./control-clearance";
+import { followReducedMotion, reducedMotion } from "./reduced-motion";
 import { refreshPopupCue } from "./incident-popup";
 import { revealFocusedMarker } from "./focus-reveal";
 import { MarkerGrouping } from "./marker-grouping";
@@ -693,6 +694,11 @@ export class ABCEmergencyMapCard extends LitElement {
     const panAmount = 100; // pixels
     const zoomAmount = 1;
 
+    // Leaflet's own key handler on the document skips a move that is still
+    // animating. With reduced motion the move below has already ended, so the
+    // key stops here or the map moves twice (#348).
+    if (reducedMotion() && /^(Arrow(Up|Down|Left|Right)|[+=_-])$/.test(e.key)) e.stopPropagation();
+
     switch (e.key) {
       case 'ArrowUp':
         e.preventDefault();
@@ -1091,6 +1097,7 @@ export class ABCEmergencyMapCard extends LitElement {
         zoomControl: true,
         attributionControl: true,
       });
+      followReducedMotion(this._map);
 
       // Add the tile layer using the configured provider
       this._updateTileLayer();

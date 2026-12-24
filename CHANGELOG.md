@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Automatic fit and **Fit all** move the map a little when a marker would sit under the zoom or fit controls, and zoom out one level only when there is no room. This never hides an incident that the normal fit shows: for example, the map does not zoom out below `marker_min_zoom`. Known limit: incidents spread very widely across a narrow map can still overlap **Fit all** (#336).
 - Fitting the map no longer animates when the browser asks for reduced motion (#336).
+- With reduced motion, nothing else in the card moves or fades either: keyboard, button, wheel, double-click and pinch zoom, keyboard panning and pans to a focused marker happen at once, a dragged map stops where you let go, pins do not grow on hover, and popups, tiles, hidden markers and the skip link appear without a fade or slide. A change of the setting applies without a reload. Normal motion is unchanged (#348).
 - The visual editor is now fully in French for French users. Sliders no longer show their label twice, and the size threshold, colour fields and colour preview have names for screen readers (#336).
 - Incident markers keep a visible border in forced-colours mode, such as Windows contrast themes (#336).
 
