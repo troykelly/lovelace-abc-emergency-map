@@ -24,7 +24,7 @@ import { cardNumber, french } from "./ha-locale";
 const TILE_PROVIDERS: { value: TileProviderId; en: string; fr: string }[] = [
   { value: "none", en: "No basemap (default)", fr: "Aucun fond de carte (par défaut)" },
   { value: "osm", en: "OpenStreetMap", fr: "OpenStreetMap" },
-  { value: "cartodb", en: "CartoDB", fr: "CartoDB" },
+  { value: "cartodb", en: "CARTO (requires API key)", fr: "CARTO (clé d’API requise)" },
   { value: "mapbox", en: "Mapbox (requires API key)", fr: "Mapbox (clé d’API requise)" },
   { value: "homeassistant", en: "Home Assistant (experimental)", fr: "Home Assistant (expérimental)" },
   { value: "custom", en: "Custom URL", fr: "URL personnalisée" },
@@ -140,6 +140,15 @@ export class ABCEmergencyMapCardEditor extends LitElement {
       margin-top: 4px;
       color: var(--secondary-text-color);
       font-size: 12px;
+    }
+
+    .native-control-help a {
+      color: inherit;
+    }
+
+    .native-control-help a:focus-visible {
+      outline: 2px solid var(--primary-color, #03a9f4);
+      outline-offset: 2px;
     }
 
     ha-entity-picker {
@@ -463,18 +472,23 @@ export class ABCEmergencyMapCardEditor extends LitElement {
               : "Experimental: uses an internal Home Assistant API (2026.9 or later). Tiles stay light in dark mode. Incidents remain visible if tiles are unavailable."}</div>` : nothing}
           </div>
 
+          ${this._config.tile_provider === "cartodb"
+            ? this._renderApiKey("carto_api_key", this._t("CARTO API Key", "Clé d’API CARTO"), [
+                french(this.hass?.locale)
+                  ? html`Obtenez une clé gratuite sur <a href="https://carto.com/basemaps/apikey/" target="_blank" rel="noopener noreferrer">carto.com/basemaps/apikey</a>.`
+                  : html`Get a free key at <a href="https://carto.com/basemaps/apikey/" target="_blank" rel="noopener noreferrer">carto.com/basemaps/apikey</a>.`,
+                this._keyVisibility(),
+                this._t("If the map shows \"API KEY REQUIRED\", CARTO did not accept the key.", "Si le fond de carte affiche «\u00a0API KEY REQUIRED\u00a0», CARTO n’a pas accepté la clé."),
+              ])
+            : nothing}
+
           ${this._config.tile_provider === "mapbox"
-            ? html`
-                <div class="form-row">
-                  <ha-textfield
-                    label=${this._t("Mapbox API Key", "Clé d’API Mapbox")}
-                    .value=${this._config.api_key || ""}
-                    @input=${this._valueChanged}
-                    .configKey=${"api_key"}
-                    type="password"
-                  ></ha-textfield>
-                </div>
-              `
+            ? this._renderApiKey("api_key", this._t("Mapbox API Key", "Clé d’API Mapbox"), [
+                french(this.hass?.locale)
+                  ? html`Utilisez comme clé un jeton public (commençant par «\u00a0pk.\u00a0») obtenu sur <a href="https://console.mapbox.com/account/access-tokens/" target="_blank" rel="noopener noreferrer">console.mapbox.com</a>.`
+                  : html`Use a public token (starts with "pk.") from <a href="https://console.mapbox.com/account/access-tokens/" target="_blank" rel="noopener noreferrer">console.mapbox.com</a> as the key.`,
+                this._keyVisibility(),
+              ])
             : nothing}
 
           ${this._config.tile_provider === "custom"
@@ -732,6 +746,47 @@ export class ABCEmergencyMapCardEditor extends LitElement {
   /** The English or French text, by the Home Assistant user language. */
   private _t(en: string, fr: string): string {
     return french(this.hass?.locale) ? fr : en;
+  }
+
+  private _keyVisibility(): string {
+    return this._t("Anyone who can open this dashboard can see the key.", "Toute personne ayant accès à ce tableau de bord peut voir la clé.");
+  }
+
+  /**
+   * A provider's key field. Plain text, because dashboard users can see the key
+   * anyway and a password field invites a password manager to fill in, and so
+   * send to the provider, a saved password. Saved on `change`, so that the
+   * preview requests no tiles with a part of a key (#351).
+   */
+  private _renderApiKey(configKey: "api_key" | "carto_api_key", label: string, help: unknown[]): TemplateResult {
+    return html`
+      <div class="form-row">
+        <label class="native-control-label" for=${configKey}>${label}</label>
+        <input
+          id=${configKey}
+          class="native-control"
+          type="text"
+          autocomplete="off"
+          autocapitalize="off"
+          spellcheck="false"
+          aria-describedby="${configKey}-help"
+          .value=${String(this._config?.[configKey] ?? "")}
+          @change=${(e: Event) => this._apiKeyChanged(e, configKey)}
+          @keydown=${(e: KeyboardEvent) => {
+            // The Home Assistant dialog saves on this key press, before the change event.
+            if (e.key === "Enter" && !e.isComposing) this._apiKeyChanged(e, configKey);
+          }}
+        />
+        <div class="native-control-help" id="${configKey}-help">${help.map((line) => html`<div>${line}</div>`)}</div>
+      </div>
+    `;
+  }
+
+  private _apiKeyChanged(ev: Event, configKey: "api_key" | "carto_api_key"): void {
+    const target = ev.target as HTMLInputElement;
+    target.value = target.value.trim();
+    const key = target.value || undefined;
+    if (key !== (this._config?.[configKey] || undefined)) this._updateConfig({ [configKey]: key });
   }
 
   /**

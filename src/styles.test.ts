@@ -53,16 +53,17 @@ describe("map stacking context (#97)", () => {
     expect(block).toMatch(/isolation:\s*isolate/);
   });
 
-  it("keeps the visible notice above map layers and clips it visually without removing it from AT (#94)", () => {
+  it("puts the basemap notice in the flow above the map, so it covers no incident (#351)", () => {
     const notice = declarationsFor(css, ".basemap-status");
-    const clipped = declarationsFor(css, ".basemap-status.is-visually-hidden");
-    const badge = declarationsFor(css, ".map-wrapper:has(.basemap-status:not(.is-visually-hidden)) > .badge-top-right");
-    expect(notice).toMatch(/z-index:\s*1100/);
-    expect(notice).toMatch(/pointer-events:\s*none/);
-    expect(clipped).toMatch(/clip-path:\s*inset\(50%\)/);
-    expect(clipped).toMatch(/position:\s*absolute/);
-    expect(css).not.toMatch(/basemap-status[^}]*display:\s*none/);
-    expect(badge).toMatch(/top:\s*112px/);
+    expect(notice).toBeDefined();
+    expect(notice).not.toMatch(/position:|z-index:|display:\s*none/);
+    expect(css).not.toContain(".map-wrapper:has(.basemap-status");
+  });
+
+  it("lets the map shrink for the notice in assigned Sections rows, down to a height that holds its controls (#351)", () => {
+    const at = css.indexOf(':host([layout="grid"]) ha-card:has(.basemap-status) .map-wrapper');
+    expect(at).toBeGreaterThan(css.indexOf(':host([layout="panel"]) .map-wrapper'));
+    expect(css.slice(at, css.indexOf("}", at))).toMatch(/min-height:\s*176px/);
   });
 });
 

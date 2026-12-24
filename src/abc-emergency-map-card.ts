@@ -13,7 +13,7 @@ import type { EntitySuggestionHass } from "./entity-suggestion";
 import { styles } from "./styles";
 import { getEntitySuggestion } from "./entity-suggestion";
 import { describeSourceHealth, localizedSourceHealth, sourceStatusIcon } from "./source-health";
-import type { ABCEmergencyMapCardConfig, TileProviderConfig } from "./types";
+import type { ABCEmergencyMapCardConfig, TileProviderConfig, TileProviderPreset } from "./types";
 import {
   DEFAULT_DARK_MODE,
   DEFAULT_HIDE_MARKERS_FOR_POLYGONS,
@@ -22,7 +22,7 @@ import {
 import { isMarkerHiddenByPolygon, polygonExtentCache } from "./geometry-utils";
 import { loadLeaflet, injectLeafletCSS } from "./leaflet-loader";
 import { waitForElementById } from "./wait-for-element";
-import { resolveTileProvider } from "./tile-providers";
+import { resolveTileProvider, TILE_PROVIDERS } from "./tile-providers";
 import { haRasterTemplate, HaTileSession } from "./ha-tile-session";
 import { mountHaRaster, type HaBasemapState } from "./ha-raster-layer";
 import { EntityMarkerManager, getAllEntities, getBadgeEntityIds, NativeGeoLocationSourceIndex } from "./entity-markers";
@@ -308,6 +308,13 @@ export class ABCEmergencyMapCard extends LitElement {
           ? html`<div class="fit-control-explanation">Local view excludes ${this._config.fit_excluded_event_types.join(", ")} from camera fit, not from the map or list.</div>`
           : ""}
         ${this._renderHaBasemapWarning()}
+        <!-- The live region stays; only a new or changed notice is announced (#351). -->
+        <div role="status" aria-live="polite" data-testid="basemap-live">${this._basemapMessage && this._loadingState === "ready"
+          ? html`<div class="basemap-status" data-testid="basemap-status">
+              <strong><ha-icon aria-hidden="true" icon="mdi:alert-circle-outline"></ha-icon> ${french(this.hass?.locale) ? "Fond de carte indisponible" : "Basemap unavailable"}</strong>
+              <span>${this._basemapMessage}</span>
+            </div>`
+          : ""}</div>
         ${this._config.group_markers
           ? html`<div class="group-rail group-rail-top" role="group" aria-label=${french(this.hass?.locale) ? "Emplacements des alertes" : "Warning locations"}></div>`
           : ""}
@@ -319,12 +326,6 @@ export class ABCEmergencyMapCard extends LitElement {
           ${this._renderMapContent()}
           ${this._haBasemap === "loading" && this._loadingState === "ready"
             ? html`<div class="ha-tile-loading" role="status">${french(this.hass?.locale) ? "Chargement du fond de carte…" : "Loading base map…"}</div>`
-            : ""}
-          ${this._basemapMessage && this._loadingState === "ready"
-            ? html`<div class="basemap-status ${this._popupOpen ? "is-visually-hidden" : ""}" role="status" aria-live="polite" data-testid="basemap-status">
-                <strong>Basemap unavailable</strong>
-                <span>${this._basemapMessage}</span>
-              </div>`
             : ""}
           ${this._basemapNeutral && !this._basemapMessage && this._loadingState === "ready"
             ? html`<div class="basemap-neutral ${this._popupOpen ? "is-visually-hidden" : ""}" data-testid="basemap-neutral">${french(this.hass?.locale) ? "Aucun fond de carte · incidents seulement" : "No basemap · incidents only"}</div>`
@@ -844,6 +845,7 @@ export class ABCEmergencyMapCard extends LitElement {
         this._updateTileLayer();
       }
       if (localeChanged) {
+        this._updateTileLayer(); // The basemap message follows the language; the layer stays.
         this._zoneManager?.updateLocale(this.hass.locale);
         localizeLeafletZoom(this.shadowRoot, this.hass.locale);
         this._boundsManager?.updateLocale(this.hass.locale);
@@ -1271,11 +1273,7 @@ export class ABCEmergencyMapCard extends LitElement {
         return;
       }
       this._basemapNeutral = false;
-      const reason = tileConfig.issue === "missing-key" ? "The selected provider needs an API key. Add it in card settings."
-        : tileConfig.issue === "missing-url" ? "The custom provider needs a valid tile URL in card settings."
-        : tileConfig.issue === "unknown" ? "The tile provider is not recognized. Choose a supported provider in card settings."
-        : "The selected tile provider did not respond. Check its access and card settings.";
-      this._basemapMessage = reason;
+      this._basemapMessage = this._basemapProblem(tileConfig.issue);
       return;
     }
 
@@ -1315,7 +1313,7 @@ export class ABCEmergencyMapCard extends LitElement {
       layer.remove();
       this._tileLayer = undefined;
       this._basemapNeutral = false;
-      this._basemapMessage = "The selected tile provider did not respond. Check its access and card settings.";
+      this._basemapMessage = this._basemapProblem();
     });
     this._tileLayer = layer.addTo(this._map);
     this._basemapMessage = undefined;
@@ -1323,6 +1321,30 @@ export class ABCEmergencyMapCard extends LitElement {
 
     // Store current config for change detection
     this._currentTileConfig = tileConfig;
+  }
+
+  /** Text for a basemap that is not shown. It never contains a URL or a key. */
+  private _basemapProblem(issue?: TileProviderConfig["issue"]): string {
+    const fr = french(this.hass?.locale);
+    const preset = TILE_PROVIDERS[this._config?.tile_provider as keyof typeof TILE_PROVIDERS] as TileProviderPreset | undefined;
+    if (issue === "missing-key") {
+      return fr ? `Les incidents restent affichés. ${preset?.name} nécessite une clé d’API. Ajoutez-la dans la configuration de la carte.`
+        : `Incidents are still shown. ${preset?.name} needs an API key. Add it in card settings.`;
+    }
+    if (issue === "missing-url") {
+      return fr ? "Le fournisseur personnalisé nécessite une URL de tuiles valide. Saisissez-la dans la configuration de la carte."
+        : "The custom provider needs a valid tile URL in card settings.";
+    }
+    if (issue === "unknown") {
+      return fr ? "Fournisseur non reconnu. Choisissez un fournisseur pris en charge dans la configuration de la carte."
+        : "The tile provider is not recognized. Choose a supported provider in card settings.";
+    }
+    if (preset?.apiKeyOption) {
+      return fr ? `Les tuiles ${preset.name} n’ont pas pu être chargées. Vérifiez la clé d’API dans la configuration de la carte.`
+        : `${preset.name} tiles could not be loaded. Check the API key in card settings.`;
+    }
+    return fr ? "Le fournisseur n’a pas répondu. Vérifiez l’accès à ce service et la configuration de la carte."
+      : "The selected tile provider did not respond. Check its access and card settings.";
   }
 
   private _startHaBasemap(map: LeafletMap): void {

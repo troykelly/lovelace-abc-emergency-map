@@ -8,7 +8,7 @@ import type { LovelaceCardConfig } from "custom-card-helpers";
  * Supported tile provider identifiers.
  * - none: No remote basemap (default; incident overlays remain visible)
  * - osm: OpenStreetMap (explicit legacy choice; subject to OSMF usage policy)
- * - cartodb: CartoDB/Carto tiles (light/dark variants available)
+ * - cartodb: CARTO tiles (requires API key, light/dark variants available)
  * - mapbox: Mapbox tiles (requires API key)
  * - homeassistant: Experimental same-origin Home Assistant raster tiles
  * - custom: User-provided tile URL template
@@ -31,7 +31,7 @@ export interface TileProviderConfig {
   subdomains?: string | string[];
   /**
    * Per-tile browser referrer policy. Overrides Home Assistant's page-wide
-   * `no-referrer` so providers that require a Referer (OSM) receive the origin.
+   * `no-referrer` so providers that check the Referer (OSM, CARTO) receive the origin.
    */
   referrerPolicy?: "strict-origin";
   /** Optional API key placeholder in URL */
@@ -46,8 +46,11 @@ export interface TileProviderPreset {
   light: TileProviderConfig;
   /** Dark mode tile configuration (falls back to light if not provided) */
   dark?: TileProviderConfig;
-  /** Whether this provider requires an API key */
-  requiresApiKey: boolean;
+  /**
+   * Config option that holds this provider's API key; absent when none is needed.
+   * Each provider has its own option, so a key never goes to another host (#351).
+   */
+  apiKeyOption?: "api_key" | "carto_api_key";
   /** Human-readable name for the provider */
   name: string;
 }
@@ -131,8 +134,10 @@ export interface ABCEmergencyMapCardConfig extends LovelaceCardConfig {
   tile_url?: string;
   /** Custom tile attribution (for custom provider) */
   tile_attribution?: string;
-  /** API key for providers that require authentication (e.g., Mapbox) */
+  /** API key for Mapbox, and for {accessToken} in a custom tile URL. Never sent by tile_provider: cartodb. */
   api_key?: string;
+  /** API key for CARTO (tile_provider: cartodb). Never sent to another provider (#351). */
+  carto_api_key?: string;
   /** Whether to show Home Assistant zones on the map (default: true) */
   show_zones?: boolean;
   /** Default zone fill color (default: #4285f4) */

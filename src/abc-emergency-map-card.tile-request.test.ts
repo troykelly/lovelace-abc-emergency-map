@@ -74,9 +74,11 @@ describe("explicit OSM tile request fixture (#287)", () => {
     expect(order).toEqual(["src:strict-origin"]);
   });
 
-  it("does not change the referrer policy of non-OSM providers", () => {
+  it("sends the origin to CARTO, for keys with website restrictions, and leaves custom tiles alone (#351)", () => {
+    const carto: ABCEmergencyMapCardConfig = { type: "custom:abc-emergency-map-card", tile_provider: "cartodb", carto_api_key: "dummy-carto" };
+    expect(resolveTileProvider(carto, false).referrerPolicy).toBe("strict-origin");
+    expect(resolveTileProvider(carto, true).referrerPolicy).toBe("strict-origin");
     const configs: ABCEmergencyMapCardConfig[] = [
-      { type: "custom:abc-emergency-map-card", tile_provider: "cartodb" as const },
       { type: "custom:abc-emergency-map-card", tile_provider: "custom" as const, tile_url: "https://tiles.example/{z}/{x}/{y}.png" },
     ];
     for (const config of configs) {

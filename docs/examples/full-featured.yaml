@@ -26,8 +26,12 @@ hours_to_show: 24
 # MAP SETTINGS
 # ═══════════════════════════════════════════════════════════════
 
-# Tile provider: osm, cartodb, mapbox, custom
+# Tile provider: none, osm, cartodb, mapbox, homeassistant, custom
 tile_provider: cartodb
+# CARTO needs a free key: https://carto.com/basemaps/apikey/
+# Replace the value below, or delete both lines to use no basemap
+# Anyone who can open the dashboard can see the key
+carto_api_key: your_carto_api_key
 
 # Theme mode: auto (follows HA), light, dark
 dark_mode: auto

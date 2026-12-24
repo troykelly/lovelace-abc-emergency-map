@@ -13,9 +13,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Incident markers have a thin contrasting edge, and a dark symbol on orange and yellow. Over map tiles the edge is a white and a dark line. Incident markers with a picture are now the same size as other markers. The warning colours are unchanged (#336).
 - The incident count has stronger contrast in light and dark themes, with a thin outline over map tiles (#336).
 - Two editor options have clearer names: "Show Warning Levels" is now "Show Warning Areas", and "Show Badge" is now "Show Incident Count". The YAML keys `show_warning_levels` and `show_badge` are unchanged (#336).
+- CARTO now receives the address of your Home Assistant (scheme, host and port, not the dashboard path) with each tile request, because CARTO keys with website restrictions need it (#351).
 
 ### Fixed
 
+- CARTO basemaps work again: `tile_provider: cartodb` now needs a free CARTO key in the new option `carto_api_key`, or in the **CARTO API Key** field of the visual editor. Without a key the card no longer shows tiles stamped "API KEY REQUIRED". It requests nothing from CARTO, keeps the incidents visible and says that a key is needed. A key in `api_key` is not sent to CARTO (#351).
+- The "Basemap unavailable" notice is now above the map, so it no longer covers incidents. It has an alert icon, is in French for French users, and names CARTO or Mapbox when their tiles fail. In Sections and panel views the map gets smaller to make room for it (#351).
+- The Mapbox and CARTO key fields save when you leave the field or press Enter, not on each letter. They show the key as plain text, because anyone who can open the dashboard can see it, and a password manager no longer fills them in (#351).
 - Automatic fit and **Fit all** move the map a little when a marker would sit under the zoom or fit controls, and zoom out one level only when there is no room. Known limit: incidents spread very widely across a narrow map can still overlap **Fit all** (#336).
 - Fitting the map no longer animates when the browser asks for reduced motion (#336).
 - The visual editor is now fully in French for French users. Sliders no longer show their label twice, and the size threshold, colour fields and colour preview have names for screen readers (#336).

@@ -32,7 +32,7 @@ A card up to 480 px wide uses the compact popup, header and badge styles.
 | --- | --- |
 | Masonry (existing YAML) | 300 px |
 | Sections, auto height (default) | 300 px |
-| Sections, assigned rows | The space left after the title, notices and incident list; at least 200 px |
+| Sections, assigned rows | The space left after the title, notices and incident list; at least 200 px, or 176 px while a "Basemap unavailable" notice shows |
 | Panel | The space left after the other content; at least 200 px |
 
 In Sections, the card uses the full section width by default. You can set the size in the
@@ -183,7 +183,8 @@ without promising that all geometry fits. With no explicit zoom, they fit bounds
 | `tile_provider` | string | `none` | Tile provider: `none`, `osm`, `cartodb`, `mapbox`, `custom`, `homeassistant` (experimental) |
 | `tile_url` | string | - | Custom tile URL template (when `tile_provider: custom`) |
 | `tile_attribution` | string | - | Custom tile attribution text |
-| `api_key` | string | - | API key for providers requiring authentication (Mapbox) |
+| `api_key` | string | - | Mapbox API key, also used for `{accessToken}` in a custom `tile_url`. Never sent by `tile_provider: cartodb` |
+| `carto_api_key` | string | - | CARTO API key, required for `tile_provider: cartodb`. Never sent to another provider |
 | `dark_mode` | string | `auto` | Theme mode: `auto`, `light`, `dark` |
 | `auto_fit` | boolean | `true` | Auto-zoom to eligible entities/incidents |
 | `fit_excluded_event_types` | string[] | `[]` | Exact, case-sensitive incident `event_type` values excluded from automatic/local camera fit only |
@@ -198,12 +199,12 @@ The provider selector uses the browser's native select control rather than a Hom
 |----------|-------------|------------------|-----------|
 | `none` | No background imagery (default); incident locations and polygons remain | No | Both |
 | `osm` | OpenStreetMap (explicit legacy choice; OSMF policy applies) | No | No |
-| `cartodb` | CARTO Voyager (explicit choice; check current provider terms) | No | Yes |
-| `mapbox` | Mapbox Streets | Yes | Yes |
+| `cartodb` | CARTO Voyager, or Dark Matter in dark mode ([CARTO terms](https://carto.com/legal/basemap-terms/) apply) | Yes, `carto_api_key` | Yes |
+| `mapbox` | Mapbox Streets | Yes, `api_key` | Yes |
 | `homeassistant` | Experimental Home Assistant cached raster tiles | No | Light tiles in both themes |
 | `custom` | Your own tile server | Depends | Depends |
 
-**Migration and outages (#279):** Cards without `tile_provider` no longer contact an external tile server. They show a plain background with incident overlays and a small neutral, non-live label ("No basemap · incidents only"; French: "Aucun fond de carte · incidents seulement") at the bottom left. The label is not a warning, is not announced, ignores pointer input, and moves a bottom-left count badge up to avoid overlap. The warning notice appears only for a real fault: a provider that fails, an unknown provider, a missing Mapbox key or a missing custom URL. The label and the warning never show together. Existing explicit `tile_provider: osm` stays OSM; the card does not silently switch a configured provider. Explicit OSM requests use the canonical `https://tile.openstreetmap.org/{z}/{x}/{y}.png` template without subdomain rotation. The card uses Leaflet image tile requests and configures no cache-bypass headers. OSMF's [tile policy](https://operations.osmfoundation.org/policies/tiles/) requires attribution, a browser Referer and normal HTTP caching, and permits a block without notice. Home Assistant serves `Referrer-Policy: no-referrer`, which would strip the Referer and make OSM return its "Access blocked" tile (#294). OSM tile images therefore set their own `referrerpolicy="strict-origin"`: OSM receives your Home Assistant origin only (scheme, host and port, for example `https://ha.example.com/`), never the dashboard path or query, and nothing when an HTTPS page would load HTTP tiles. Other providers keep Home Assistant's policy. OSM can still block heavy or non-compliant use; for a dependable emergency map choose a provider whose terms cover your use. If a configured tile layer fails, the card removes it, keeps incidents visible and shows a notice; change provider settings or reload the card after service recovery. Choose and configure a tile service only when its terms permit your use. The card does not prefetch or cache tiles for offline use; browser HTTP caching and each provider's rules apply. External tile services receive map tile coordinates and browser request details, including the Referer per browser policy; `none` sends no basemap requests. Invalid provider names, absent Mapbox keys and missing custom URLs do not fall back to OSM. Home Assistant's [map_tiles integration](https://www.home-assistant.io/integrations/map_tiles/) serves HA's own maps on HA 2026.9+, but its internal API is not assumed to be a supported custom-card raster endpoint.
+**Migration and outages (#279):** Cards without `tile_provider` no longer contact an external tile server. They show a plain background with incident overlays and a small neutral, non-live label ("No basemap · incidents only"; French: "Aucun fond de carte · incidents seulement") at the bottom left. The label is not a warning, is not announced, ignores pointer input, and moves a bottom-left count badge up to avoid overlap. The warning notice appears only for a real fault: a provider that fails, an unknown provider, a missing CARTO or Mapbox key or a missing custom URL. The label and the warning never show together. Existing explicit `tile_provider: osm` stays OSM; the card does not silently switch a configured provider. Explicit OSM requests use the canonical `https://tile.openstreetmap.org/{z}/{x}/{y}.png` template without subdomain rotation. The card uses Leaflet image tile requests and configures no cache-bypass headers. OSMF's [tile policy](https://operations.osmfoundation.org/policies/tiles/) requires attribution, a browser Referer and normal HTTP caching, and permits a block without notice. Home Assistant serves `Referrer-Policy: no-referrer`, which would strip the Referer and make OSM return its "Access blocked" tile (#294). OSM tile images therefore set their own `referrerpolicy="strict-origin"`: OSM receives your Home Assistant origin only (scheme, host and port, for example `https://ha.example.com/`), never the dashboard path or query, and nothing when an HTTPS page would load HTTP tiles. CARTO tile images do the same, because a CARTO key with website restrictions needs it. Other providers keep Home Assistant's policy. OSM can still block heavy or non-compliant use; for a dependable emergency map choose a provider whose terms cover your use. If a configured tile layer fails, the card removes it, keeps incidents visible and shows a notice; change provider settings or reload the card after service recovery. Choose and configure a tile service only when its terms permit your use. The card does not prefetch or cache tiles for offline use; browser HTTP caching and each provider's rules apply. External tile services receive map tile coordinates and browser request details, including the Referer per browser policy; `none` sends no basemap requests. Invalid provider names, absent CARTO or Mapbox keys and missing custom URLs do not fall back to OSM. Home Assistant's [map_tiles integration](https://www.home-assistant.io/integrations/map_tiles/) serves HA's own maps on HA 2026.9+, but its internal API is not assumed to be a supported custom-card raster endpoint.
 
 ### Experimental Home Assistant tiles
 
@@ -222,7 +223,7 @@ The loading chip remains until all tiles for the current view load or the card r
 ```yaml
 type: custom:abc-emergency-map-card
 tile_provider: mapbox
-api_key: your_mapbox_api_key
+api_key: pk.your_mapbox_public_access_token
 dark_mode: auto
 ```
 
@@ -601,19 +602,31 @@ type: custom:abc-emergency-map-card
 tile_provider: osm
 ```
 
-### CartoDB
+### CARTO
 
-An explicit provider with dark mode support. Verify current provider terms before use:
+Clean tiles with dark mode support. CARTO requires an API key since 25 September 2026:
 
 ```yaml
 type: custom:abc-emergency-map-card
 tile_provider: cartodb
+carto_api_key: your_carto_api_key
 dark_mode: auto
 ```
 
+1. Request a free key at [carto.com/basemaps/apikey](https://carto.com/basemaps/apikey/). You need an e-mail address, not a CARTO account. Personal use is free up to 5 million tiles a month, commercial use up to 1 million.
+2. Put the key in the **CARTO API Key** field of the visual editor, or in `carto_api_key`. A Mapbox key in `api_key` is not used for CARTO.
+
+Without a key the card requests nothing from CARTO. It keeps the incidents on the map and says "CARTO needs an API key. Add it in card settings."
+
+**Who can see the key:** anyone who can open the dashboard, because the browser needs it to load the tiles. Any signed-in Home Assistant user can also read it through the API, even if the dashboard is limited to administrators. This is also true with `!secret`, and for a Mapbox key.
+
+**Limit the key:** CARTO keys are made for use in web pages. In the [CARTO dashboard](https://dashboard.basemaps.carto.com) you can limit a key to the host names of your Home Assistant, without `https://` and port. List every address you use, local and remote. CARTO does not allow `localhost` or `127.0.0.1` together with public addresses in one key. CARTO receives the address of your Home Assistant (scheme, host and port) with each tile request, but not the dashboard path. A key with website restrictions works only with `tile_provider: cartodb`.
+
+**Wrong key:** CARTO answers with a normal image that says "API KEY REQUIRED", so the card cannot detect it. See [Troubleshooting](troubleshooting.md#carto-tiles-say-api-key-required).
+
 ### Mapbox
 
-High-quality tiles, requires API key:
+High-quality tiles, requires a public access token (`pk.`). Anyone who can open the dashboard, and any signed-in Home Assistant user, can see it:
 
 ```yaml
 type: custom:abc-emergency-map-card
@@ -622,7 +635,7 @@ api_key: pk.your_mapbox_public_access_token
 dark_mode: auto
 ```
 
-Get your Mapbox API key at [mapbox.com](https://www.mapbox.com/).
+Get your token at [console.mapbox.com](https://console.mapbox.com/account/access-tokens/).
 
 ### Custom Tile Server
 
@@ -742,6 +755,7 @@ hours_to_show: 24
 
 # Map Settings
 tile_provider: cartodb
+carto_api_key: your_carto_api_key
 dark_mode: auto
 auto_fit: true
 fit_padding: 50

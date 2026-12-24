@@ -165,14 +165,18 @@ Common issues and their solutions for the ABC Emergency Map Card.
 
 1. **Tile provider issues**
    ```yaml
-   # Try default provider
+   # Needs no key
    tile_provider: osm
    ```
 
-2. **API key missing (Mapbox)**
+2. **API key missing (CARTO or Mapbox)**
+   ```yaml
+   tile_provider: cartodb
+   carto_api_key: your_carto_api_key  # Required for CARTO
+   ```
    ```yaml
    tile_provider: mapbox
-   api_key: pk.your_valid_mapbox_key  # Required!
+   api_key: pk.your_valid_mapbox_key  # Required for Mapbox
    ```
 
 3. **Network/firewall blocking tiles**
@@ -184,6 +188,26 @@ Common issues and their solutions for the ABC Emergency Map Card.
    # Verify URL format
    tile_url: "https://tiles.example.org/{z}/{x}/{y}.png"  # Replace with your permitted server
    ```
+
+### CARTO Tiles Say "API KEY REQUIRED"
+
+CARTO got no key, or did not accept the key. It sends these tiles as normal images, so the card cannot show a warning.
+
+1. **After CARTO's change of 25 September 2026:** card versions 1.3.3 and older send no key. Update the card, then add a key in `carto_api_key` ([how to get one](configuration.md#carto)).
+2. Compare the key with the one in the e-mail from CARTO. CARTO treats an incomplete key, or one with its letters changed to upper case, as no key.
+3. Check the key and its usage in the [CARTO dashboard](https://dashboard.basemaps.carto.com).
+4. If the key was not valid before and is valid now, clear the browser's cached images. The browser can keep these tiles for 30 days. A new or corrected key needs no clearing, because the tile address changes.
+
+With `tile_provider: custom` and a CARTO address in `tile_url`, change to `tile_provider: cartodb`, or add `?key=your_carto_api_key` to that address. A key with website restrictions works only with `tile_provider: cartodb`, because custom tiles do not send the address of your Home Assistant.
+
+### CARTO or Mapbox Tiles Could Not Be Loaded
+
+The provider refused the key, or you have no connection to it. Check the key first.
+
+For CARTO, also check the website restrictions of the key. CARTO refuses requests (403) from an address that is not in the list:
+
+- Add each host name that you use to open Home Assistant, or remove the restriction. Then reload the page.
+- CARTO does not allow `localhost` or `127.0.0.1` together with public addresses in one key. Use a second key, or open Home Assistant with its host name.
 
 ### Wrong Location Displayed
 
@@ -228,6 +252,7 @@ Common issues and their solutions for the ABC Emergency Map Card.
 2. **Use provider with dark support:**
    ```yaml
    tile_provider: cartodb  # Has dark variant
+   carto_api_key: your_carto_api_key
    dark_mode: auto
    ```
 

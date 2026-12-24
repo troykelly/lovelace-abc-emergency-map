@@ -165,7 +165,7 @@ describe("ABCEmergencyMapCard tile config applies on setConfig (#124)", () => {
     expect(tileLayerUrls(internals._map)).toEqual([OSM_URL]);
     const spy = vi.spyOn(internals, "_updateTileLayer");
 
-    card.setConfig(baseConfig({ tile_provider: "cartodb" }) as never);
+    card.setConfig(baseConfig({ tile_provider: "cartodb", carto_api_key: "dummy-carto" }) as never);
 
     expect(spy).toHaveBeenCalled();
     expect(tileLayerCount(internals._map)).toBe(1);
@@ -177,13 +177,13 @@ describe("ABCEmergencyMapCard tile config applies on setConfig (#124)", () => {
   });
 
   it("does not add a second tile layer when setConfig repeats the same provider", async () => {
-    await mountCard({ tile_provider: "cartodb" });
+    await mountCard({ tile_provider: "cartodb", carto_api_key: "dummy-carto" });
     expect(tileLayerCount(internals._map)).toBe(1);
     const before = tileLayerUrls(internals._map);
     const layerBefore = internals._tileLayer;
 
-    card.setConfig(baseConfig({ tile_provider: "cartodb" }) as never);
-    card.setConfig(baseConfig({ tile_provider: "cartodb" }) as never);
+    card.setConfig(baseConfig({ tile_provider: "cartodb", carto_api_key: "dummy-carto" }) as never);
+    card.setConfig(baseConfig({ tile_provider: "cartodb", carto_api_key: "dummy-carto" }) as never);
 
     expect(tileLayerCount(internals._map)).toBe(1);
     expect(tileLayerUrls(internals._map)).toEqual(before);
@@ -195,9 +195,107 @@ describe("ABCEmergencyMapCard tile config applies on setConfig (#124)", () => {
     const layer = internals._tileLayer as { options: { referrerPolicy?: unknown } };
     expect(layer.options.referrerPolicy).toBe("strict-origin");
 
-    card.setConfig(baseConfig({ tile_provider: "cartodb" }) as never);
+    card.setConfig(baseConfig({ tile_provider: "cartodb", carto_api_key: "dummy-carto" }) as never);
     const carto = internals._tileLayer as { options: { referrerPolicy?: unknown } };
-    expect(carto.options.referrerPolicy).toBe(false);
+    expect(carto.options.referrerPolicy).toBe("strict-origin");
+  });
+
+  it("goes from no CARTO request to keyed tiles when the key is saved, and back (#351)", async () => {
+    const hass = { ...hassFor(), locale: { language: "en" } };
+    await mountCard({ tile_provider: "cartodb", api_key: "pk.dummy-mapbox" }, hass as never);
+    const message = () => card.shadowRoot!.querySelector("[data-testid=basemap-status]")?.textContent?.replace(/\s+/g, " ").trim();
+    expect(tileLayerCount(internals._map)).toBe(0);
+    expect(card.shadowRoot!.querySelector(".map-wrapper [data-testid=basemap-status]")).toBeNull();
+    expect(message()).toBe("Basemap unavailable Incidents are still shown. CARTO needs an API key. Add it in card settings.");
+
+    internals.hass = { ...hass, locale: { language: "fr" } };
+    await card.updateComplete;
+    await card.updateComplete;
+    expect(message()).toBe("Fond de carte indisponible Les incidents restent affichés. CARTO nécessite une clé d’API. Ajoutez-la dans la configuration de la carte.");
+
+    card.setConfig(baseConfig({ tile_provider: "cartodb", api_key: "pk.dummy-mapbox", carto_api_key: "dummy-carto" }) as never);
+    await card.updateComplete;
+    // The key is part of the URL, so a stamped tile cached for the old URL cannot come back.
+    expect(tileLayerUrls(internals._map)).toEqual([expect.stringMatching(/cartocdn\.com.*\?key=dummy-carto$/)]);
+    expect(message()).toBeUndefined();
+
+    card.setConfig(baseConfig({ tile_provider: "cartodb", api_key: "pk.dummy-mapbox" }) as never);
+    await card.updateComplete;
+    expect(tileLayerCount(internals._map)).toBe(0);
+    expect(message()).toContain("CARTO");
+  });
+
+  it("keeps the key out of the message and the console when CARTO refuses it (#351)", async () => {
+    const output = (["log", "info", "warn", "error", "debug"] as const).map((name) => vi.spyOn(console, name).mockImplementation(() => {}));
+    await mountCard({ tile_provider: "cartodb", carto_api_key: "dummy-carto" });
+    const layer = internals._tileLayer!;
+    layer.fire("tileerror");
+    layer.fire("tileerror");
+    await card.updateComplete;
+    expect(tileLayerCount(internals._map)).toBe(0);
+    const message = card.shadowRoot!.querySelector("[data-testid=basemap-status]")!.textContent!;
+    expect(message).toContain("CARTO tiles could not be loaded. Check the API key in card settings.");
+    expect(message + JSON.stringify(output.flatMap((spy) => spy.mock.calls.map((call) => call.map(String))))).not.toContain("dummy-carto");
+  });
+
+  it.each([
+    [{ tile_provider: "mapbox", carto_api_key: "dummy-carto" }, false,
+      "Incidents are still shown. Mapbox needs an API key. Add it in card settings.",
+      "Les incidents restent affichés. Mapbox nécessite une clé d’API. Ajoutez-la dans la configuration de la carte."],
+    [{ tile_provider: "mapbox", api_key: "pk.dummy-mapbox" }, true,
+      "Mapbox tiles could not be loaded. Check the API key in card settings.",
+      "Les tuiles Mapbox n’ont pas pu être chargées. Vérifiez la clé d’API dans la configuration de la carte."],
+    [{ tile_provider: "cartodb", carto_api_key: "dummy-carto" }, true,
+      "CARTO tiles could not be loaded. Check the API key in card settings.",
+      "Les tuiles CARTO n’ont pas pu être chargées. Vérifiez la clé d’API dans la configuration de la carte."],
+    [{ tile_provider: "osm" }, true,
+      "The selected tile provider did not respond. Check its access and card settings.",
+      "Le fournisseur n’a pas répondu. Vérifiez l’accès à ce service et la configuration de la carte."],
+    [{ tile_provider: "custom" }, false,
+      "The custom provider needs a valid tile URL in card settings.",
+      "Le fournisseur personnalisé nécessite une URL de tuiles valide. Saisissez-la dans la configuration de la carte."],
+    [{ tile_provider: "nope" }, false,
+      "The tile provider is not recognized. Choose a supported provider in card settings.",
+      "Fournisseur non reconnu. Choisissez un fournisseur pris en charge dans la configuration de la carte."],
+  ])("explains the problem of %j in both languages (#351)", async (config, fails, english, french) => {
+    const hass = { ...hassFor(), locale: { language: "en" } };
+    await mountCard(config, hass as never);
+    if (fails) for (let i = 0; i < 2; i++) internals._tileLayer!.fire("tileerror");
+    await card.updateComplete;
+    const message = () => card.shadowRoot!.querySelector("[data-testid=basemap-status] span")?.textContent;
+    expect(message()).toBe(english);
+    internals.hass = { ...hass, locale: { language: "fr" } };
+    await card.updateComplete;
+    await card.updateComplete;
+    expect(message()).toBe(french);
+  });
+
+  it("announces the notice once, in a live region that exists before it, and not on state updates (#351)", async () => {
+    const hass = { ...hassFor(), locale: { language: "en" } };
+    await mountCard({ tile_provider: "osm" }, hass as never);
+    const region = card.shadowRoot!.querySelector("[data-testid=basemap-live]")!;
+    expect(region.getAttribute("role")).toBe("status");
+    expect(region.textContent!.trim()).toBe("");
+    const changes: MutationRecord[] = [];
+    const observer = new MutationObserver((records) => changes.push(...records));
+    observer.observe(region, { childList: true, characterData: true, subtree: true });
+    const settle = async () => { await card.updateComplete; await new Promise((resolve) => setTimeout(resolve, 0)); };
+
+    for (let i = 0; i < 2; i++) internals._tileLayer!.fire("tileerror");
+    await settle();
+    expect(region.textContent).toContain("did not respond");
+    expect(region.querySelector("ha-icon")!.getAttribute("aria-hidden")).toBe("true");
+    expect(region.querySelector("[role], [aria-live]")).toBeNull();
+    expect(changes.length).toBeGreaterThan(0);
+
+    changes.length = 0;
+    for (let i = 0; i < 5; i++) {
+      internals.hass = { ...hass, states: { ...hass.states } };
+      card.setConfig(baseConfig({ tile_provider: "osm" }) as never);
+      await settle();
+    }
+    expect(changes).toEqual([]);
+    observer.disconnect();
   });
 
   describe("Home Assistant tile readiness (#132)", () => {
