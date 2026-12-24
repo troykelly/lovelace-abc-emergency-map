@@ -285,7 +285,7 @@ describe("incident badge contrast and placement (#128)", () => {
   it("draws a 1px line in the text colour over map tiles only (#336)", () => {
     expect(declarationsFor(css, ".incident-badge")).not.toMatch(/outline|border:/);
     const overTiles = declarationsFor(css, ".map-wrapper:has(.leaflet-tile-pane > .leaflet-layer) > .incident-badge");
-    expect(overTiles).toMatch(/outline:\s*1px solid currentColor/);
+    expect(overTiles).toMatch(/outline:\s*1px solid var\(--badge-text, currentColor\)/);
   });
 
   it("insets badge-top-left beside variable-height Leaflet controls", () => {
@@ -655,8 +655,8 @@ describe("incident pin edge (#336)", () => {
   });
 
   it("shows 3px of the level colour inside the edge of a picture pin", () => {
-    expect(declarationsFor(css, ".incident-pin-picture")).toMatch(/inset 0 0 0 4px var\(--pin-fill\)/);
-    expect(declarationsFor(css, `${TILES} .incident-pin-picture`)).toMatch(/inset 0 0 0 5px var\(--pin-fill\)/);
+    expect(declarationsFor(css, ".incident-pin-picture")).toMatch(/color:\s*var\(--pin-fill\);\s*box-shadow:[^;]*inset 0 0 0 4px currentColor/);
+    expect(declarationsFor(css, `${TILES} .incident-pin-picture`)).toMatch(/inset 0 0 0 5px currentColor/);
   });
 
   it("keeps a real border inside the 40px box in forced colours", () => {

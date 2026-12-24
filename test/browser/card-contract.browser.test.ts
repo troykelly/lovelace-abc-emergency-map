@@ -1256,6 +1256,12 @@ describe("browser contract: the incident count is readable on every theme (#336)
     ["mid grey text", false, { ...LIGHT, "--primary-text-color": "#808080" }],
     ["dark class on a light theme", true, LIGHT],
   ];
+  /** Values that are not a colour, and keywords that take their colour from elsewhere. */
+  const NO_COLOUR = ["#2121212", "rgb(33,33,33", '"#212121"', "currentColor", "inherit", "initial", "unset", "revert", " ", "none", "url(/camera/front.png)"];
+  const FORMATS = [
+    "transparent", "rebeccapurple", "hsl(200 60% 45%)", "hsl(48 100% 50% / 0.4)", "color-mix(in srgb, #123456 78%, white)", "color-mix(in srgb, currentColor 50%, orange)",
+    "color(display-p3 1 0.2 0.1)", "color(display-p3 0 1 0)", "oklch(0.62 0.2 30)", "oklch(0.55 none none)", "light-dark(#141414, #e1e1e1)", "CanvasText",
+  ];
 
   /** Composited colours of the badge, and the lowest WCAG contrast of its two texts. */
   const readBadge = (page: Page) => page.evaluate(() => {
@@ -1287,7 +1293,11 @@ describe("browser contract: the incident count is readable on every theme (#336)
       const seen = [0, 1, 2].map((i) => own[i]! * alpha + fill[i]! * (1 - alpha));
       return { rgb: seen.map(Math.round), contrast: contrast(seen, fill) };
     };
-    return { fill, count: text(".badge-count"), fresh: text(".badge-new"), outline: badge.outlineStyle, outlineColor: paint(badge.outlineColor) };
+    const line = (colour: string) => contrast(paint(`rgb(${fill.slice(0, 3).join(",")})`, colour), fill);
+    return {
+      fill, count: text(".badge-count"), fresh: text(".badge-new"), outline: badge.outlineStyle, outlineColor: paint(badge.outlineColor),
+      outlineContrast: line(badge.outlineColor), dividerContrast: line(getComputedStyle(root.querySelector(".badge-new")!).borderLeftColor),
+    };
   });
 
   const setTheme = (page: Page, theme: Theme) => page.evaluate((variables: Theme) => {
@@ -1330,6 +1340,40 @@ describe("browser contract: the incident count is readable on every theme (#336)
     });
   }
 
+  for (const tiles of [false, true]) {
+    it.each([false, true])(`stays readable when the theme text colour is not a colour, and in every colour format (tiles: ${tiles}, dark: %s)`, async (dark) => {
+      const page = await openWithNew(dark, tiles);
+      try {
+        const poor: string[] = [];
+        // The page text colour matters: an invalid colour falls back to it.
+        for (const inherited of ["#141414", "#e1e1e1", "#808080", "transparent"]) {
+          for (const value of [...NO_COLOUR, ...FORMATS]) {
+            await setTheme(page, { ...(dark ? DARK : LIGHT), "color": inherited, "--primary-text-color": value });
+            const seen = await readBadge(page);
+            const lowest = Math.min(seen.count.contrast, seen.fresh.contrast, seen.dividerContrast, tiles ? seen.outlineContrast : Infinity);
+            if (seen.fill[3] !== 255 || lowest < 4.5) poor.push(`${value} on ${inherited}: ${JSON.stringify(seen)}`);
+          }
+        }
+        expect(poor).toEqual([]);
+      } finally {
+        await page.close();
+      }
+    });
+  }
+
+  it("keeps its high-contrast border when the theme text colour is not a colour", async () => {
+    const page = await openWithNew(false, false);
+    try {
+      await page.emulateMediaFeatures([{ name: "prefers-contrast", value: "more" }]);
+      for (const value of ["#141414", ...NO_COLOUR]) {
+        await setTheme(page, { ...LIGHT, "--primary-text-color": value });
+        expect(await page.evaluate(() => getComputedStyle(document.querySelector("abc-emergency-map-card")!.shadowRoot!.querySelector(".incident-badge")!).borderTopWidth), value).toBe("2px");
+      }
+    } finally {
+      await page.close();
+    }
+  });
+
   it("stays readable on any fill colour", async () => {
     const page = await openWithNew(false, false);
     try {
@@ -1368,7 +1412,7 @@ describe("browser contract: the incident count is readable on every theme (#336)
         return rules;
       });
       expect(removed).toBeGreaterThan(0);
-      for (const variables of [theme, { ...theme, ...background("transparent"), "--primary-text-color": "rgba(128, 128, 128, 0.5)" }]) {
+      for (const variables of [theme, { ...theme, ...background("transparent"), "--primary-text-color": "rgba(128, 128, 128, 0.5)" }, ...NO_COLOUR.map((value) => ({ ...theme, "--primary-text-color": value }))]) {
         await setTheme(page, variables);
         const old = await readBadge(page);
         expect(old).toMatchObject({ fill, count: { rgb: count } });
@@ -1377,6 +1421,27 @@ describe("browser contract: the incident count is readable on every theme (#336)
     } finally {
       await page.close();
     }
+  });
+});
+
+describe("browser contract: a picture marker keeps its edge with an invalid warning colour (#336)", () => {
+  it.each(["none", "custom"])("draws the edge, the level band and the shadow (tiles: %s)", async (tiles) => {
+    const shadows: string[] = [];
+    for (const colour of ["#ffcc00", "#2121212", "currentColor"]) {
+      const alert_colors = { extreme: colour, severe: colour, moderate: colour, minor: colour };
+      const { page } = await openCard(
+        { type: "custom:abc-emergency-map-card", entities: ["geo_location.fire_a"], alert_colors, ...(tiles === "none" ? { tile_provider: "none" } : {}) },
+        1, undefined, { "geo_location.fire_a": STATES["geo_location.fire_a"] },
+      );
+      try {
+        shadows.push(await page.evaluate(() => getComputedStyle(document.querySelector("abc-emergency-map-card")!.shadowRoot!.querySelector(".incident-pin-picture")!).boxShadow));
+      } finally {
+        await page.close();
+      }
+    }
+    expect(shadows[0]).toContain("rgb(255, 204, 0)");
+    const layers = (shadow: string) => shadow.split(/,(?![^(]*\))/).length;
+    expect(shadows.map(layers)).toEqual(Array(3).fill(tiles === "none" ? 3 : 4));
   });
 });
 
@@ -1413,8 +1478,14 @@ describe("browser contract: the size threshold is readable on every theme (#336)
           await new Promise((resolve) => setTimeout(resolve, 50));
           field = find(document);
         }
-        return { fill: getComputedStyle(field!).backgroundColor, ink: getComputedStyle(field!).color, placeholder: getComputedStyle(field!, "::placeholder").color };
+        // Not colours: the line and the focus outline must not disappear.
+        for (const name of ["--mdc-text-field-idle-line-color", "--primary-color"]) document.documentElement.style.setProperty(name, "#2121212");
+        (field as HTMLElement).focus();
+        const edge = getComputedStyle(field!.closest(".native-field")!, "::after");
+        const invalid = { line: edge.borderBottomWidth, outline: edge.outlineStyle };
+        return { invalid, fill: getComputedStyle(field!).backgroundColor, ink: getComputedStyle(field!).color, placeholder: getComputedStyle(field!, "::placeholder").color };
       }, theme);
+      expect(seen.invalid).toEqual({ line: "2px", outline: "solid" });
       const parts = (colour: string) => colour.match(/[\d.]+/g)!.map(Number);
       const luminance = (rgb: number[]) => rgb.slice(0, 3)
         .map((value) => (value / 255 <= 0.04045 ? value / 255 / 12.92 : ((value / 255 + 0.055) / 1.055) ** 2.4))

@@ -43,7 +43,7 @@ const THEMES: [string, Theme][] = [
   ["cream", { ...LIGHT, "--dialog": "#fff3d6", "--card-background-color": "#fff3d6", "--primary-text-color": "#3b2a00", "--secondary-text-color": "#6b5520", "--mdc-text-field-fill-color": "#ffe9b0" }],
 ];
 /** Broken theme values: each makes a declaration that uses it invalid, and a var() fallback does not help. */
-const BROKEN: [string, Theme][] = Object.entries({ invalid: "not-a-colour", currentColor: "currentColor", empty: " " })
+const BROKEN: [string, Theme][] = Object.entries({ invalid: "not-a-colour", currentColor: "currentColor", empty: " ", inherit: "inherit" })
   .flatMap(([name, value]) => [["light", LIGHT], ["dark", DARK]].map(([base, theme]): [string, Theme] =>
     [`${base as string} with ${name} text colour`, { ...(theme as Theme), "--primary-text-color": value }]));
 
