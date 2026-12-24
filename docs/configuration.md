@@ -252,9 +252,9 @@ Control what elements are shown on the map.
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
 | `show_zones` | boolean | `true` | Show Home Assistant zones |
-| `show_warning_levels` | boolean | `true` | Show ABC Emergency incident polygons |
+| `show_warning_levels` | boolean | `true` | Show ABC Emergency incident polygons ("Show Warning Areas" in the editor) |
 | `show_history` | boolean | `false` | Show entity movement trails |
-| `show_badge` | boolean | `true` | Show incident count badge |
+| `show_badge` | boolean | `true` | Show incident count badge ("Show Incident Count" in the editor) |
 | `show_new_indicator` | boolean | `true` | Show "new" count in badge |
 
 ### Example

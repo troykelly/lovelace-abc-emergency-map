@@ -19,40 +19,58 @@ import { ALERT_COLOR_PRESETS, ALERT_COLORS, validateVisibilityConfig } from "./t
 import { NativeGeoLocationSourceIndex } from "./entity-markers";
 import { NativeSourceSubscription } from "./native-source-subscription";
 import { cardNumber, french } from "./ha-locale";
+import { readableOn } from "./contrast";
 
 /** Available tile provider options */
-const TILE_PROVIDERS: { value: TileProviderId; label: string }[] = [
-  { value: "none", label: "No basemap (default)" },
-  { value: "osm", label: "OpenStreetMap (explicit; usage policy applies)" },
-  { value: "cartodb", label: "CartoDB" },
-  { value: "mapbox", label: "Mapbox (requires API key)" },
-  { value: "homeassistant", label: "Home Assistant (experimental)" },
-  { value: "custom", label: "Custom URL" },
+const TILE_PROVIDERS: { value: TileProviderId; en: string; fr: string }[] = [
+  { value: "none", en: "No basemap (default)", fr: "Aucun fond de carte (par défaut)" },
+  { value: "osm", en: "OpenStreetMap", fr: "OpenStreetMap" },
+  { value: "cartodb", en: "CartoDB", fr: "CartoDB" },
+  { value: "mapbox", en: "Mapbox (requires API key)", fr: "Mapbox (clé d’API requise)" },
+  { value: "homeassistant", en: "Home Assistant (experimental)", fr: "Home Assistant (expérimental)" },
+  { value: "custom", en: "Custom URL", fr: "URL personnalisée" },
 ];
 
 /** Dark mode setting options */
-const DARK_MODE_OPTIONS: { value: DarkModeSetting; label: string }[] = [
-  { value: "auto", label: "Auto (from Home Assistant)" },
-  { value: "light", label: "Always Light" },
-  { value: "dark", label: "Always Dark" },
+const DARK_MODE_OPTIONS: { value: DarkModeSetting; en: string; fr: string }[] = [
+  { value: "auto", en: "Auto (from Home Assistant)", fr: "Auto (selon Home Assistant)" },
+  { value: "light", en: "Always Light", fr: "Toujours clair" },
+  { value: "dark", en: "Always Dark", fr: "Toujours sombre" },
 ];
 
 /** Alert color preset options */
-const ALERT_COLOR_PRESET_OPTIONS: { value: AlertColorPreset | "custom"; label: string }[] = [
-  { value: "australian", label: "Australian Warning System (Default)" },
-  { value: "us_nws", label: "US National Weather Service" },
-  { value: "eu_meteo", label: "European Meteorological" },
-  { value: "high_contrast", label: "High Contrast (Accessibility)" },
-  { value: "custom", label: "Custom Colors" },
+const ALERT_COLOR_PRESET_OPTIONS: { value: AlertColorPreset | "custom"; en: string; fr: string }[] = [
+  { value: "australian", en: "Australian Warning System (Default)", fr: "Australie (par défaut)" },
+  { value: "us_nws", en: "US National Weather Service", fr: "États-Unis (NWS)" },
+  { value: "eu_meteo", en: "European Meteorological", fr: "Europe (services météo)" },
+  { value: "high_contrast", en: "High Contrast (Accessibility)", fr: "Contraste élevé (accessibilité)" },
+  { value: "custom", en: "Custom Colors", fr: "Couleurs personnalisées" },
 ];
 
 /** Alert level labels for the color editor */
-const ALERT_LEVEL_LABELS: { level: AlertLevel; label: string }[] = [
-  { level: "extreme", label: "Emergency Warning" },
-  { level: "severe", label: "Watch and Act" },
-  { level: "moderate", label: "Advice" },
-  { level: "minor", label: "Information" },
+const ALERT_LEVEL_LABELS: { level: AlertLevel; en: string; fr: string }[] = [
+  { level: "extreme", en: "Emergency Warning", fr: "Alerte d’urgence" },
+  { level: "severe", en: "Watch and Act", fr: "Surveillez la situation et agissez" },
+  { level: "moderate", en: "Advice", fr: "Conseils" },
+  { level: "minor", en: "Information", fr: "Information" },
 ];
+
+/**
+ * Editor text of validateVisibilityConfig warnings, by id. It names the options as
+ * the editor shows them; the shared messages name the YAML keys.
+ */
+const WARNING_TEXT: Record<string, { message: { en: string; fr: string }; suggestion: { en: string; fr: string } }> = {
+  "hide-markers-no-effect": {
+    message: {
+      en: "\"Hide Markers for Polygons\" has no effect when \"Show Warning Areas\" is off.",
+      fr: "L’option «\u00a0Masquer les repères si un périmètre est tracé\u00a0» n’a aucun effet quand l’option «\u00a0Afficher les périmètres d’alerte\u00a0» est désactivée.",
+    },
+    suggestion: {
+      en: "All incidents appear as markers. Turn off the first option or turn on the second.",
+      fr: "Tous les incidents s’affichent sous forme de repères. Désactivez la première option ou activez la seconde.",
+    },
+  },
+};
 
 @customElement("abc-emergency-map-card-editor")
 export class ABCEmergencyMapCardEditor extends LitElement {
@@ -144,6 +162,7 @@ export class ABCEmergencyMapCardEditor extends LitElement {
 
     .toggle-row {
       display: flex;
+      gap: 12px;
       justify-content: space-between;
       align-items: center;
       padding: 8px 0;
@@ -162,6 +181,11 @@ export class ABCEmergencyMapCardEditor extends LitElement {
       margin-bottom: 16px;
     }
 
+    /* A slider after a switch keeps the switch rows' distance. */
+    .toggle-row + .slider-row {
+      margin-top: 8px;
+    }
+
     .slider-header {
       display: flex;
       justify-content: space-between;
@@ -176,11 +200,49 @@ export class ABCEmergencyMapCardEditor extends LitElement {
     .slider-value {
       font-size: 14px;
       font-weight: 500;
-      color: var(--primary-color);
+      color: var(--primary-text-color);
     }
 
     ha-slider {
       width: 100%;
+    }
+
+    /* The caption above is the visible label; this one stays as the accessible name. */
+    ha-slider::part(label) {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+
+    .number-control {
+      flex: 1;
+      box-sizing: border-box;
+      min-width: 0;
+      height: 56px;
+      padding: 0 16px;
+      border: 0;
+      /* The colours are apart: one that is not a colour must not remove the line. */
+      border-bottom: 1px solid;
+      border-bottom-color: var(--mdc-text-field-idle-line-color, #777);
+      border-radius: 4px 4px 0 0;
+      /* The ink that belongs to the field fill: a theme can set both. */
+      color: var(--mdc-text-field-ink-color, var(--primary-text-color));
+      background: var(--mdc-text-field-fill-color, var(--secondary-background-color, #f5f5f5));
+      font: inherit;
+    }
+
+    .number-control::placeholder {
+      color: var(--mdc-text-field-label-ink-color, var(--secondary-text-color));
+      opacity: 1;
+    }
+
+    .number-control:focus-visible {
+      outline: 2px solid;
+      outline-color: var(--primary-color, #03a9f4);
+      outline-offset: 2px;
     }
 
     .source-help {
@@ -325,10 +387,6 @@ export class ABCEmergencyMapCardEditor extends LitElement {
       gap: 8px;
     }
 
-    .input-with-unit ha-textfield {
-      flex: 1;
-    }
-
     .unit-label {
       font-size: 14px;
       color: var(--secondary-text-color);
@@ -359,15 +417,16 @@ export class ABCEmergencyMapCardEditor extends LitElement {
       return html``;
     }
 
+    const tileHelp = this._tileProviderHelp();
     return html`
       <div class="editor-container">
         <!-- Basic Settings -->
         <div class="section">
-          <div class="section-title">Basic Settings</div>
+          <div class="section-title">${this._t("Basic Settings", "Paramètres généraux")}</div>
 
           <div class="form-row">
             <ha-textfield
-              label="Title"
+              label=${this._t("Title", "Titre")}
               .value=${this._config.title || ""}
               @input=${this._valueChanged}
               .configKey=${"title"}
@@ -378,7 +437,7 @@ export class ABCEmergencyMapCardEditor extends LitElement {
             <ha-entity-picker
               .hass=${this.hass}
               .value=${this._config.entity || ""}
-              .label=${"Primary Entity (optional)"}
+              .label=${this._t("Primary Entity (optional)", "Entité principale (facultatif)")}
               .includeDomains=${["person", "device_tracker", "geo_location"]}
               @value-changed=${this._entityChanged}
               allow-custom-entity
@@ -388,10 +447,10 @@ export class ABCEmergencyMapCardEditor extends LitElement {
 
         <!-- Map Settings -->
         <div class="section">
-          <div class="section-title">Map Settings</div>
+          <div class="section-title">${this._t("Map Settings", "Fond de carte et cadrage")}</div>
 
           ${this._renderSlider(
-            "Default Zoom",
+            this._t("Default Zoom", "Zoom par défaut"),
             "default_zoom",
             this._config.default_zoom ?? 10,
             1,
@@ -399,22 +458,19 @@ export class ABCEmergencyMapCardEditor extends LitElement {
           )}
 
           <div class="form-row">
-            <label class="native-control-label" for="tile-provider">Tile Provider</label>
-            <select id="tile-provider" class="native-control" aria-describedby="tile-provider-help"
+            <label class="native-control-label" for="tile-provider">${this._t("Tile Provider", "Fournisseur du fond de carte")}</label>
+            <select id="tile-provider" class="native-control" aria-describedby=${tileHelp ? "tile-provider-help" : nothing}
               @change=${this._tileProviderChanged}>
-              ${TILE_PROVIDERS.map((provider) => html`<option value=${provider.value} ?selected=${(this._config?.tile_provider || "none") === provider.value}>${provider.value === "osm" ? "OpenStreetMap" : provider.value === "homeassistant" && french(this.hass?.locale) ? "Home Assistant (expérimental)" : provider.label}</option>`)}
+              ${TILE_PROVIDERS.map((provider) => html`<option value=${provider.value} ?selected=${(this._config?.tile_provider || "none") === provider.value}>${this._t(provider.en, provider.fr)}</option>`)}
             </select>
-            <div class="native-control-help" id="tile-provider-help">Select a basemap explicitly. OpenStreetMap use is subject to its usage policy.</div>
-            ${this._config.tile_provider === "homeassistant" ? html`<div class="native-control-help">${french(this.hass?.locale)
-              ? "Expérimental : utilise une API interne de Home Assistant (2026.9 ou version ultérieure). Les tuiles restent claires en mode sombre. Si elles ne sont pas disponibles, seuls les incidents sont affichés."
-              : "Experimental: uses an internal Home Assistant API (2026.9 or later). Tiles stay light in dark mode. Incidents remain visible if tiles are unavailable."}</div>` : nothing}
+            ${tileHelp ? html`<div class="native-control-help" id="tile-provider-help">${tileHelp}</div>` : nothing}
           </div>
 
           ${this._config.tile_provider === "mapbox"
             ? html`
                 <div class="form-row">
                   <ha-textfield
-                    label="Mapbox API Key"
+                    label=${this._t("Mapbox API Key", "Clé d’API Mapbox")}
                     .value=${this._config.api_key || ""}
                     @input=${this._valueChanged}
                     .configKey=${"api_key"}
@@ -428,7 +484,7 @@ export class ABCEmergencyMapCardEditor extends LitElement {
             ? html`
                 <div class="form-row">
                   <ha-textfield
-                    label="Custom Tile URL"
+                    label=${this._t("Custom Tile URL", "URL des tuiles personnalisées")}
                     .value=${this._config.tile_url || ""}
                     @input=${this._valueChanged}
                     .configKey=${"tile_url"}
@@ -440,7 +496,7 @@ export class ABCEmergencyMapCardEditor extends LitElement {
 
           <div class="form-row">
             <ha-select
-              label="Theme Mode"
+              label=${this._t("Theme Mode", "Mode du thème")}
               .value=${this._normalizeDarkMode(this._config.dark_mode)}
               @selected=${this._darkModeChanged}
               @closed=${(e: Event) => e.stopPropagation()}
@@ -448,7 +504,7 @@ export class ABCEmergencyMapCardEditor extends LitElement {
               ${DARK_MODE_OPTIONS.map(
                 (option) => html`
                   <mwc-list-item .value=${option.value}>
-                    ${option.label}
+                    ${this._t(option.en, option.fr)}
                   </mwc-list-item>
                 `
               )}
@@ -456,8 +512,8 @@ export class ABCEmergencyMapCardEditor extends LitElement {
           </div>
 
           ${this._renderToggle(
-            "Auto-fit Bounds",
-            "Automatically zoom to show all entities",
+            this._t("Auto-fit Bounds", "Cadrage automatique"),
+            this._t("Automatically zoom to show all entities", "Ajuster la vue pour afficher toutes les entités"),
             "auto_fit",
             this._config.auto_fit ?? true
           )}
@@ -465,32 +521,32 @@ export class ABCEmergencyMapCardEditor extends LitElement {
 
         <!-- Display Options -->
         <div class="section">
-          <div class="section-title">Display Options</div>
+          <div class="section-title">${this._t("Display Options", "Éléments affichés")}</div>
 
           ${this._renderToggle(
-            "Show Zones",
-            "Display Home Assistant zones on map",
+            this._t("Show Zones", "Afficher les zones"),
+            this._t("Display Home Assistant zones on map", "Zones définies dans Home Assistant"),
             "show_zones",
             this._config.show_zones ?? true
           )}
 
           ${this._renderToggle(
-            "Show Warning Levels",
-            "Display ABC Emergency incident polygons",
+            this._t("Show Warning Areas", "Afficher les périmètres d’alerte"),
+            this._t("Draw incident boundaries, such as fire and flood areas", "Contours des incidents\u00a0: feux, inondations, etc."),
             "show_warning_levels",
             this._config.show_warning_levels ?? true
           )}
 
           ${this._renderToggle(
-            "Hide Markers for Polygons",
-            "Don't show point markers for incidents with polygon boundaries",
+            this._t("Hide Markers for Polygons", "Masquer les repères si un périmètre est tracé"),
+            this._t("Don't show point markers for incidents with polygon boundaries", "Le périmètre tracé remplace alors le repère de l’incident"),
             "hide_markers_for_polygons",
             this._config.hide_markers_for_polygons ?? true
           )}
 
           ${this._renderOptionalSlider(
-            "Marker Minimum Zoom",
-            "Only show markers when zoomed in (0 = always visible)",
+            this._t("Marker Minimum Zoom", "Zoom minimal des repères"),
+            this._t("Only show markers when zoomed in (0 = always visible)", "Masquer les repères en dessous de ce niveau de zoom (0\u00a0=\u00a0toujours visibles)"),
             "marker_min_zoom",
             this._config.marker_min_zoom,
             0,
@@ -498,11 +554,11 @@ export class ABCEmergencyMapCardEditor extends LitElement {
           )}
 
           ${this._renderNumberInputWithUnit(
-            "Polygon Size Threshold",
-            "Show markers for polygons larger than this (0 = disabled)",
+            this._t("Polygon Size Threshold", "Seuil de taille pour le repère"),
+            this._t("Show markers for polygons larger than this (0 = disabled)", "Ajouter un repère si le périmètre atteint cette dimension (0\u00a0=\u00a0désactivé)"),
             "marker_polygon_threshold",
             this._config.marker_polygon_threshold,
-            "meters",
+            this._t("meters", "mètres"),
             0,
             100000,
             500
@@ -511,22 +567,22 @@ export class ABCEmergencyMapCardEditor extends LitElement {
           ${this._renderConfigWarnings()}
 
           ${this._renderToggle(
-            "Group Markers",
-            "Keep warnings at the same place reachable with linked controls below and above the map",
+            this._t("Group Markers", "Regrouper les repères"),
+            this._t("Keep warnings at the same place reachable with linked controls below and above the map", "Les alertes situées au même endroit restent accessibles grâce aux boutons placés au-dessus et en dessous de la carte"),
             "group_markers",
             this._config.group_markers ?? false
           )}
 
           ${this._renderToggle(
-            "Show History Trails",
-            "Display movement history for entities",
+            this._t("Show History Trails", "Afficher les trajets"),
+            this._t("Display movement history for entities", "Historique des déplacements des entités"),
             "show_history",
             this._config.show_history ?? false
           )}
 
           ${this._config.show_history
             ? this._renderSlider(
-                "History Hours",
+                this._t("History Hours", "Heures à afficher"),
                 "hours_to_show",
                 this._config.hours_to_show ?? 24,
                 1,
@@ -535,8 +591,8 @@ export class ABCEmergencyMapCardEditor extends LitElement {
             : nothing}
 
           ${this._renderToggle(
-            "Show Badge",
-            "Display incident count badge in header",
+            this._t("Show Incident Count", "Afficher le nombre d’incidents"),
+            this._t("Show the number of incidents on the map", "Compteur affiché sur la carte"),
             "show_badge",
             this._config.show_badge ?? true
           )}
@@ -544,11 +600,11 @@ export class ABCEmergencyMapCardEditor extends LitElement {
 
         <!-- Alert Colors -->
         <div class="section">
-          <div class="section-title">Alert Colors</div>
+          <div class="section-title">${this._t("Alert Colors", "Couleurs des niveaux d’alerte")}</div>
 
           <div class="form-row">
             <ha-select
-              label="Color Preset"
+              label=${this._t("Color Preset", "Palette de couleurs")}
               .value=${this._getEffectivePreset()}
               @selected=${this._alertColorPresetChanged}
               @closed=${(e: Event) => e.stopPropagation()}
@@ -556,7 +612,7 @@ export class ABCEmergencyMapCardEditor extends LitElement {
               ${ALERT_COLOR_PRESET_OPTIONS.map(
                 (option) => html`
                   <mwc-list-item .value=${option.value}>
-                    ${option.label}
+                    ${this._t(option.en, option.fr)}
                   </mwc-list-item>
                 `
               )}
@@ -567,16 +623,19 @@ export class ABCEmergencyMapCardEditor extends LitElement {
 
           <!-- Color Preview -->
           <div class="color-preview-row">
-            ${ALERT_LEVEL_LABELS.map(({ level, label }) => {
+            ${ALERT_LEVEL_LABELS.map(({ level, en, fr }) => {
+              const label = this._t(en, fr);
               const color = this._getEffectiveColor(level);
-              const textColor = this._getContrastColor(color);
+              const textColor = readableOn(color, "#000000");
               return html`
                 <div
                   class="color-preview-swatch"
+                  role="img"
+                  aria-label=${label}
                   style="background: ${color}; color: ${textColor};"
                   title="${label}"
                 >
-                  ${level.charAt(0).toUpperCase()}
+                  ${label.charAt(0)}
                 </div>
               `;
             })}
@@ -585,23 +644,23 @@ export class ABCEmergencyMapCardEditor extends LitElement {
 
         <!-- Dynamic Entity Sources -->
         <div class="section">
-          <div class="section-title">Dynamic Entity Sources (ABC Emergency)</div>
+          <div class="section-title">${this._t("Dynamic Entity Sources (ABC Emergency)", "Sources des incidents (ABC Emergency)")}</div>
 
           <div class="form-row">
             <ha-textfield
-              label="Geo-Location Sources (comma-separated)"
+              label=${this._t("Geo-Location Sources (comma-separated)", "Capteurs, séparés par des virgules")}
               .value=${(this._config.geo_location_sources ?? []).join(", ")}
               @input=${this._geoLocationSourcesChanged}
               placeholder="sensor.abc_emergency_treehouse_incidents_total"
-              helper="Sensors exposing entity_ids attribute for dynamic geo_location discovery"
+              helper=${this._t("Sensors exposing entity_ids attribute for dynamic geo_location discovery", "Capteurs dont l’attribut entity_ids liste des entités geo_location")}
             ></ha-textfield>
           </div>
 
           <div class="form-row">
-            <div class="help-text" id="native-source-help">${french(this.hass?.locale) ? "Sources natives Home Assistant : valeurs d’attribut geo_location attributes.source. Si deux intégrations utilisent la même valeur, toutes les entités correspondantes apparaissent." : "Native Home Assistant source values from geo_location attributes.source. If two integrations use the same value, all matching entities appear."}</div>
+            <div class="help-text" id="native-source-help">${this._t("Native Home Assistant source values from geo_location attributes.source. If two integrations use the same value, all matching entities appear.", "Sources de géolocalisation\u00a0: valeurs de l’attribut «\u00a0source\u00a0» des entités geo_location. Si deux intégrations utilisent la même valeur, toutes leurs entités s’affichent.")}</div>
             <div class="source-options" role="group" aria-label=${french(this.hass?.locale) ? "Sources de géolocalisation Home Assistant" : "Native Home Assistant geolocation sources"}>
               ${this._getNativeSourceOptions().length === 0 && (this._config?.native_geo_location_sources ?? []).length === 0
-                ? html`<div class="help-text">${french(this.hass?.locale) ? "Aucune source native disponible pour le moment." : "No native source values are available yet."}</div>`
+                ? html`<div class="help-text">${this._t("No native source values are available yet.", "Aucune source de géolocalisation disponible pour le moment.")}</div>`
                 : nothing}
               ${this._getMissingNativeSources().map((source) => html`
                     <label class="source-option">
@@ -630,38 +689,38 @@ export class ABCEmergencyMapCardEditor extends LitElement {
 
           <div class="source-help">
             <div class="help-text">
-              Legacy sensor/binary_sensor sources above remain supported. They expose lists of geo_location entities:
+              ${this._t("Legacy sensor/binary_sensor sources above remain supported. They expose lists of geo_location entities:", "Le champ des capteurs ci-dessus reste compatible avec les anciennes sources sensor et binary_sensor. Elles fournissent des listes d’entités geo_location\u00a0:")}
             </div>
             <ul class="help-list">
-              <li><code>sensor.*_incidents_total</code> - All incidents</li>
-              <li><code>sensor.*_bushfires</code> - Bushfire incidents</li>
-              <li><code>sensor.*_watch_and_acts</code> - Watch and Act level</li>
-              <li><code>binary_sensor.*_inside_polygon</code> - Containing incidents</li>
+              <li><code>sensor.*_incidents_total</code> - ${this._t("All incidents", "Tous les incidents")}</li>
+              <li><code>sensor.*_bushfires</code> - ${this._t("Bushfire incidents", "Feux de brousse")}</li>
+              <li><code>sensor.*_watch_and_acts</code> - ${this._t("Watch and Act level", "Niveau «\u00a0Surveillez la situation et agissez\u00a0»")}</li>
+              <li><code>binary_sensor.*_inside_polygon</code> - ${this._t("Containing incidents", "Incidents dont le périmètre contient le lieu surveillé")}</li>
             </ul>
           </div>
         </div>
 
         <!-- Animation Settings -->
         <div class="section">
-          <div class="section-title">Animation Settings</div>
+          <div class="section-title">${this._t("Animation Settings", "Animations")}</div>
 
           ${this._renderToggle(
-            "Enable Animations",
-            "Pulse/glow effects for incidents",
+            this._t("Enable Animations", "Animer les incidents"),
+            this._t("Pulse/glow effects for incidents", "Effets de pulsation et de halo"),
             "animations_enabled",
             this._config.animations_enabled ?? true
           )}
 
           ${this._renderToggle(
-            "Geometry Transitions",
-            "Smooth polygon boundary transitions",
+            this._t("Geometry Transitions", "Animer les changements de périmètre"),
+            this._t("Smooth polygon boundary transitions", "Transition progressive entre deux contours"),
             "geometry_transitions",
             this._config.geometry_transitions ?? true
           )}
 
           ${this._config.geometry_transitions
             ? this._renderSlider(
-                "Transition Duration (ms)",
+                this._t("Transition Duration (ms)", "Durée de la transition (ms)"),
                 "transition_duration",
                 this._config.transition_duration ?? 500,
                 100,
@@ -671,6 +730,26 @@ export class ABCEmergencyMapCardEditor extends LitElement {
         </div>
       </div>
     `;
+  }
+
+  /** Help for the selected tile provider, for the providers that need one. */
+  private _tileProviderHelp(): string | undefined {
+    switch (this._config?.tile_provider || "none") {
+      case "none":
+        return this._t("No basemap is loaded until you choose one.", "Aucun fond de carte n’est chargé tant que vous n’en choisissez pas un.");
+      case "osm":
+        return this._t("OpenStreetMap use is subject to its usage policy.", "L’utilisation d’OpenStreetMap est soumise à sa politique d’usage.");
+      case "homeassistant":
+        return this._t("Experimental: uses an internal Home Assistant API (2026.9 or later). Tiles stay light in dark mode. Incidents remain visible if tiles are unavailable.",
+          "Expérimental\u00a0: utilise une API interne de Home Assistant (2026.9 ou version ultérieure). Les tuiles restent claires en mode sombre. Si elles ne sont pas disponibles, seuls les incidents sont affichés.");
+      default:
+        return undefined;
+    }
+  }
+
+  /** The English or French text, by the Home Assistant user language. */
+  private _t(en: string, fr: string): string {
+    return french(this.hass?.locale) ? fr : en;
   }
 
   /**
@@ -739,7 +818,7 @@ export class ABCEmergencyMapCardEditor extends LitElement {
     max: number
   ): TemplateResult {
     const displayValue = value ?? 0;
-    const displayText = displayValue === 0 ? "Always" : String(displayValue);
+    const displayText = displayValue === 0 ? this._t("Always", "Toujours") : String(displayValue);
 
     return html`
       <div class="slider-row">
@@ -773,18 +852,17 @@ export class ABCEmergencyMapCardEditor extends LitElement {
     if (warnings.length === 0) return nothing;
 
     return html`
-      ${warnings.map(
-        (warning: ConfigWarning) => html`
+      ${warnings.map((warning: ConfigWarning) => {
+        const text = WARNING_TEXT[warning.id];
+        const message = text ? this._t(text.message.en, text.message.fr) : warning.message;
+        const suggestion = text ? this._t(text.suggestion.en, text.suggestion.fr) : warning.suggestion;
+        return html`
           <div class="config-warning severity-${warning.severity}">
-            <div class="config-warning-message">${warning.message}</div>
-            ${warning.suggestion
-              ? html`<div class="config-warning-suggestion">
-                  ${warning.suggestion}
-                </div>`
-              : nothing}
+            <div class="config-warning-message">${message}</div>
+            ${suggestion ? html`<div class="config-warning-suggestion">${suggestion}</div>` : nothing}
           </div>
-        `
-      )}
+        `;
+      })}
     `;
   }
 
@@ -818,20 +896,23 @@ export class ABCEmergencyMapCardEditor extends LitElement {
     return html`
       <div class="form-row">
         <div class="input-header">
-          <span class="input-label">${label}</span>
-          <div class="toggle-description">${description}</div>
+          <label class="input-label" for=${configKey}>${label}</label>
+          <div class="toggle-description" id="${configKey}-help">${description}</div>
         </div>
         <div class="input-with-unit">
-          <ha-textfield
+          <input
+            id=${configKey}
+            class="number-control"
             type="number"
+            aria-describedby="${configKey}-help ${configKey}-unit"
             .value=${String(displayValue)}
-            .min=${String(min)}
-            .max=${String(max)}
-            .step=${String(step)}
+            min=${min}
+            max=${max}
+            step=${step}
             @change=${(e: Event) => this._numberInputChanged(e, configKey)}
-            placeholder="Disabled"
-          ></ha-textfield>
-          <span class="unit-label">${unit}</span>
+            placeholder=${this._t("Disabled", "Désactivé")}
+          />
+          <span class="unit-label" id="${configKey}-unit">${unit}</span>
         </div>
       </div>
     `;
@@ -1008,18 +1089,6 @@ export class ABCEmergencyMapCardEditor extends LitElement {
   }
 
   /**
-   * Returns contrasting text color (black or white) based on background luminance.
-   */
-  private _getContrastColor(hexColor: string): string {
-    const hex = hexColor.replace("#", "");
-    const r = parseInt(hex.substring(0, 2), 16);
-    const g = parseInt(hex.substring(2, 4), 16);
-    const b = parseInt(hex.substring(4, 6), 16);
-    const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-    return luminance > 0.5 ? "#000000" : "#ffffff";
-  }
-
-  /**
    * Handles alert color preset selection.
    */
   private _alertColorPresetChanged(ev: CustomEvent): void {
@@ -1051,13 +1120,15 @@ export class ABCEmergencyMapCardEditor extends LitElement {
   private _renderCustomColors(): TemplateResult {
     return html`
       <div class="form-row">
-        ${ALERT_LEVEL_LABELS.map(({ level, label }) => {
+        ${ALERT_LEVEL_LABELS.map(({ level, en, fr }) => {
+          const label = this._t(en, fr);
           const color = this._config?.alert_colors?.[level] || ALERT_COLORS[level];
           return html`
             <div class="color-row">
               <input
                 type="color"
                 class="color-picker"
+                aria-label=${this._t(`${label}: color`, `${label}\u00a0: couleur`)}
                 .value=${color}
                 @input=${(e: Event) => this._customColorChanged(e, level)}
               />
@@ -1065,6 +1136,7 @@ export class ABCEmergencyMapCardEditor extends LitElement {
               <input
                 type="text"
                 class="color-input"
+                aria-label=${this._t(`${label}: hex code`, `${label}\u00a0: code hexadécimal`)}
                 .value=${color}
                 @input=${(e: Event) => this._customColorTextChanged(e, level)}
                 placeholder="#000000"

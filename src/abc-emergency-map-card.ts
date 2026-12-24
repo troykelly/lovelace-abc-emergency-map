@@ -1731,6 +1731,9 @@ export class ABCEmergencyMapCard extends LitElement {
         positions.push(...(this._grouping ? grouped(() => true) : this._markerManager.getMarkerPositions()));
       }
 
+      // What a camera move must not hide, also when the local fit leaves it out.
+      const shown = { pins: [...positions], areas: this._incidentManager?.getAreaBounds() ?? [] };
+
       if (this._zoneManager) {
         positions.push(...this._zoneManager.getZonePositions());
       }
@@ -1747,7 +1750,7 @@ export class ABCEmergencyMapCard extends LitElement {
       const localPositions = this._grouping ? grouped(include) : this._markerManager?.getMarkerPositions(include) ?? [];
       localPositions.push(...(this._zoneManager?.getZonePositions() ?? []));
       const localBounds = this._incidentManager?.getPolygonBounds(include);
-      this._boundsManager.updateFitInputs(localPositions, localBounds, positions, polygonBounds);
+      this._boundsManager.updateFitInputs(localPositions, localBounds, positions, polygonBounds, shown);
     }
 
     // A redraw can replace the icon of the focused marker (#129).

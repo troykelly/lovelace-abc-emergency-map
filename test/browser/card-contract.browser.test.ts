@@ -153,9 +153,12 @@ const LOCAL_TILES = {
 async function openCard(
   config: Record<string, unknown>,
   expectedMarkers: number,
-  viewport?: { width: number; height: number },
+  viewport?: { width: number; height: number; isMobile?: boolean; hasTouch?: boolean },
+  states: Record<string, unknown> = STATES,
+  prepare?: (page: Page) => Promise<unknown>,
 ): Promise<OpenedCard> {
   const page = await browser.newPage();
+  await prepare?.(page);
   if (viewport) await page.setViewport(viewport);
   const external: string[] = [];
   const served: string[] = [];
@@ -203,7 +206,7 @@ async function openCard(
       card.hass = hass;
     },
     { ...LOCAL_TILES, tile_url: `${baseUrl}/tiles/{z}/{x}/{y}.png`, ...config },
-    STATES,
+    states,
   );
 
   await page.waitForFunction(
@@ -1067,6 +1070,431 @@ describe("browser contract: composing Escape never dismisses (#134)", () => {
       await escape(page, false);
       await page.waitForFunction(() => !document.querySelector("abc-emergency-map-card")!.shadowRoot!.querySelector(".leaflet-popup"), { timeout: 5000 });
       expect(external).toEqual([]);
+    } finally {
+      await page.close();
+    }
+  });
+});
+
+describe("browser contract: warnings stay clear of the controls (#336)", () => {
+  /** Incidents on one line, level with Fit all, that the normal fit puts under it on a phone. */
+  const INCIDENTS = Object.fromEntries(
+    [["west", -0.5, "moderate"], ["mid", -0.25, "extreme"], ["mid_south", -0.24, "minor"], ["east", 0.5, "severe"]].map(([name, at, level]) => {
+      const id = `geo_location.${name as string}`;
+      return [id, entityState(id, name as string, name === "mid_south" ? -33.02 : -33, 150 + (at as number), { alert_level: level })];
+    }),
+  );
+
+  async function openPhone(width: number, config: Record<string, unknown> = {}): Promise<OpenedCard> {
+    const opened = await openCard(
+      { type: "custom:abc-emergency-map-card", title: "Contract", entities: Object.keys(INCIDENTS), ...config },
+      4,
+      { width, height: 800, isMobile: true, hasTouch: true },
+      INCIDENTS,
+    );
+    await opened.page.waitForFunction(() => {
+      const w = window as unknown as { __pins?: { key: string; since: number } };
+      const icons = [...document.querySelector("abc-emergency-map-card")!.shadowRoot!.querySelectorAll(".entity-marker")];
+      const key = icons.map((icon) => Math.round(icon.getBoundingClientRect().x)).join();
+      if (icons.length !== 4 || w.__pins?.key !== key) {
+        w.__pins = { key, since: performance.now() };
+        return false;
+      }
+      return performance.now() - w.__pins.since >= 800;
+    }, { timeout: 15000, polling: 100 });
+    return opened;
+  }
+
+  const measure = (page: Page) => page.evaluate(() => {
+    const root = document.querySelector("abc-emergency-map-card")!.shadowRoot!;
+    const box = (element: Element) => {
+      const r = element.getBoundingClientRect();
+      return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height };
+    };
+    const icons = [...root.querySelectorAll<HTMLElement>(".entity-marker")];
+    return {
+      map: box(root.querySelector(".map-container")!),
+      fit: box(root.querySelector(".fit-control")!),
+      button: box(root.querySelector("[data-fit=all]")!),
+      controls: [".fit-control", ".leaflet-control-zoom", ".incident-badge", ".leaflet-control-attribution"].map((s) => box(root.querySelector(s)!)),
+      pins: icons.map((icon) => box(icon.firstElementChild!)),
+      names: icons.map((icon) => icon.getAttribute("aria-label")!.split(",")[0]),
+      zIndex: Object.fromEntries(icons.map((icon) => [icon.getAttribute("aria-label")!.split(",")[0], Number(getComputedStyle(icon).zIndex)])),
+      badgeOutline: getComputedStyle(root.querySelector(".incident-badge")!).outlineStyle,
+    };
+  });
+
+  it.each([320, 360])("has no pin under a control on a %ipx phone", async (width) => {
+    const { page, external } = await openPhone(width, { tile_provider: "none" });
+    try {
+      const seen = await measure(page);
+      const covered = seen.pins.flatMap((pin) => seen.controls.filter((c) => pin.left < c.right && pin.right > c.left && pin.top < c.bottom && pin.bottom > c.top));
+      expect(covered).toEqual([]);
+      const level = seen.pins.filter((pin) => pin.top < seen.fit.bottom && pin.bottom > seen.fit.top);
+      expect(level.length).toBeGreaterThan(0);
+      // 8px clear of the painted pin, whose shadow reaches 6px past the disc.
+      expect(Math.min(...level.map((pin) => pin.left)) - 6 - seen.fit.right).toBeGreaterThanOrEqual(7.5);
+      expect(Math.max(...seen.pins.map((pin) => pin.right))).toBeLessThanOrEqual(seen.map.right);
+      expect(seen.button.height).toBeGreaterThanOrEqual(44);
+      expect(seen.badgeOutline).toBe("none");
+      expect(external).toEqual([]);
+    } finally {
+      await page.close();
+    }
+  });
+
+  it("stacks warnings by level without a change of DOM order, and draws the badge line over tiles", async () => {
+    const { page } = await openPhone(360);
+    try {
+      const seen = await measure(page);
+      expect(seen.names).toEqual(["west", "mid", "mid_south", "east"]);
+      const { west, mid, mid_south: midSouth, east } = seen.zIndex;
+      expect(mid).toBeGreaterThan(east);
+      expect(east).toBeGreaterThan(west);
+      expect(west).toBeGreaterThan(midSouth);
+      expect(seen.badgeOutline).toBe("solid");
+    } finally {
+      await page.close();
+    }
+  });
+
+  it("keeps a visible 40px pin in forced colours", async () => {
+    const { page } = await openPhone(360, { tile_provider: "none" });
+    try {
+      await (await page.createCDPSession()).send("Emulation.setEmulatedMedia", { features: [{ name: "forced-colors", value: "active" }] });
+      const pin = await page.evaluate(() => {
+        const element = document.querySelector("abc-emergency-map-card")!.shadowRoot!.querySelector(".incident-pin")!;
+        const { borderTopWidth, borderTopStyle } = getComputedStyle(element);
+        const { width, height } = element.getBoundingClientRect();
+        return { borderTopWidth, borderTopStyle, width, height };
+      });
+      expect(pin).toEqual({ borderTopWidth: "2px", borderTopStyle: "solid", width: 40, height: 40 });
+    } finally {
+      await page.close();
+    }
+  });
+});
+
+describe("browser contract: a fit never hides an incident (#336)", () => {
+  /** Four Advice incidents on one line, 230px wide at zoom 10: no room beside Fit all at 360px. */
+  const ROW = Object.fromEntries([-0.5, -0.25, 0.25, 0.5].map((x, index) => {
+    const id = `geo_location.row_${index}`;
+    return [id, entityState(id, `Row ${index}`, -33, 150 + (x * 230 * 360) / (256 * 2 ** 10), { alert_level: "moderate" })];
+  }));
+
+  /** Incidents that a person can see: drawn, opaque and inside the map. */
+  const visible = (page: Page) => page.evaluate(() => {
+    const card = document.querySelector("abc-emergency-map-card") as unknown as HTMLElement & { _map: { getZoom: () => number } };
+    const root = card.shadowRoot!;
+    const map = root.querySelector(".map-container")!.getBoundingClientRect();
+    const shown = [...root.querySelectorAll<HTMLElement>(".entity-marker, .group-target")].filter((element) => {
+      const box = element.getBoundingClientRect();
+      return Number(getComputedStyle(element).opacity) > 0.99 && box.left >= map.left && box.right <= map.right && box.top >= map.top && box.bottom <= map.bottom;
+    });
+    return { pins: shown.length, zoom: card._map.getZoom(), count: root.querySelector(".badge-count")?.textContent };
+  });
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 1500));
+
+  for (const grouped of [false, true]) {
+    it.each([[undefined, 9, 4], [0, 9, 4], [9, 9, 4], [9.5, 10, 4], [10, 10, 4], [10.5, 10, 0], [11, 10, 0]])(
+      `shows what the plain fit shows, with marker_min_zoom %s (grouped: ${grouped})`, async (markerMinZoom, zoom, pins) => {
+        const { page, external } = await openCard(
+          {
+            type: "custom:abc-emergency-map-card", title: "Contract", entities: Object.keys(ROW), tile_provider: "none", group_markers: grouped,
+            ...(markerMinZoom === undefined ? {} : { marker_min_zoom: markerMinZoom }),
+          },
+          grouped ? pins : 4,
+          { width: 360, height: 800 },
+          ROW,
+          (p) => p.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]),
+        );
+        try {
+          expect(await page.evaluate(() => document.querySelector("abc-emergency-map-card")!.shadowRoot!.querySelector(".map-container")!.clientWidth)).toBeLessThanOrEqual(360);
+          await settle();
+          const fitted = await visible(page);
+          await page.evaluate((positions: [number, number][]) => {
+            const card = document.querySelector("abc-emergency-map-card") as unknown as {
+              _map: { fitBounds: (b: [number, number][], o: object) => void };
+            };
+            card._map.fitBounds(positions, { padding: [50, 50], maxZoom: 17, animate: false });
+          }, Object.values(ROW).map((state) => {
+            const { latitude, longitude } = state.attributes as { latitude: number; longitude: number };
+            return [latitude, longitude] as [number, number];
+          }));
+          await settle();
+          const plain = await visible(page);
+          expect(plain).toEqual({ pins, zoom: 10, count: "4" });
+          expect(fitted).toEqual({ pins, zoom, count: "4" });
+          expect(external).toEqual([]);
+        } finally {
+          await page.close();
+        }
+      });
+  }
+});
+
+describe("browser contract: the incident count is readable on every theme (#336)", () => {
+  type Theme = Record<string, string>;
+  const LIGHT: Theme = { "--primary-text-color": "#141414", "--card-background-color": "#ffffff" };
+  const DARK: Theme = { "--primary-text-color": "#e1e1e1", "--card-background-color": "#1c1c1c" };
+  const background = (value: string): Theme => ({ "--card-background-color": value, "--ha-card-background": value });
+  const THEMES: [string, boolean, Theme][] = [
+    ["default light", false, LIGHT],
+    ["default dark", true, DARK],
+    ["no theme variables, light", false, {}],
+    ["no theme variables, dark", true, {}],
+    ["transparent card, light", false, { ...LIGHT, ...background("rgba(0, 0, 0, 0)") }],
+    ["transparent card, dark", true, { ...DARK, ...background("transparent") }],
+    ["glass card, light", false, { ...LIGHT, ...background("rgba(255, 255, 255, 0.4)") }],
+    ["glass card, dark", true, { ...DARK, ...background("rgba(30, 30, 30, 0.35)") }],
+    ["coloured card, light", false, { "--primary-text-color": "#0b3d2e", ...background("#8fd3b6") }],
+    ["coloured card, dark", true, { "--primary-text-color": "#ffd9a0", ...background("#7a3b10") }],
+    ["image card, light", false, { ...LIGHT, ...background("url(/camera/front.png)") }],
+    ["image card, dark", true, { ...DARK, ...background("url(/camera/front.png)") }],
+    ["semi-transparent text, light", false, { ...LIGHT, "--primary-text-color": "rgba(0, 0, 0, 0.87)" }],
+    ["semi-transparent text, dark", true, { ...DARK, "--primary-text-color": "rgba(255, 255, 255, 0.6)" }],
+    ["mid grey text", false, { ...LIGHT, "--primary-text-color": "#808080" }],
+    ["dark class on a light theme", true, LIGHT],
+  ];
+  /** Values that are not a colour, and keywords that take their colour from elsewhere. */
+  const NO_COLOUR = ["#2121212", "rgb(33,33,33", '"#212121"', "currentColor", "inherit", "initial", "unset", "revert", " ", "none", "url(/camera/front.png)"];
+  const FORMATS = [
+    "transparent", "rebeccapurple", "hsl(200 60% 45%)", "hsl(48 100% 50% / 0.4)", "color-mix(in srgb, #123456 78%, white)", "color-mix(in srgb, currentColor 50%, orange)",
+    "color(display-p3 1 0.2 0.1)", "color(display-p3 0 1 0)", "oklch(0.62 0.2 30)", "oklch(0.55 none none)", "light-dark(#141414, #e1e1e1)", "CanvasText",
+  ];
+
+  /** Composited colours of the badge, and the lowest WCAG contrast of its two texts. */
+  const readBadge = (page: Page) => page.evaluate(() => {
+    const root = document.querySelector("abc-emergency-map-card")!.shadowRoot!;
+    const context = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
+    const paint = (...layers: string[]) => {
+      context.clearRect(0, 0, 1, 1);
+      for (const layer of layers) {
+        context.fillStyle = layer;
+        context.fillRect(0, 0, 1, 1);
+      }
+      return [...context.getImageData(0, 0, 1, 1).data];
+    };
+    const luminance = (rgb: number[]) => {
+      const [r, g, b] = rgb.map((value) => (value / 255 <= 0.04045 ? value / 255 / 12.92 : ((value / 255 + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+    };
+    const contrast = (a: number[], b: number[]) => {
+      const [high, low] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+      return (high! + 0.05) / (low! + 0.05);
+    };
+    const badge = getComputedStyle(root.querySelector(".incident-badge")!);
+    const fill = paint(badge.backgroundColor);
+    const text = (selector: string) => {
+      const style = getComputedStyle(root.querySelector(selector)!);
+      context.globalAlpha = 1;
+      const own = paint(style.color);
+      const alpha = (own[3]! / 255) * Number(style.opacity);
+      const seen = [0, 1, 2].map((i) => own[i]! * alpha + fill[i]! * (1 - alpha));
+      return { rgb: seen.map(Math.round), contrast: contrast(seen, fill) };
+    };
+    const line = (colour: string) => contrast(paint(`rgb(${fill.slice(0, 3).join(",")})`, colour), fill);
+    return {
+      fill, count: text(".badge-count"), fresh: text(".badge-new"), outline: badge.outlineStyle, outlineColor: paint(badge.outlineColor),
+      outlineContrast: line(badge.outlineColor), dividerContrast: line(getComputedStyle(root.querySelector(".badge-new")!).borderLeftColor),
+    };
+  });
+
+  const setTheme = (page: Page, theme: Theme) => page.evaluate((variables: Theme) => {
+    document.documentElement.removeAttribute("style");
+    for (const [name, value] of Object.entries(variables)) document.documentElement.style.setProperty(name, value);
+  }, theme);
+
+  /** A card wide enough for the "new" part, with one incident that arrived after the first draw. */
+  async function openWithNew(dark: boolean, tiles: boolean): Promise<Page> {
+    const states = { "geo_location.fire_a": STATES["geo_location.fire_a"] };
+    const { page } = await openCard(
+      { type: "custom:abc-emergency-map-card", entities: ["geo_location.fire_a", "geo_location.flood_b"], dark_mode: dark ? "dark" : "light", ...(tiles ? {} : { tile_provider: "none" }) },
+      1, { width: 800, height: 700 }, states,
+    );
+    await page.evaluate((added: unknown) => {
+      const card = document.querySelector("abc-emergency-map-card") as unknown as { hass: { states: Record<string, unknown> }; _updateMapData: () => void };
+      card.hass = { ...card.hass, states: { ...card.hass.states, "geo_location.flood_b": added } };
+      card._updateMapData();
+    }, STATES["geo_location.flood_b"]);
+    await page.waitForFunction(() => document.querySelector("abc-emergency-map-card")!.shadowRoot!.querySelector(".badge-new")?.textContent === "+1 new");
+    return page;
+  }
+
+  for (const tiles of [false, true]) {
+    it.each([false, true])(`has an opaque fill and 4.5:1 text in every theme (tiles: ${tiles}, dark: %s)`, async (dark) => {
+      const page = await openWithNew(dark, tiles);
+      try {
+        const poor: string[] = [];
+        for (const [name, , theme] of THEMES.filter(([, isDark]) => isDark === dark)) {
+          await setTheme(page, theme);
+          const seen = await readBadge(page);
+          if (seen.fill[3] !== 255 || seen.count.contrast < 4.5 || seen.fresh.contrast < 4.5) poor.push(`${name}: ${JSON.stringify(seen)}`);
+          expect(seen.outline).toBe(tiles ? "solid" : "none");
+          if (tiles) expect(seen.outlineColor[3]).toBe(255);
+        }
+        expect(poor).toEqual([]);
+      } finally {
+        await page.close();
+      }
+    });
+  }
+
+  for (const tiles of [false, true]) {
+    it.each([false, true])(`stays readable when the theme text colour is not a colour, and in every colour format (tiles: ${tiles}, dark: %s)`, async (dark) => {
+      const page = await openWithNew(dark, tiles);
+      try {
+        const poor: string[] = [];
+        // The page text colour matters: an invalid colour falls back to it.
+        for (const inherited of ["#141414", "#e1e1e1", "#808080", "transparent"]) {
+          for (const value of [...NO_COLOUR, ...FORMATS]) {
+            await setTheme(page, { ...(dark ? DARK : LIGHT), "color": inherited, "--primary-text-color": value });
+            const seen = await readBadge(page);
+            const lowest = Math.min(seen.count.contrast, seen.fresh.contrast, seen.dividerContrast, tiles ? seen.outlineContrast : Infinity);
+            if (seen.fill[3] !== 255 || lowest < 4.5) poor.push(`${value} on ${inherited}: ${JSON.stringify(seen)}`);
+          }
+        }
+        expect(poor).toEqual([]);
+      } finally {
+        await page.close();
+      }
+    });
+  }
+
+  it("keeps its high-contrast border when the theme text colour is not a colour", async () => {
+    const page = await openWithNew(false, false);
+    try {
+      await page.emulateMediaFeatures([{ name: "prefers-contrast", value: "more" }]);
+      for (const value of ["#141414", ...NO_COLOUR]) {
+        await setTheme(page, { ...LIGHT, "--primary-text-color": value });
+        expect(await page.evaluate(() => getComputedStyle(document.querySelector("abc-emergency-map-card")!.shadowRoot!.querySelector(".incident-badge")!).borderTopWidth), value).toBe("2px");
+      }
+    } finally {
+      await page.close();
+    }
+  });
+
+  it("stays readable on any fill colour", async () => {
+    const page = await openWithNew(false, false);
+    try {
+      const poor: string[] = [];
+      const steps = ["00", "55", "80", "aa", "ff"];
+      const fills = steps.flatMap((r) => steps.flatMap((g) => steps.map((b) => `#${r}${g}${b}`)));
+      for (let grey = 96; grey <= 160; grey += 4) fills.push(`rgb(${grey}, ${grey}, ${grey})`);
+      for (const fill of fills) {
+        await setTheme(page, { "--primary-text-color": fill });
+        const { count, fresh } = await readBadge(page);
+        if (count.contrast < 4.5 || fresh.contrast < 4.5) poor.push(`${fill}: ${count.contrast.toFixed(2)} ${fresh.contrast.toFixed(2)}`);
+      }
+      expect(poor).toEqual([]);
+    } finally {
+      await page.close();
+    }
+  });
+
+  it.each([
+    [false, LIGHT, [20, 20, 20, 255], [255, 255, 255]],
+    [true, DARK, [225, 225, 225, 255], [28, 28, 28]],
+  ] as const)("keeps the approved colours in the default themes, also without relative colours (dark: %s)", async (dark, theme, fill, count) => {
+    const page = await openWithNew(dark, false);
+    try {
+      await setTheme(page, theme);
+      expect(await readBadge(page)).toMatchObject({ fill, count: { rgb: count } });
+      // Older browsers skip the @supports block.
+      const removed = await page.evaluate(() => {
+        const root = document.querySelector("abc-emergency-map-card")!.shadowRoot!;
+        let rules = 0;
+        for (const sheet of [...root.adoptedStyleSheets, ...root.styleSheets]) {
+          for (let i = sheet.cssRules.length - 1; i >= 0; i--) {
+            if (sheet.cssRules[i] instanceof CSSSupportsRule) { sheet.deleteRule(i); rules++; }
+          }
+        }
+        return rules;
+      });
+      expect(removed).toBeGreaterThan(0);
+      for (const variables of [theme, { ...theme, ...background("transparent"), "--primary-text-color": "rgba(128, 128, 128, 0.5)" }, ...NO_COLOUR.map((value) => ({ ...theme, "--primary-text-color": value }))]) {
+        await setTheme(page, variables);
+        const old = await readBadge(page);
+        expect(old).toMatchObject({ fill, count: { rgb: count } });
+        expect(old.fresh.contrast).toBeGreaterThanOrEqual(4.5);
+      }
+    } finally {
+      await page.close();
+    }
+  });
+});
+
+describe("browser contract: a picture marker keeps its edge with an invalid warning colour (#336)", () => {
+  it.each(["none", "custom"])("draws the edge, the level band and the shadow (tiles: %s)", async (tiles) => {
+    const shadows: string[] = [];
+    for (const colour of ["#ffcc00", "#2121212", "currentColor"]) {
+      const alert_colors = { extreme: colour, severe: colour, moderate: colour, minor: colour };
+      const { page } = await openCard(
+        { type: "custom:abc-emergency-map-card", entities: ["geo_location.fire_a"], alert_colors, ...(tiles === "none" ? { tile_provider: "none" } : {}) },
+        1, undefined, { "geo_location.fire_a": STATES["geo_location.fire_a"] },
+      );
+      try {
+        shadows.push(await page.evaluate(() => getComputedStyle(document.querySelector("abc-emergency-map-card")!.shadowRoot!.querySelector(".incident-pin-picture")!).boxShadow));
+      } finally {
+        await page.close();
+      }
+    }
+    expect(shadows[0]).toContain("rgb(255, 204, 0)");
+    const layers = (shadow: string) => shadow.split(/,(?![^(]*\))/).length;
+    expect(shadows.map(layers)).toEqual(Array(3).fill(tiles === "none" ? 3 : 4));
+  });
+});
+
+describe("browser contract: the size threshold is readable on every theme (#336)", () => {
+  it.each([
+    ["the default light theme", {}],
+    // Themes from before Home Assistant had dark modes keep the light field fill and its dark ink.
+    ["a dark theme with light fields", { "--primary-text-color": "#ffffff", "--secondary-text-color": "#cccccc", "--card-background-color": "#1c1c1c" }],
+  ])("shows its value and placeholder in %s", async (_name, theme) => {
+    const { page } = await openCard({ type: "custom:abc-emergency-map-card", entities: ["geo_location.fire_a"], tile_provider: "none" }, 1);
+    try {
+      const seen = await page.evaluate(async (variables: Record<string, string>) => {
+        const all = {
+          "--primary-text-color": "#141414", "--secondary-text-color": "#5e5e5e",
+          "--mdc-text-field-fill-color": "rgb(245, 245, 245)", "--mdc-text-field-ink-color": "rgba(0, 0, 0, 0.87)", "--mdc-text-field-label-ink-color": "rgba(0, 0, 0, 0.6)",
+          ...variables,
+        };
+        for (const [name, value] of Object.entries(all)) document.documentElement.style.setProperty(name, value);
+        const card = document.querySelector("abc-emergency-map-card") as unknown as { hass: unknown; constructor: { getConfigElement: () => HTMLElement } };
+        const loader = card.constructor.getConfigElement() as HTMLElement & { hass: unknown; setConfig: (c: unknown) => void };
+        loader.setConfig({ type: "custom:abc-emergency-map-card" });
+        loader.hass = card.hass;
+        document.body.appendChild(loader);
+        const find = (root: ParentNode): Element | undefined => {
+          for (const element of root.querySelectorAll("*")) {
+            if (element.matches(".number-control")) return element;
+            const inside = element.shadowRoot && find(element.shadowRoot);
+            if (inside) return inside;
+          }
+          return undefined;
+        };
+        let field: Element | undefined;
+        for (let i = 0; i < 100 && !field; i++) {
+          await new Promise((resolve) => setTimeout(resolve, 50));
+          field = find(document);
+        }
+        // Not colours: the line and the focus outline must not disappear.
+        for (const name of ["--mdc-text-field-idle-line-color", "--primary-color"]) document.documentElement.style.setProperty(name, "#2121212");
+        (field as HTMLElement).focus();
+        const invalid = { line: getComputedStyle(field!).borderBottomWidth, outline: getComputedStyle(field!).outlineStyle };
+        return { invalid, fill: getComputedStyle(field!).backgroundColor, ink: getComputedStyle(field!).color, placeholder: getComputedStyle(field!, "::placeholder").color };
+      }, theme);
+      expect(seen.invalid).toEqual({ line: "1px", outline: "solid" });
+      const parts = (colour: string) => colour.match(/[\d.]+/g)!.map(Number);
+      const luminance = (rgb: number[]) => rgb.slice(0, 3)
+        .map((value) => (value / 255 <= 0.04045 ? value / 255 / 12.92 : ((value / 255 + 0.055) / 1.055) ** 2.4))
+        .reduce((sum, value, i) => sum + value * [0.2126, 0.7152, 0.0722][i]!, 0);
+      const fill = parts(seen.fill);
+      for (const colour of [seen.ink, seen.placeholder]) {
+        const [r, g, b, alpha = 1] = parts(colour);
+        const [high, low] = [luminance([r!, g!, b!].map((v, i) => v * alpha + fill[i]! * (1 - alpha))), luminance(fill)].sort((x, y) => y - x);
+        expect((high! + 0.05) / (low! + 0.05), JSON.stringify(seen)).toBeGreaterThanOrEqual(4.5);
+      }
     } finally {
       await page.close();
     }

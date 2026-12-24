@@ -9,10 +9,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Overlapping markers now stack by warning level: Emergency Warning on top, then Watch and Act, Advice, Information and unknown levels. Warnings of Advice level or higher now also cover markers of people and devices. The open marker stays above all levels, and the marker with keyboard focus above that. Tab order is unchanged (#336).
+- Incident markers have a thin contrasting edge, and a dark symbol on orange and yellow. Over map tiles the edge is a white and a dark line. Incident markers with a picture are now the same size as other markers. The warning colours are unchanged (#336).
+- The incident count is now a dark pill in light themes and a light pill in dark themes, so it stands out from the map. Its text has a contrast of at least 4.5:1 with any theme text colour, also when that value is not a valid colour or when the theme makes card backgrounds transparent. Over map tiles it has a thin outline (#336).
+- Two editor options have clearer names: "Show Warning Levels" is now "Show Warning Areas", and "Show Badge" is now "Show Incident Count". The YAML keys `show_warning_levels` and `show_badge` are unchanged (#336).
 - Build, test and release on Node.js 26 instead of Node.js 20, which is end of life. Building the card from source now needs Node.js 24 or later; using the released files does not need Node.js (#346).
 - Update Rollup from 4.70.2 to 5.1.0 (#342). The built card JavaScript is byte-for-byte unchanged. Source maps are about 4% larger because they now include variable scope information for debuggers.
 - Type-check the browser source without Node.js types, so Node globals and newer built-ins fail the check (#350). No change to the built card.
 - Type-check and lint the browser contract tests and Vitest configs (#354). No change to the built card.
+
+### Fixed
+
+- Automatic fit and **Fit all** move the map a little when a marker would sit under the zoom or fit controls, and zoom out one level only when there is no room. This never hides an incident that the normal fit shows: for example, the map does not zoom out below `marker_min_zoom`. Known limit: incidents spread very widely across a narrow map can still overlap **Fit all** (#336).
+- Fitting the map no longer animates when the browser asks for reduced motion (#336).
+- The visual editor is now fully in French for French users. Sliders no longer show their label twice, and the size threshold, colour fields and colour preview have names for screen readers (#336).
+- Incident markers keep a visible border in forced-colours mode, such as Windows contrast themes (#336).
 
 ## [1.3.3] - 2026-12-24
 

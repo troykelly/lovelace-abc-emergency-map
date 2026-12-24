@@ -51,11 +51,50 @@ export const styles = css`
     gap: 6px;
     padding: 4px 10px;
     border-radius: 16px;
-    background: var(--primary-color, #03a9f4);
-    color: var(--text-primary-color, #000000);
+    /* Browsers without relative colours, such as older Cast devices, get this
+       fixed pair, which is the pair of the default themes. */
+    --badge-default: #141414;
+    background: var(--badge-default);
+    color: #ffffff;
     font-size: 13px;
     font-weight: 600;
     white-space: nowrap;
+  }
+
+  ha-card.theme-dark .incident-badge {
+    --badge-default: #e1e1e1;
+    color: #1c1c1c;
+  }
+
+  /* Inverse pill (#336). The fill is the theme text colour, made opaque. It goes
+     through the pill's own color: a value that is not a colour, or currentColor,
+     then gives the inherited colour instead of no fill. The line and the texts are
+     computed from that same color. A theme can make every background colour
+     transparent, so those are not used. By WCAG luminance of the fill, clipped to
+     sRGB: white up to 0.179, black up to 0.228, then #1c1c1c. That is at least
+     4.5:1 on every fill. */
+  @supports (color: color(from currentColor srgb-linear clamp(0, (0.5 - r) * 1000000, 1) g b / 1)) {
+    .incident-badge,
+    ha-card.theme-dark .incident-badge {
+      --badge-luminance: (0.2126 * clamp(0, r, 1) + 0.7152 * clamp(0, g, 1) + 0.0722 * clamp(0, b, 1));
+      --badge-ink: calc(clamp(0, (0.179 - var(--badge-luminance)) * 1000000, 1) +
+        clamp(0, (var(--badge-luminance) - 0.228) * 1000000, 0.0116122));
+      --badge-text: color(from currentColor srgb-linear var(--badge-ink) var(--badge-ink) var(--badge-ink) / 1);
+      color: var(--primary-text-color, var(--badge-default));
+      background: rgb(from currentColor clamp(0, r, 255) clamp(0, g, 255) clamp(0, b, 255) / 1);
+    }
+
+    /* In a color property, currentColor is the inherited colour: the pill's. */
+    .incident-badge .badge-count {
+      color: var(--badge-text);
+    }
+
+    /* Softer than the count, but only where the fill leaves enough contrast. */
+    .incident-badge .badge-new {
+      opacity: 1;
+      color: color(from currentColor srgb-linear var(--badge-ink) var(--badge-ink) var(--badge-ink) /
+        clamp(0.9, 0.9 + min(var(--badge-luminance) - 0.12, 0.35 - var(--badge-luminance)) * 1000000, 1));
+    }
   }
 
   .incident-badge ha-icon {
@@ -66,10 +105,11 @@ export const styles = css`
     font-weight: 700;
   }
 
-  /* Dark theme: an opaque card-coloured badge with light text (#128). */
-  ha-card.theme-dark .incident-badge {
-    background: var(--card-background-color, #1c1c1c);
-    color: var(--primary-text-color, #ffffff);
+  /* Over map tiles of any colour, a line in the text colour keeps the badge edge
+     visible (#336). */
+  .map-wrapper:has(.leaflet-tile-pane > .leaflet-layer) > .incident-badge {
+    outline: 1px solid var(--badge-text, currentColor);
+    outline-offset: -1px;
   }
 
   /* Badge placement over the map (#128). Stays above Leaflet panes and
@@ -117,7 +157,7 @@ export const styles = css`
     opacity: 0.9;
     margin-left: 4px;
     padding-left: 6px;
-    border-left: 1px solid rgba(255, 255, 255, 0.3);
+    border-left: 1px solid currentColor;
   }
 
   .source-status {
@@ -574,9 +614,9 @@ export const styles = css`
     opacity: 1;
     pointer-events: auto !important;
     outline: 3px solid var(--primary-text-color, #212121);
-    outline-offset: 3px;
+    outline-offset: 5px;
     border-radius: 8px;
-    box-shadow: 0 0 0 6px var(--card-background-color, #fff);
+    box-shadow: 0 0 0 8px var(--card-background-color, #fff);
     z-index: 1000000 !important;
   }
 
@@ -593,12 +633,41 @@ export const styles = css`
     box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
   }
 
-  /* Marker keyboard focus: full unclipped outline (#307). */
+  /* Incident pin edge (#336), painted inside the 40px disc. It has the symbol colour:
+     on the plain light and dark maps the edge or the fill is at least 3:1, and
+     overlapping pins stay apart. */
+  .incident-pin {
+    --pin-ring: 0 0 0 1px var(--pin-symbol);
+    box-shadow: inset var(--pin-ring), 0 2px 6px rgba(0, 0, 0, 0.3);
+  }
+
+  /* The level colour goes through color: a configured value that is not a colour
+     must not remove the whole edge. */
+  .incident-pin-picture {
+    color: var(--pin-fill);
+    box-shadow: inset var(--pin-ring), inset 0 0 0 4px currentColor, 0 2px 6px rgba(0, 0, 0, 0.3);
+  }
+
+  /* Map tiles can be any colour: a white line around a dark ring always shows one of them. */
+  .map-container:has(.leaflet-tile-pane > .leaflet-layer) .incident-pin {
+    --pin-ring: 0 0 0 1px #fff, inset 0 0 0 2px #212121;
+  }
+
+  .map-container:has(.leaflet-tile-pane > .leaflet-layer) .incident-pin-picture {
+    box-shadow: inset var(--pin-ring), inset 0 0 0 5px currentColor, 0 2px 6px rgba(0, 0, 0, 0.3);
+  }
+
+  /* The open pin stays above every warning level; the focused pin is above it. */
+  .leaflet-marker-icon.entity-marker[aria-expanded="true"] {
+    z-index: 999999 !important;
+  }
+
+  /* Marker keyboard focus: full unclipped outline (#307), 5px clear of the pin edge (#336). */
   .leaflet-marker-icon.entity-marker:focus-visible {
     z-index: 1000000 !important;
     outline: 3px solid var(--primary-text-color, #212121);
-    outline-offset: 3px;
-    box-shadow: 0 0 0 6px var(--card-background-color, #fff);
+    outline-offset: 5px;
+    box-shadow: 0 0 0 8px var(--card-background-color, #fff);
     border-radius: 50%;
   }
 
@@ -1610,6 +1679,14 @@ export const styles = css`
       background-color: Canvas;
       outline: 2px solid CanvasText;
       outline-offset: -3px;
+    }
+  }
+
+  /* Forced colours remove shadows and fills, so an incident pin needs a real border (#336). */
+  @media (forced-colors: active) {
+    .incident-pin {
+      box-sizing: border-box;
+      border: 2px solid CanvasText;
     }
   }
 

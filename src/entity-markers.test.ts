@@ -1,5 +1,8 @@
-import { describe, expect, it, vi } from "vitest";
-import { EntityMarkerManager, extractEntityMarkerData, getAllEntities, getBadgeEntityIds, getEntityIdsFromNativeSources, NativeGeoLocationSourceIndex } from "./entity-markers";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createMarkerIconElement, EntityMarkerManager, extractEntityMarkerData, getAllEntities, getBadgeEntityIds, getEntityIdsFromNativeSources, NativeGeoLocationSourceIndex } from "./entity-markers";
+import { bundledLeaflet } from "./card-leaflet";
+import { ALERT_COLOR_PRESETS, UNKNOWN_ALERT_COLOR } from "./types";
+import type { EntityMarkerData } from "./types";
 import type { HassEntity } from "home-assistant-js-websocket";
 import type { ABCEmergencyMapCardConfig } from "./types";
 import type { HomeAssistant } from "custom-card-helpers";
@@ -482,5 +485,128 @@ describe("marker popup control-column clearance (#202)", () => {
     for (const fn of captured.openHandlers) fn({ popup });
     expect(spy).toHaveBeenCalledWith(expect.anything(), popup);
     spy.mockRestore();
+  });
+});
+
+/** Marker data of an incident, or of a person when no level is given. */
+function pin(id: string, level?: string, extra: Partial<EntityMarkerData> = {}): EntityMarkerData {
+  return {
+    entityId: level ? `geo_location.${id}` : `person.${id}`,
+    domain: level ? "geo_location" : "person",
+    name: id,
+    latitude: -33,
+    longitude: 150,
+    state: "unknown",
+    ...(level ? { incidentDetails: { alert_level: level } } : {}),
+    ...extra,
+  } as EntityMarkerData;
+}
+
+function contrast(a: string, b: string): number {
+  const luminance = (hex: string) => {
+    const [r, g, bl] = [1, 3, 5].map((i) => {
+      const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+  };
+  const [high, low] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (high + 0.05) / (low + 0.05);
+}
+
+describe("incident pin symbol and edge colour (#336)", () => {
+  const symbolOf = (element: HTMLElement) => element.style.getPropertyValue("--pin-symbol");
+
+  it.each([
+    ["extreme", "#ffffff"], ["severe", "#212121"], ["moderate", "#212121"], ["minor", "#ffffff"], ["unknown", "#ffffff"],
+  ])("gives %s a %s symbol and edge", (level, expected) => {
+    const element = createMarkerIconElement(pin("a", level), 40);
+    expect(element.classList.contains("incident-pin")).toBe(true);
+    expect(symbolOf(element)).toBe(expected);
+    expect(element.style.color).toBe(expected);
+    expect(element.style.width).toBe("40px");
+  });
+
+  it("reaches the 3:1 of a graphic on every built-in colour", () => {
+    const fills = [UNKNOWN_ALERT_COLOR, ...Object.values(ALERT_COLOR_PRESETS).flatMap((preset) => Object.values(preset))];
+    for (const fill of fills) {
+      const element = createMarkerIconElement(pin("a", "minor"), 40, { alert_colors: { minor: fill } });
+      expect(contrast(fill, symbolOf(element)), fill).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it.each([
+    ["#ffffff", "#212121"], ["#000000", "#ffffff"], ["#FFDD00", "#212121"], ["#fd0", "#212121"], ["#00f", "#ffffff"], ["darkred", "#ffffff"],
+  ])("follows the custom colour %s", (fill, expected) => {
+    const element = createMarkerIconElement(pin("a", "severe"), 40, { alert_colors: { severe: fill } });
+    expect(element.style.getPropertyValue("--pin-fill")).toBe(fill);
+    expect(symbolOf(element)).toBe(expected);
+  });
+
+  it("gives a picture pin the same size and edge, with its level colour as a band", () => {
+    const element = createMarkerIconElement(pin("a", "moderate", { picture: "/local/a.png" }), 40);
+    expect([...element.classList]).toEqual(["incident-pin", "incident-pin-picture"]);
+    expect(symbolOf(element)).toBe("#212121");
+    expect(element.style.getPropertyValue("--pin-fill")).toBe("#ffcc00");
+    // A border would add to the 40px box.
+    expect(element.style.border).toBe("");
+  });
+
+  it("leaves people and devices as they were", () => {
+    const plain = createMarkerIconElement(pin("alex"), 40);
+    expect(plain.classList.contains("incident-pin")).toBe(false);
+    expect(plain.style.color).toBe("white");
+    expect(plain.style.boxShadow).not.toBe("");
+    expect(createMarkerIconElement(pin("alex", undefined, { picture: "/local/a.png" }), 40).style.border).toContain("3px solid");
+  });
+});
+
+describe("warning stacking order (#336)", () => {
+  let map: import("leaflet").Map;
+  let manager: EntityMarkerManager;
+  beforeEach(() => {
+    vi.stubGlobal("L", bundledLeaflet);
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    map = bundledLeaflet.map(container).setView([-33, 150], 8);
+    manager = new EntityMarkerManager(map);
+  });
+  afterEach(() => {
+    manager.destroy();
+    map.remove();
+    document.body.innerHTML = "";
+    vi.unstubAllGlobals();
+  });
+  const icons = () => [...map.getContainer().querySelectorAll<HTMLElement>(".entity-marker")];
+  const nameOf = (icon: HTMLElement) => icon.getAttribute("aria-label")!.split(",")[0];
+  const bottomToTop = () => icons().sort((a, b) => Number(a.style.zIndex) - Number(b.style.zIndex)).map(nameOf);
+
+  it("puts a higher level above a lower one, wherever it is", () => {
+    // Each lower level is further south, where Leaflet alone would put it on top.
+    const levels = ["extreme", "severe", "moderate", "minor", "unknown"];
+    manager.updateMarkers(levels.map((level, i) => pin(level, level, { latitude: -30 - i })));
+    expect(bottomToTop()).toEqual(["unknown", "minor", "moderate", "severe", "extreme"]);
+    expect(icons().map(nameOf)).toEqual(levels);
+  });
+
+  it("keeps the southern pin on top within a level", () => {
+    manager.updateMarkers([pin("south", "severe", { latitude: -34 }), pin("north", "severe", { latitude: -32 })]);
+    expect(bottomToTop()).toEqual(["north", "south"]);
+  });
+
+  it("puts Advice and higher above people, who share the Information band", () => {
+    manager.updateMarkers([
+      pin("advice", "moderate", { latitude: -32 }),
+      pin("information", "minor", { latitude: -33 }),
+      pin("alex", undefined, { latitude: -34 }),
+    ]);
+    expect(bottomToTop()).toEqual(["information", "alex", "advice"]);
+  });
+
+  it("restacks a pin when its level changes", () => {
+    manager.updateMarkers([pin("a", "minor"), pin("b", "moderate")]);
+    expect(bottomToTop()).toEqual(["a", "b"]);
+    manager.updateMarkers([pin("a", "extreme"), pin("b", "moderate")]);
+    expect(bottomToTop()).toEqual(["b", "a"]);
   });
 });
