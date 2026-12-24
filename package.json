@@ -20,6 +20,9 @@
     "flood"
   ],
   "type": "module",
+  "engines": {
+    "node": ">=24.0.0"
+  },
   "main": "dist/abc-emergency-map-card.js",
   "scripts": {
     "build": "rollup -c",

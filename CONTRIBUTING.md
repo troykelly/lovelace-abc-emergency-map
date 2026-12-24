@@ -27,7 +27,7 @@ This project follows the [Contributor Covenant Code of Conduct](https://www.cont
 
 ### Prerequisites
 
-- Node.js 18+
+- Node.js 24 or later (CI uses 26)
 - pnpm package manager
 - Git
 - A Home Assistant development environment (recommended)
