@@ -28,7 +28,7 @@ pnpm run build                  # Production build, writes dist/abc-emergency-ma
 pnpm run lint                   # ESLint (src/**/*.ts)
 pnpm run lint:fix               # ESLint with --fix
 pnpm run format                 # Prettier on src/**/*.ts
-pnpm run typecheck              # tsc --noEmit
+pnpm run typecheck              # tsc --noEmit: browser source, then tests
 pnpm run test                   # Vitest, single run
 pnpm run test:watch             # Vitest, watch mode
 pnpm run test:coverage          # Vitest with coverage
@@ -59,6 +59,8 @@ src/
 ```
 
 Other modules in `src/` cover bounds, history trails, zones, tile providers, Leaflet loading and Home Assistant state subscriptions. `dist/` is the built bundle served to Home Assistant; change it only by running the build.
+
+`tsconfig.json` checks the browser source with no Node.js types; `tsconfig.test.json` checks `src/**/*.test.ts` with them. Do not add `node` to `tsconfig.json`, or import a package in browser source that pulls in `@types/node`; `src/browser-globals.typecheck.ts` fails the type check if either happens.
 
 ## Domain notes
 

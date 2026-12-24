@@ -10,7 +10,7 @@ export default defineConfig({
       provider: "v8",
       reporter: ["text", "html"],
       include: ["src/**/*.ts"],
-      exclude: ["src/**/*.test.ts", "src/editor.ts"],
+      exclude: ["src/**/*.test.ts", "src/**/*.typecheck.ts", "src/editor.ts"],
     },
     globals: true,
   },
