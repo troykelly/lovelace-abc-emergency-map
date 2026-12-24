@@ -383,7 +383,7 @@ Automatically adjust map viewport to show all content.
 2. Adjusts map view to fit bounds
 3. Applies configured padding
 4. Respects maximum zoom limit
-5. Moves the view a little if a marker would sit under the zoom or fit controls, and zooms out one level only when there is no room
+5. Moves the view a little if a marker would sit under the zoom or fit controls, and zooms out one level only when there is no room. It keeps the normal view if the move would hide an incident, for example below `marker_min_zoom`
 
 Incidents spread very widely across a narrow map can still overlap **Fit all**. The fit does not animate when the browser asks for reduced motion.
 

@@ -51,11 +51,42 @@ export const styles = css`
     gap: 6px;
     padding: 4px 10px;
     border-radius: 16px;
-    background: var(--primary-text-color, #212121);
-    color: var(--card-background-color, #ffffff);
+    /* Browsers without relative colours, such as older Cast devices, get this
+       fixed pair, which is the pair of the default themes. */
+    --badge-default: #141414;
+    background: var(--badge-default);
+    color: #ffffff;
     font-size: 13px;
     font-weight: 600;
     white-space: nowrap;
+  }
+
+  ha-card.theme-dark .incident-badge {
+    --badge-default: #e1e1e1;
+    color: #1c1c1c;
+  }
+
+  /* Inverse pill (#336). The fill is the theme text colour, made opaque. The text
+     is computed from that fill, because a theme can make every background colour
+     transparent. By WCAG luminance of the fill: white up to 0.179, black up to
+     0.228, then #1c1c1c. That is at least 4.5:1 on every fill. */
+  @supports (color: color(from red srgb-linear clamp(0, (0.5 - r) * 1000000, 1) g b / 1)) {
+    .incident-badge,
+    ha-card.theme-dark .incident-badge {
+      --badge-fill: rgb(from var(--primary-text-color, var(--badge-default)) r g b / 1);
+      --badge-luminance: (0.2126 * r + 0.7152 * g + 0.0722 * b);
+      --badge-ink: calc(clamp(0, (0.179 - var(--badge-luminance)) * 1000000, 1) +
+        clamp(0, (var(--badge-luminance) - 0.228) * 1000000, 0.0116122));
+      background: var(--badge-fill);
+      color: color(from var(--badge-fill) srgb-linear var(--badge-ink) var(--badge-ink) var(--badge-ink) / 1);
+    }
+
+    /* Softer than the count, but only where the fill leaves enough contrast. */
+    .incident-badge .badge-new {
+      opacity: 1;
+      color: color(from var(--badge-fill) srgb-linear var(--badge-ink) var(--badge-ink) var(--badge-ink) /
+        clamp(0.9, 0.9 + min(var(--badge-luminance) - 0.12, 0.35 - var(--badge-luminance)) * 1000000, 1));
+    }
   }
 
   .incident-badge ha-icon {

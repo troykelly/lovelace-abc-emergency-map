@@ -19,6 +19,7 @@ import { ALERT_COLOR_PRESETS, ALERT_COLORS, validateVisibilityConfig } from "./t
 import { NativeGeoLocationSourceIndex } from "./entity-markers";
 import { NativeSourceSubscription } from "./native-source-subscription";
 import { cardNumber, french } from "./ha-locale";
+import { readableOn } from "./contrast";
 
 /** Available tile provider options */
 const TILE_PROVIDERS: { value: TileProviderId; en: string; fr: string }[] = [
@@ -225,13 +226,14 @@ export class ABCEmergencyMapCardEditor extends LitElement {
       border: 0;
       border-bottom: 1px solid var(--mdc-text-field-idle-line-color, #777);
       border-radius: 4px 4px 0 0;
-      color: var(--primary-text-color);
+      /* The ink that belongs to the field fill: a theme can set both. */
+      color: var(--mdc-text-field-ink-color, var(--primary-text-color));
       background: var(--mdc-text-field-fill-color, var(--secondary-background-color, #f5f5f5));
       font: inherit;
     }
 
     .number-control::placeholder {
-      color: var(--secondary-text-color);
+      color: var(--mdc-text-field-label-ink-color, var(--secondary-text-color));
       opacity: 1;
     }
 
@@ -412,6 +414,7 @@ export class ABCEmergencyMapCardEditor extends LitElement {
       return html``;
     }
 
+    const tileHelp = this._tileProviderHelp();
     return html`
       <div class="editor-container">
         <!-- Basic Settings -->
@@ -453,14 +456,11 @@ export class ABCEmergencyMapCardEditor extends LitElement {
 
           <div class="form-row">
             <label class="native-control-label" for="tile-provider">${this._t("Tile Provider", "Fournisseur du fond de carte")}</label>
-            <select id="tile-provider" class="native-control" aria-describedby="tile-provider-help"
+            <select id="tile-provider" class="native-control" aria-describedby=${tileHelp ? "tile-provider-help" : nothing}
               @change=${this._tileProviderChanged}>
               ${TILE_PROVIDERS.map((provider) => html`<option value=${provider.value} ?selected=${(this._config?.tile_provider || "none") === provider.value}>${this._t(provider.en, provider.fr)}</option>`)}
             </select>
-            <div class="native-control-help" id="tile-provider-help">${this._t("No basemap is loaded until you choose one. OpenStreetMap use is subject to its usage policy.", "Aucun fond de carte n’est chargé tant que vous n’en choisissez pas un. L’utilisation d’OpenStreetMap est soumise à sa politique d’usage.")}</div>
-            ${this._config.tile_provider === "homeassistant" ? html`<div class="native-control-help">${french(this.hass?.locale)
-              ? "Expérimental\u00a0: utilise une API interne de Home Assistant (2026.9 ou version ultérieure). Les tuiles restent claires en mode sombre. Si elles ne sont pas disponibles, seuls les incidents sont affichés."
-              : "Experimental: uses an internal Home Assistant API (2026.9 or later). Tiles stay light in dark mode. Incidents remain visible if tiles are unavailable."}</div>` : nothing}
+            ${tileHelp ? html`<div class="native-control-help" id="tile-provider-help">${tileHelp}</div>` : nothing}
           </div>
 
           ${this._config.tile_provider === "mapbox"
@@ -565,7 +565,7 @@ export class ABCEmergencyMapCardEditor extends LitElement {
 
           ${this._renderToggle(
             this._t("Group Markers", "Regrouper les repères"),
-            this._t("Keep warnings at the same place reachable with linked controls below and above the map", "Chaque alerte d’un même lieu reste accessible par des boutons au-dessus et en dessous de la carte"),
+            this._t("Keep warnings at the same place reachable with linked controls below and above the map", "Les alertes situées au même endroit restent accessibles grâce aux boutons placés au-dessus et en dessous de la carte"),
             "group_markers",
             this._config.group_markers ?? false
           )}
@@ -623,7 +623,7 @@ export class ABCEmergencyMapCardEditor extends LitElement {
             ${ALERT_LEVEL_LABELS.map(({ level, en, fr }) => {
               const label = this._t(en, fr);
               const color = this._getEffectiveColor(level);
-              const textColor = this._getContrastColor(color);
+              const textColor = readableOn(color, "#000000");
               return html`
                 <div
                   class="color-preview-swatch"
@@ -686,7 +686,7 @@ export class ABCEmergencyMapCardEditor extends LitElement {
 
           <div class="source-help">
             <div class="help-text">
-              ${this._t("Legacy sensor/binary_sensor sources above remain supported. They expose lists of geo_location entities:", "Le champ des capteurs ci-dessus accepte encore les entités sensor et binary_sensor suivantes, qui listent des entités geo_location\u00a0:")}
+              ${this._t("Legacy sensor/binary_sensor sources above remain supported. They expose lists of geo_location entities:", "Le champ des capteurs ci-dessus reste compatible avec les anciennes sources sensor et binary_sensor. Elles fournissent des listes d’entités geo_location\u00a0:")}
             </div>
             <ul class="help-list">
               <li><code>sensor.*_incidents_total</code> - ${this._t("All incidents", "Tous les incidents")}</li>
@@ -727,6 +727,21 @@ export class ABCEmergencyMapCardEditor extends LitElement {
         </div>
       </div>
     `;
+  }
+
+  /** Help for the selected tile provider, for the providers that need one. */
+  private _tileProviderHelp(): string | undefined {
+    switch (this._config?.tile_provider || "none") {
+      case "none":
+        return this._t("No basemap is loaded until you choose one.", "Aucun fond de carte n’est chargé tant que vous n’en choisissez pas un.");
+      case "osm":
+        return this._t("OpenStreetMap use is subject to its usage policy.", "L’utilisation d’OpenStreetMap est soumise à sa politique d’usage.");
+      case "homeassistant":
+        return this._t("Experimental: uses an internal Home Assistant API (2026.9 or later). Tiles stay light in dark mode. Incidents remain visible if tiles are unavailable.",
+          "Expérimental\u00a0: utilise une API interne de Home Assistant (2026.9 ou version ultérieure). Les tuiles restent claires en mode sombre. Si elles ne sont pas disponibles, seuls les incidents sont affichés.");
+      default:
+        return undefined;
+    }
   }
 
   /** The English or French text, by the Home Assistant user language. */
@@ -1068,18 +1083,6 @@ export class ABCEmergencyMapCardEditor extends LitElement {
     // Use preset colors
     const preset = this._config?.alert_color_preset || "australian";
     return ALERT_COLOR_PRESETS[preset]?.[level] || ALERT_COLORS[level];
-  }
-
-  /**
-   * Returns contrasting text color (black or white) based on background luminance.
-   */
-  private _getContrastColor(hexColor: string): string {
-    const hex = hexColor.replace("#", "");
-    const r = parseInt(hex.substring(0, 2), 16);
-    const g = parseInt(hex.substring(2, 4), 16);
-    const b = parseInt(hex.substring(4, 6), 16);
-    const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-    return luminance > 0.5 ? "#000000" : "#ffffff";
   }
 
   /**

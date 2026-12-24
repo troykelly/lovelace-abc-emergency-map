@@ -45,7 +45,6 @@ describe("native cross-version provider selector (#131)", () => {
     expect(select.value).toBe("none");
     expect(Array.from(select.options, (option) => option.value)).toEqual(["none", "osm", "cartodb", "mapbox", "homeassistant", "custom"]);
     expect(select.getAttribute("aria-describedby")).toBe("tile-provider-help");
-    expect(el.shadowRoot!.querySelector("#tile-provider-help")?.textContent).toContain("usage policy");
     let count = 0;
     let config: Record<string, unknown> | undefined;
     el.addEventListener("config-changed", ((event: CustomEvent) => { count++; config = event.detail.config; }) as EventListener);
@@ -166,6 +165,8 @@ const EVERY_FIELD: Record<string, unknown>[] = [
   { tile_provider: "mapbox", show_history: true, geometry_transitions: true },
   { tile_provider: "custom", alert_colors: { extreme: "#cc0000" }, show_warning_levels: false, hide_markers_for_polygons: true },
   { tile_provider: "homeassistant", marker_min_zoom: 5, marker_polygon_threshold: 500 },
+  { tile_provider: "none" },
+  { tile_provider: "osm" },
 ];
 
 async function mountIn(language: string, config: Record<string, unknown>): Promise<ABCEmergencyMapCardEditor> {
@@ -205,7 +206,8 @@ describe("French editor (#336)", () => {
     "Fond de carte et cadrage",
     "Zoom par défaut",
     "Fournisseur du fond de carte",
-    "Aucun fond de carte n’est chargé tant que vous n’en choisissez pas un. L’utilisation d’OpenStreetMap est soumise à sa politique d’usage.",
+    "Aucun fond de carte n’est chargé tant que vous n’en choisissez pas un.",
+    "L’utilisation d’OpenStreetMap est soumise à sa politique d’usage.",
     "Expérimental\u00a0: utilise une API interne de Home Assistant (2026.9 ou version ultérieure). Les tuiles restent claires en mode sombre. Si elles ne sont pas disponibles, seuls les incidents sont affichés.",
     "Clé d’API Mapbox",
     "URL des tuiles personnalisées",
@@ -225,7 +227,7 @@ describe("French editor (#336)", () => {
     "Ajouter un repère si le périmètre atteint cette dimension (0\u00a0=\u00a0désactivé)",
     "mètres",
     "Regrouper les repères",
-    "Chaque alerte d’un même lieu reste accessible par des boutons au-dessus et en dessous de la carte",
+    "Les alertes situées au même endroit restent accessibles grâce aux boutons placés au-dessus et en dessous de la carte",
     "Afficher les trajets",
     "Historique des déplacements des entités",
     "Heures à afficher",
@@ -236,7 +238,7 @@ describe("French editor (#336)", () => {
     "Sources des incidents (ABC Emergency)",
     "Capteurs, séparés par des virgules",
     "Capteurs dont l’attribut entity_ids liste des entités geo_location",
-    "Le champ des capteurs ci-dessus accepte encore les entités sensor et binary_sensor suivantes, qui listent des entités geo_location\u00a0:",
+    "Le champ des capteurs ci-dessus reste compatible avec les anciennes sources sensor et binary_sensor. Elles fournissent des listes d’entités geo_location\u00a0:",
     "Tous les incidents",
     "Feux de brousse",
     "Niveau «\u00a0Surveillez la situation et agissez\u00a0»",
@@ -292,6 +294,39 @@ describe("French editor (#336)", () => {
   it("puts a no-break space at French punctuation", async () => {
     const wrong = [...await textsIn("fr")].filter((text) => / [:;!?»=]|[«=] |«[^\u00a0]/.test(text));
     expect(wrong).toEqual([]);
+  });
+});
+
+describe("tile provider help (#336)", () => {
+  const NONE = { en: "No basemap is loaded until you choose one.", fr: "Aucun fond de carte n’est chargé tant que vous n’en choisissez pas un." };
+  const OSM = { en: "OpenStreetMap use is subject to its usage policy.", fr: "L’utilisation d’OpenStreetMap est soumise à sa politique d’usage." };
+  const HA = {
+    en: "Experimental: uses an internal Home Assistant API (2026.9 or later). Tiles stay light in dark mode. Incidents remain visible if tiles are unavailable.",
+    fr: "Expérimental\u00a0: utilise une API interne de Home Assistant (2026.9 ou version ultérieure). Les tuiles restent claires en mode sombre. Si elles ne sont pas disponibles, seuls les incidents sont affichés.",
+  };
+  for (const language of ["en", "fr"] as const) {
+    it.each([
+      [undefined, NONE[language]], ["none", NONE[language]], ["osm", OSM[language]],
+      ["cartodb", undefined], ["mapbox", undefined], ["homeassistant", HA[language]], ["custom", undefined],
+    ])(`shows only the help for %s (${language})`, async (provider, help) => {
+      const el = await mountIn(language, { tile_provider: provider });
+      const root = el.shadowRoot!;
+      expect(root.querySelector("#tile-provider-help")?.textContent).toBe(help);
+      expect(root.querySelector("#tile-provider")!.getAttribute("aria-describedby")).toBe(help ? "tile-provider-help" : null);
+      el.remove();
+    });
+  }
+});
+
+describe("colour preview letters (#336)", () => {
+  it.each([
+    ["australian", ["#ffffff", "#000000", "#000000", "#ffffff"]],
+    ["high_contrast", ["#ffffff", "#000000", "#000000", "#ffffff"]],
+  ])("have the higher contrast of black and white on the %s preset", async (preset, letters) => {
+    const el = await mountIn("en", { alert_color_preset: preset });
+    const styles = [...el.shadowRoot!.querySelectorAll(".color-preview-swatch")].map((swatch) => swatch.getAttribute("style")!);
+    expect(styles.map((style) => style.match(/;\s*color:\s*(#\w+)/)![1])).toEqual(letters);
+    el.remove();
   });
 });
 

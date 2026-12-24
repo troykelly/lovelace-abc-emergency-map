@@ -12,6 +12,7 @@ import type {
   LatLng,
   LatLngBounds,
   FitBoundsOptions,
+  Point,
 } from "leaflet";
 import type { ABCEmergencyMapCardConfig } from "./types";
 import { french, type CardLocale } from "./ha-locale";
@@ -24,13 +25,35 @@ import {
 /** Minimum number of positions required to calculate bounds */
 const MIN_POSITIONS_FOR_BOUNDS = 1;
 
+/** Radius (px) of a pin without its shadow. */
+const PIN_RADIUS_PX = 20;
 /** Painted reach of a pin from its centre: radius (20px) plus its soft shadow (6px). */
 const PIN_REACH_PX = 26;
 /** Gaps (px) to try between a painted pin and the map controls, best first. */
 const CONTROL_GAPS_PX = [8, 2];
 
+/** Smallest size (px) of a warning area after a zoom out: below this it is easy to miss. */
+const MIN_AREA_PX = 12;
+/** Elements that lie over the map and can hide an incident. */
+const COVERS = ".leaflet-control-zoom, .fit-control, .incident-badge, .leaflet-control-attribution, .basemap-neutral, .basemap-status";
+
 /** A box in map container pixels. */
 type Box = { left: number; right: number; top: number; bottom: number };
+
+/** Every incident drawn on the map, also those that the local fit leaves out. */
+export interface ShownIncidents {
+  pins: [number, number][];
+  areas: LatLngBounds[];
+}
+
+function overlapArea(a: Box, b: Box): number {
+  return Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) *
+    Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+}
+
+function around(point: Point, radius: number): Box {
+  return { left: point.x - radius, right: point.x + radius, top: point.y - radius, bottom: point.y + radius };
+}
 
 /** Debounce delay for auto-fit on entity updates (ms) */
 const AUTO_FIT_DEBOUNCE_MS = 300;
@@ -60,6 +83,8 @@ function fitOptionsKey(config: ABCEmergencyMapCardConfig): string {
     config.fit_padding ?? null,
     config.fit_max_zoom ?? DEFAULT_FIT_MAX_ZOOM,
     config.default_zoom ?? null,
+    // It limits how far the fit may zoom out to clear the controls (#336).
+    config.marker_min_zoom ?? null,
   ]);
 }
 
@@ -198,12 +223,15 @@ export class BoundsManager {
 
   private _allPositions: [number, number][] = [];
   private _allPolygonBounds?: LatLngBounds | null;
+  private _shown?: ShownIncidents;
 
   /** Update camera inputs without changing displayed layers or incident data. */
   public updateFitInputs(
     positions: [number, number][], polygonBounds: LatLngBounds | null | undefined,
-    allPositions: [number, number][], allPolygonBounds: LatLngBounds | null | undefined
+    allPositions: [number, number][], allPolygonBounds: LatLngBounds | null | undefined,
+    shown?: ShownIncidents
   ): void {
+    this._shown = shown;
     this._allPositions = allPositions;
     this._allPolygonBounds = allPolygonBounds;
     this.fitToPositionsAndBounds(positions, polygonBounds);
@@ -431,8 +459,8 @@ export class BoundsManager {
    * top-left controls (#336). Goes one zoom level out only when a move alone
    * would push content off the map or under the count badge.
    *
-   * Returns undefined to keep the normal fit: it is already clear, or there is
-   * no room at either zoom.
+   * A move must never hide an incident that the normal fit shows. Returns undefined
+   * to keep the normal fit: it is already clear, or no other view is safe.
    */
   private _viewClearOfControls(
     bounds: LatLngBounds,
@@ -443,19 +471,34 @@ export class BoundsManager {
     const map = this._map;
     if (!map.getContainer?.().getBoundingClientRect().width) return undefined;
 
-    const controls = this._visibleBoxes(".leaflet-control-zoom, .fit-control");
-    const badges = this._visibleBoxes(".badge-top-right");
-    const size = map.getSize();
     const totalPadding = leaflet().point(padding[0] * 2, padding[1] * 2);
-    const fittedZoom = Math.min(maxZoom, map.getBoundsZoom(bounds, false, totalPadding));
-    if (!Number.isFinite(fittedZoom)) return undefined;
+    const boundsZoom = Math.min(maxZoom, map.getBoundsZoom(bounds, false, totalPadding));
+    if (!Number.isFinite(boundsZoom)) return undefined;
+    // Leaflet rounds the requested zoom and keeps it in the range of the map.
+    const snap = map.options.zoomSnap ?? 1;
+    const snapped = snap ? Math.round(boundsZoom / snap) * snap : boundsZoom;
+    const fittedZoom = Math.max(map.getMinZoom(), Math.min(map.getMaxZoom(), snapped));
+    // Below marker_min_zoom the card hides every pin.
+    const pinMinZoom = this._config.marker_min_zoom ?? 0;
+    if (fittedZoom < pinMinZoom) return undefined;
+
+    const controls = this._visibleBoxes(".leaflet-control-zoom, .fit-control");
+    const badges = this._visibleBoxes(".incident-badge");
+    const size = map.getSize();
+    const shown = this._shown ?? { pins: positions, areas: [] };
+    const middleAt = (zoom: number) =>
+      map.project(bounds.getSouthWest(), zoom).add(map.project(bounds.getNorthEast(), zoom)).divideBy(2);
+    const originAt = (zoom: number) => middleAt(zoom).subtract(size.divideBy(2));
+    const pinsAt = (zoom: number) => positions.map((position) => map.project(position, zoom).subtract(originAt(zoom)));
+    const touchesBadge = (pin: Point, reach: number) => badges.some((box) => overlapArea(around(pin, reach), box) > 0);
+    const plainPins = pinsAt(fittedZoom);
+    const keepsVisible = this._visibilityGuard(shown, fittedZoom, originAt(fittedZoom));
 
     for (const zoom of [fittedZoom, fittedZoom - 1]) {
-      if (zoom < map.getMinZoom()) break;
-      const northEast = map.project(bounds.getNorthEast(), zoom);
-      const middle = map.project(bounds.getSouthWest(), zoom).add(northEast).divideBy(2);
-      const origin = middle.subtract(size.divideBy(2));
-      const pins = positions.map((position) => map.project(position, zoom).subtract(origin));
+      if (zoom < Math.max(map.getMinZoom(), pinMinZoom)) break;
+      const origin = originAt(zoom);
+      const east = map.project(bounds.getNorthEast(), zoom).x - origin.x;
+      const pins = pinsAt(zoom);
 
       for (const gap of CONTROL_GAPS_PX) {
         const reach = PIN_REACH_PX + gap;
@@ -466,16 +509,66 @@ export class BoundsManager {
         const shift = Math.ceil(Math.max(0, ...overlaps));
         if (shift === 0 && zoom === fittedZoom) return undefined;
 
+        const move = leaflet().point(shift, 0);
         const fits =
-          northEast.x - origin.x + shift <= size.x &&
-          pins.every((pin) => {
-            const right = pin.x + shift + reach;
-            return right <= size.x && badges.every((box) => !isLevelWith(pin.y, box) || right <= box.left);
+          east + shift <= size.x &&
+          pins.every((pin, index) => {
+            const moved = pin.add(move);
+            return moved.x + reach <= size.x && (!touchesBadge(moved, reach) || touchesBadge(plainPins[index], PIN_REACH_PX));
           });
-        if (fits) return { center: map.unproject(middle.subtract([shift, 0]), zoom), zoom };
+        if (fits && keepsVisible(zoom, origin.subtract(move))) {
+          return { center: map.unproject(middleAt(zoom).subtract(move), zoom), zoom };
+        }
       }
     }
     return undefined;
+  }
+
+  /**
+   * Returns a test for other views: true when each incident that the normal fit
+   * shows stays visible. A pin must keep all of its visible part, and an area at
+   * least half of itself. After a zoom out no pin may cover the centre of another
+   * pin that was free before, and no area may become too small to see.
+   */
+  private _visibilityGuard(
+    shown: ShownIncidents,
+    fittedZoom: number,
+    fittedOrigin: Point
+  ): (zoom: number, origin: Point) => boolean {
+    const map = this._map;
+    const size = map.getSize();
+    const covers = this._visibleBoxes(COVERS);
+    const visibleShare = (box: Box) => {
+      const total = (box.right - box.left) * (box.bottom - box.top);
+      const covered = covers.reduce((sum, cover) => sum + overlapArea(box, cover), 0);
+      return Math.max(0, overlapArea(box, { left: 0, top: 0, right: size.x, bottom: size.y }) - covered) / total;
+    };
+    const view = (zoom: number, origin: Point) => ({
+      pins: shown.pins.map((position) => map.project(position, zoom).subtract(origin)),
+      areas: shown.areas.map((area): Box => {
+        const southWest = map.project(area.getSouthWest(), zoom).subtract(origin);
+        const northEast = map.project(area.getNorthEast(), zoom).subtract(origin);
+        // At least 1px, so a flat area has a size.
+        return {
+          left: southWest.x, right: Math.max(northEast.x, southWest.x + 1),
+          top: northEast.y, bottom: Math.max(southWest.y, northEast.y + 1),
+        };
+      }),
+    });
+    const plain = view(fittedZoom, fittedOrigin);
+    const pinShares = plain.pins.map((pin) => visibleShare(around(pin, PIN_RADIUS_PX)));
+    const areaShares = plain.areas.map(visibleShare);
+
+    return (zoom, origin) => {
+      const next = view(zoom, origin);
+      // Projection has rounding errors far below a pixel.
+      if (!next.pins.every((pin, i) => visibleShare(around(pin, PIN_RADIUS_PX)) >= pinShares[i] - 1e-6)) return false;
+      if (!next.areas.every((area, i) => visibleShare(area) >= Math.min(areaShares[i], 0.5) - 1e-6)) return false;
+      if (zoom === fittedZoom) return true;
+      return next.areas.every((area) => Math.max(area.right - area.left, area.bottom - area.top) >= MIN_AREA_PX) &&
+        next.pins.every((pin, i) => next.pins.every((other, j) =>
+          j <= i || pin.distanceTo(other) >= PIN_RADIUS_PX || plain.pins[i].distanceTo(plain.pins[j]) < PIN_RADIUS_PX));
+    };
   }
 
   /** Boxes of the visible card elements that match a selector. The badge is a sibling of the map. */
