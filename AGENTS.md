@@ -19,7 +19,7 @@ NO CODE CHANGES WITHOUT A LINKED GITHUB ISSUE
 
 ## Commands
 
-Run from the repo root. pnpm 9 is used in CI (`.github/workflows/ci.yml`, Node 20).
+Run from the repo root. pnpm 9 is used in CI (`.github/workflows/ci.yml`, Node 26). `package.json` declares Node 24 or later.
 
 ```bash
 pnpm install                    # Install dependencies (CI: pnpm install --frozen-lockfile)
