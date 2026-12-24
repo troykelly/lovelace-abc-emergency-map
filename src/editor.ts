@@ -224,7 +224,9 @@ export class ABCEmergencyMapCardEditor extends LitElement {
       height: 56px;
       padding: 0 16px;
       border: 0;
-      border-bottom: 1px solid var(--mdc-text-field-idle-line-color, #777);
+      /* The colours are apart: one that is not a colour must not remove the line. */
+      border-bottom: 1px solid;
+      border-bottom-color: var(--mdc-text-field-idle-line-color, #777);
       border-radius: 4px 4px 0 0;
       /* The ink that belongs to the field fill: a theme can set both. */
       color: var(--mdc-text-field-ink-color, var(--primary-text-color));
@@ -238,7 +240,8 @@ export class ABCEmergencyMapCardEditor extends LitElement {
     }
 
     .number-control:focus-visible {
-      outline: 2px solid var(--primary-color, #03a9f4);
+      outline: 2px solid;
+      outline-color: var(--primary-color, #03a9f4);
       outline-offset: 2px;
     }
 

@@ -66,25 +66,33 @@ export const styles = css`
     color: #1c1c1c;
   }
 
-  /* Inverse pill (#336). The fill is the theme text colour, made opaque. The text
-     is computed from that fill, because a theme can make every background colour
-     transparent. By WCAG luminance of the fill: white up to 0.179, black up to
-     0.228, then #1c1c1c. That is at least 4.5:1 on every fill. */
-  @supports (color: color(from red srgb-linear clamp(0, (0.5 - r) * 1000000, 1) g b / 1)) {
+  /* Inverse pill (#336). The fill is the theme text colour, made opaque. It goes
+     through the pill's own color: a value that is not a colour, or currentColor,
+     then gives the inherited colour instead of no fill. The line and the texts are
+     computed from that same color. A theme can make every background colour
+     transparent, so those are not used. By WCAG luminance of the fill, clipped to
+     sRGB: white up to 0.179, black up to 0.228, then #1c1c1c. That is at least
+     4.5:1 on every fill. */
+  @supports (color: color(from currentColor srgb-linear clamp(0, (0.5 - r) * 1000000, 1) g b / 1)) {
     .incident-badge,
     ha-card.theme-dark .incident-badge {
-      --badge-fill: rgb(from var(--primary-text-color, var(--badge-default)) r g b / 1);
-      --badge-luminance: (0.2126 * r + 0.7152 * g + 0.0722 * b);
+      --badge-luminance: (0.2126 * clamp(0, r, 1) + 0.7152 * clamp(0, g, 1) + 0.0722 * clamp(0, b, 1));
       --badge-ink: calc(clamp(0, (0.179 - var(--badge-luminance)) * 1000000, 1) +
         clamp(0, (var(--badge-luminance) - 0.228) * 1000000, 0.0116122));
-      background: var(--badge-fill);
-      color: color(from var(--badge-fill) srgb-linear var(--badge-ink) var(--badge-ink) var(--badge-ink) / 1);
+      --badge-text: color(from currentColor srgb-linear var(--badge-ink) var(--badge-ink) var(--badge-ink) / 1);
+      color: var(--primary-text-color, var(--badge-default));
+      background: rgb(from currentColor clamp(0, r, 255) clamp(0, g, 255) clamp(0, b, 255) / 1);
+    }
+
+    /* In a color property, currentColor is the inherited colour: the pill's. */
+    .incident-badge .badge-count {
+      color: var(--badge-text);
     }
 
     /* Softer than the count, but only where the fill leaves enough contrast. */
     .incident-badge .badge-new {
       opacity: 1;
-      color: color(from var(--badge-fill) srgb-linear var(--badge-ink) var(--badge-ink) var(--badge-ink) /
+      color: color(from currentColor srgb-linear var(--badge-ink) var(--badge-ink) var(--badge-ink) /
         clamp(0.9, 0.9 + min(var(--badge-luminance) - 0.12, 0.35 - var(--badge-luminance)) * 1000000, 1));
     }
   }
@@ -100,7 +108,7 @@ export const styles = css`
   /* Over map tiles of any colour, a line in the text colour keeps the badge edge
      visible (#336). */
   .map-wrapper:has(.leaflet-tile-pane > .leaflet-layer) > .incident-badge {
-    outline: 1px solid currentColor;
+    outline: 1px solid var(--badge-text, currentColor);
     outline-offset: -1px;
   }
 
@@ -633,8 +641,11 @@ export const styles = css`
     box-shadow: inset var(--pin-ring), 0 2px 6px rgba(0, 0, 0, 0.3);
   }
 
+  /* The level colour goes through color: a configured value that is not a colour
+     must not remove the whole edge. */
   .incident-pin-picture {
-    box-shadow: inset var(--pin-ring), inset 0 0 0 4px var(--pin-fill), 0 2px 6px rgba(0, 0, 0, 0.3);
+    color: var(--pin-fill);
+    box-shadow: inset var(--pin-ring), inset 0 0 0 4px currentColor, 0 2px 6px rgba(0, 0, 0, 0.3);
   }
 
   /* Map tiles can be any colour: a white line around a dark ring always shows one of them. */
@@ -643,7 +654,7 @@ export const styles = css`
   }
 
   .map-container:has(.leaflet-tile-pane > .leaflet-layer) .incident-pin-picture {
-    box-shadow: inset var(--pin-ring), inset 0 0 0 5px var(--pin-fill), 0 2px 6px rgba(0, 0, 0, 0.3);
+    box-shadow: inset var(--pin-ring), inset 0 0 0 5px currentColor, 0 2px 6px rgba(0, 0, 0, 0.3);
   }
 
   /* The open pin stays above every warning level; the focused pin is above it. */
@@ -1519,7 +1530,7 @@ export const styles = css`
     }
 
     .incident-badge {
-      border: 2px solid var(--primary-text-color, #000);
+      border: 2px solid currentColor;
     }
 
     .leaflet-control-zoom a {
