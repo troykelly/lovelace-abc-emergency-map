@@ -213,6 +213,8 @@ export async function injectLeafletCSS(shadowRoot: ShadowRoot): Promise<void> {
   // Fetch CSS content if not cached
   const cssContent = await fetchLeafletCSS();
   console.log("ABC Emergency Map: Fetched Leaflet CSS, length:", cssContent.length);
+  // A second call for the same card can finish during the fetch (#337).
+  if (shadowRoot.querySelector("style[data-leaflet-css]")) return;
 
   // Create and inject style element
   const styleElement = document.createElement("style");
