@@ -37,6 +37,9 @@ vi.mock("./history-trails", () => ({
   },
 }));
 
+// Imported here so that loading the card is paid for at collection, not out of
+// the first test's time limit (#337).
+import "./abc-emergency-map-card";
 import type { ABCEmergencyMapCard } from "./abc-emergency-map-card";
 import type { Coords, Map as LeafletMap, TileLayer } from "leaflet";
 
@@ -126,7 +129,6 @@ describe("ABCEmergencyMapCard tile config applies on setConfig (#124)", () => {
   }
 
   async function mountCard(extra: Record<string, unknown>, hass = hassFor()): Promise<void> {
-    await import("./abc-emergency-map-card");
     card = document.createElement("abc-emergency-map-card") as ABCEmergencyMapCard;
     card.setConfig(baseConfig(extra) as never);
     document.body.appendChild(card);
@@ -243,7 +245,10 @@ describe("ABCEmergencyMapCard tile config applies on setConfig (#124)", () => {
     }
 
     async function mountHaCard() {
-      const hass = hassFor();
+      // No incidents, so the camera stays where the tests put it. With one, the
+      // card pans to it 300 ms after mount and asks for new tiles, which on a
+      // loaded host could happen in the middle of a test (#337).
+      const hass = { ...hassFor(), states: {} };
       hass.connection.sendMessagePromise.mockResolvedValue({ token: "a".repeat(64) });
       await mountCard(haProvider, hass);
       await vi.waitFor(() => expect(haTiles().length).toBeGreaterThan(0));
