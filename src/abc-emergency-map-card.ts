@@ -84,6 +84,8 @@ export class ABCEmergencyMapCard extends LitElement {
 
   /** Leaflet map instance */
   private _map?: LeafletMap;
+  /** Number of the newest _initializeMap call; an older call must stop (#337). */
+  private _initRun = 0;
   /** HA can move a card between columns without destroying the card (#203). */
   private _disconnectTimer?: number;
 
@@ -986,8 +988,10 @@ export class ABCEmergencyMapCard extends LitElement {
     // Pause map refreshes while the card is not on screen (#93)
     this._observeVisibility();
 
-    // If we were previously initialized and got disconnected, re-initialize
-    if (this._loadingState === "ready" && !this._map) {
+    // Build the map if there is none. This replaces a call that still runs, or
+    // one that stopped because the card was away (#337). The first call comes
+    // from firstUpdated, and an error stays until the user selects Retry.
+    if (this.hasUpdated && !this._map && this._loadingState !== "error") {
       this._initializeMap();
     }
   }
@@ -1028,8 +1032,14 @@ export class ABCEmergencyMapCard extends LitElement {
    * - Detects Cast environment and logs appropriately
    * - Provides specific error messages for Cast failures
    * - Uses fallback CDNs if primary fails
+   *
+   * HA can move or remove the card during each await. A call that is no longer
+   * the newest, or whose card is off the page, stops without a change to the
+   * state: connectedCallback starts a new call when the card returns (#337).
    */
   private async _initializeMap(): Promise<void> {
+    const run = ++this._initRun;
+    const stopped = () => !this.isConnected || run !== this._initRun;
     const inCast = isCastEnvironment();
     console.log(
       `ABC Emergency Map: Initializing map (v2.1 - Cast compatibility)${inCast ? " [Cast Environment]" : ""}`
@@ -1044,11 +1054,13 @@ export class ABCEmergencyMapCard extends LitElement {
       // Load Leaflet from CDN if needed
       // This has fallback CDN support for Cast environments
       await loadLeaflet();
+      if (stopped()) return;
 
       // Inject Leaflet CSS into our shadow root
       // (CSS in document.head doesn't penetrate Shadow DOM)
       if (this.shadowRoot) {
         await injectLeafletCSS(this.shadowRoot);
+        if (stopped()) return;
       }
 
       // Set state to ready so the map container div is rendered
@@ -1062,10 +1074,9 @@ export class ABCEmergencyMapCard extends LitElement {
         "map",
         () => this.updateComplete
       );
-      // The card can leave the page during the awaits above, after its cleanup
-      // has run. A map built now would never be destroyed (#337). The state is
-      // "ready", so connectedCallback builds it if the card returns.
-      if (!this.isConnected) return;
+      // A map built on a detached card would never be destroyed, and two calls
+      // cannot share one container (#337).
+      if (stopped()) return;
       if (!mapContainer) {
         throw new Error("Map container not found in shadow DOM");
       }
@@ -1138,6 +1149,7 @@ export class ABCEmergencyMapCard extends LitElement {
         console.log("ABC Emergency Map: Successfully initialized in Cast environment");
       }
     } catch (error) {
+      if (stopped()) return;
       console.error("ABC Emergency Map: Failed to initialize map:", error);
       this._loadingState = "error";
 

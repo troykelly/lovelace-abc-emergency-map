@@ -88,4 +88,13 @@ describe("leaflet-loader bundled Leaflet and CSS sharing", () => {
     hostA.remove();
     hostB.remove();
   });
+
+  it("injects the CSS once when two calls for one card run at the same time (#337)", async () => {
+    vi.spyOn(window, "fetch").mockImplementation(async () => fakeCSSResponse(".leaflet-container{}"));
+    const root = document.createElement("div").attachShadow({ mode: "open" });
+
+    await Promise.all([loader.injectLeafletCSS(root), loader.injectLeafletCSS(root)]);
+
+    expect(root.querySelectorAll("style[data-leaflet-css]")).toHaveLength(1);
+  });
 });
