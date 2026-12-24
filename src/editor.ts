@@ -25,7 +25,7 @@ import { readableOn } from "./contrast";
 const TILE_PROVIDERS: { value: TileProviderId; en: string; fr: string }[] = [
   { value: "none", en: "No basemap (default)", fr: "Aucun fond de carte (par défaut)" },
   { value: "osm", en: "OpenStreetMap", fr: "OpenStreetMap" },
-  { value: "cartodb", en: "CartoDB", fr: "CartoDB" },
+  { value: "cartodb", en: "CARTO (requires API key)", fr: "CARTO (clé d’API requise)" },
   { value: "mapbox", en: "Mapbox (requires API key)", fr: "Mapbox (clé d’API requise)" },
   { value: "homeassistant", en: "Home Assistant (experimental)", fr: "Home Assistant (expérimental)" },
   { value: "custom", en: "Custom URL", fr: "URL personnalisée" },
@@ -113,21 +113,89 @@ export class ABCEmergencyMapCardEditor extends LitElement {
       width: 100%;
     }
 
+    /* Filled, with one line at the bottom, like the Home Assistant fields beside them.
+       The line and the focus ring have the dialog's text colour, because the outline,
+       divider and field line colours of a theme can be too faint (#351). When the text
+       colour is not a colour, is empty or is currentColor, they get this element's own
+       colour instead: a grey that is at least 3:1 on light and on dark dialogs. For
+       that, a var() must not be in a shorthand with the width and the style. */
+    .native-field {
+      position: relative;
+      width: 100%;
+    }
+
+    .native-field::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      color: #767676;
+      border-bottom: 1px solid;
+      border-bottom-color: color-mix(in srgb, var(--primary-text-color) 70%, currentColor);
+    }
+
+    .native-field:hover::after,
+    .native-field:focus-within::after {
+      border-bottom-width: 2px;
+      border-bottom-color: var(--primary-text-color);
+    }
+
+    .native-field:focus-within::after {
+      border-radius: 4px 4px 0 0;
+      outline: 2px solid;
+      outline-color: var(--primary-text-color);
+      outline-offset: 2px;
+    }
+
+    .native-field:has(:disabled)::after {
+      border-bottom-style: dotted;
+    }
+
     .native-control {
+      display: block;
       box-sizing: border-box;
       width: 100%;
-      min-height: 40px;
-      padding: 8px 12px;
-      border: 1px solid var(--outline-color, #777);
-      border-radius: 4px;
-      color: var(--primary-text-color);
-      background: var(--card-background-color, #fff);
+      height: 56px;
+      padding: 0 16px;
+      border: 0;
+      border-radius: 4px 4px 0 0;
+      outline: none;
+      /* The ink that belongs to the field fill: a theme can set both. */
+      color: var(--mdc-text-field-ink-color, var(--primary-text-color));
+      background: var(--mdc-text-field-fill-color, var(--secondary-background-color, #f5f5f5));
       font: inherit;
     }
 
-    .native-control:focus-visible {
-      outline: 2px solid var(--primary-color, #03a9f4);
-      outline-offset: 2px;
+    /* Chromium indents the text of a list by 4px. */
+    select.native-control {
+      padding-inline: 12px;
+    }
+
+    .native-control:disabled {
+      color: var(--mdc-text-field-label-ink-color, var(--secondary-text-color));
+      cursor: not-allowed;
+    }
+
+    .native-control::placeholder {
+      color: var(--mdc-text-field-label-ink-color, var(--secondary-text-color));
+      opacity: 1;
+    }
+
+    /* The open list is not on the dialog, so a translucent theme colour cannot fill it.
+       Its fill is computed from the text colour, as for the incident count (#336). */
+    .native-control option {
+      color: CanvasText;
+      background: Canvas;
+    }
+
+    @supports (color: color(from red srgb-linear clamp(0, (0.5 - r) * 1000000, 1) g b / 1)) {
+      .native-control option {
+        --option-luminance: (0.2126 * r + 0.7152 * g + 0.0722 * b);
+        --option-fill: calc(clamp(0, (0.179 - var(--option-luminance)) * 1000000, 1) +
+          clamp(0, (var(--option-luminance) - 0.228) * 1000000, 0.0116122));
+        color: rgb(from var(--primary-text-color, #141414) r g b / 1);
+        background: color(from currentColor srgb-linear var(--option-fill) var(--option-fill) var(--option-fill) / 1);
+      }
     }
 
     .native-control-label {
@@ -141,6 +209,15 @@ export class ABCEmergencyMapCardEditor extends LitElement {
       margin-top: 4px;
       color: var(--secondary-text-color);
       font-size: 12px;
+    }
+
+    .native-control-help a {
+      color: inherit;
+    }
+
+    .native-control-help a:focus-visible {
+      outline: 2px solid var(--primary-color, #03a9f4);
+      outline-offset: 2px;
     }
 
     ha-entity-picker {
@@ -215,34 +292,6 @@ export class ABCEmergencyMapCardEditor extends LitElement {
       overflow: hidden;
       clip-path: inset(50%);
       white-space: nowrap;
-    }
-
-    .number-control {
-      flex: 1;
-      box-sizing: border-box;
-      min-width: 0;
-      height: 56px;
-      padding: 0 16px;
-      border: 0;
-      /* The colours are apart: one that is not a colour must not remove the line. */
-      border-bottom: 1px solid;
-      border-bottom-color: var(--mdc-text-field-idle-line-color, #777);
-      border-radius: 4px 4px 0 0;
-      /* The ink that belongs to the field fill: a theme can set both. */
-      color: var(--mdc-text-field-ink-color, var(--primary-text-color));
-      background: var(--mdc-text-field-fill-color, var(--secondary-background-color, #f5f5f5));
-      font: inherit;
-    }
-
-    .number-control::placeholder {
-      color: var(--mdc-text-field-label-ink-color, var(--secondary-text-color));
-      opacity: 1;
-    }
-
-    .number-control:focus-visible {
-      outline: 2px solid;
-      outline-color: var(--primary-color, #03a9f4);
-      outline-offset: 2px;
     }
 
     .source-help {
@@ -459,25 +508,30 @@ export class ABCEmergencyMapCardEditor extends LitElement {
 
           <div class="form-row">
             <label class="native-control-label" for="tile-provider">${this._t("Tile Provider", "Fournisseur du fond de carte")}</label>
-            <select id="tile-provider" class="native-control" aria-describedby=${tileHelp ? "tile-provider-help" : nothing}
+            <div class="native-field"><select id="tile-provider" class="native-control" aria-describedby=${tileHelp ? "tile-provider-help" : nothing}
               @change=${this._tileProviderChanged}>
               ${TILE_PROVIDERS.map((provider) => html`<option value=${provider.value} ?selected=${(this._config?.tile_provider || "none") === provider.value}>${this._t(provider.en, provider.fr)}</option>`)}
-            </select>
+            </select></div>
             ${tileHelp ? html`<div class="native-control-help" id="tile-provider-help">${tileHelp}</div>` : nothing}
           </div>
 
+          ${this._config.tile_provider === "cartodb"
+            ? this._renderApiKey("carto_api_key", this._t("CARTO API Key", "Clé d’API CARTO"), [
+                french(this.hass?.locale)
+                  ? html`Obtenez une clé gratuite sur <a href="https://carto.com/basemaps/apikey/" target="_blank" rel="noopener noreferrer">carto.com/basemaps/apikey</a>.`
+                  : html`Get a free key at <a href="https://carto.com/basemaps/apikey/" target="_blank" rel="noopener noreferrer">carto.com/basemaps/apikey</a>.`,
+                this._keyVisibility(),
+                this._t("If the map shows \"API KEY REQUIRED\", CARTO did not accept the key.", "Si le fond de carte affiche «\u00a0API KEY REQUIRED\u00a0», CARTO n’a pas accepté la clé."),
+              ])
+            : nothing}
+
           ${this._config.tile_provider === "mapbox"
-            ? html`
-                <div class="form-row">
-                  <ha-textfield
-                    label=${this._t("Mapbox API Key", "Clé d’API Mapbox")}
-                    .value=${this._config.api_key || ""}
-                    @input=${this._valueChanged}
-                    .configKey=${"api_key"}
-                    type="password"
-                  ></ha-textfield>
-                </div>
-              `
+            ? this._renderApiKey("api_key", this._t("Mapbox API Key", "Clé d’API Mapbox"), [
+                french(this.hass?.locale)
+                  ? html`Utilisez comme clé un jeton public (commençant par «\u00a0pk.\u00a0») obtenu sur <a href="https://console.mapbox.com/account/access-tokens/" target="_blank" rel="noopener noreferrer">console.mapbox.com</a>.`
+                  : html`Use a public token (starts with "pk.") from <a href="https://console.mapbox.com/account/access-tokens/" target="_blank" rel="noopener noreferrer">console.mapbox.com</a> as the key.`,
+                this._keyVisibility(),
+              ])
             : nothing}
 
           ${this._config.tile_provider === "custom"
@@ -752,6 +806,47 @@ export class ABCEmergencyMapCardEditor extends LitElement {
     return french(this.hass?.locale) ? fr : en;
   }
 
+  private _keyVisibility(): string {
+    return this._t("Anyone who can open this dashboard can see the key.", "Toute personne ayant accès à ce tableau de bord peut voir la clé.");
+  }
+
+  /**
+   * A provider's key field. Plain text, because dashboard users can see the key
+   * anyway and a password field invites a password manager to fill in, and so
+   * send to the provider, a saved password. Saved on `change`, so that the
+   * preview requests no tiles with a part of a key (#351).
+   */
+  private _renderApiKey(configKey: "api_key" | "carto_api_key", label: string, help: unknown[]): TemplateResult {
+    return html`
+      <div class="form-row">
+        <label class="native-control-label" for=${configKey}>${label}</label>
+        <div class="native-field"><input
+          id=${configKey}
+          class="native-control"
+          type="text"
+          autocomplete="off"
+          autocapitalize="off"
+          spellcheck="false"
+          aria-describedby="${configKey}-help"
+          .value=${String(this._config?.[configKey] ?? "")}
+          @change=${(e: Event) => this._apiKeyChanged(e, configKey)}
+          @keydown=${(e: KeyboardEvent) => {
+            // The Home Assistant dialog saves on this key press, before the change event.
+            if (e.key === "Enter" && !e.isComposing) this._apiKeyChanged(e, configKey);
+          }}
+        /></div>
+        <div class="native-control-help" id="${configKey}-help">${help.map((line) => html`<div>${line}</div>`)}</div>
+      </div>
+    `;
+  }
+
+  private _apiKeyChanged(ev: Event, configKey: "api_key" | "carto_api_key"): void {
+    const target = ev.target as HTMLInputElement;
+    target.value = target.value.trim();
+    const key = target.value || undefined;
+    if (key !== (this._config?.[configKey] || undefined)) this._updateConfig({ [configKey]: key });
+  }
+
   /**
    * Renders a toggle switch row.
    */
@@ -900,9 +995,9 @@ export class ABCEmergencyMapCardEditor extends LitElement {
           <div class="toggle-description" id="${configKey}-help">${description}</div>
         </div>
         <div class="input-with-unit">
-          <input
+          <div class="native-field"><input
             id=${configKey}
-            class="number-control"
+            class="native-control"
             type="number"
             aria-describedby="${configKey}-help ${configKey}-unit"
             .value=${String(displayValue)}
@@ -911,7 +1006,7 @@ export class ABCEmergencyMapCardEditor extends LitElement {
             step=${step}
             @change=${(e: Event) => this._numberInputChanged(e, configKey)}
             placeholder=${this._t("Disabled", "Désactivé")}
-          />
+          /></div>
           <span class="unit-label" id="${configKey}-unit">${unit}</span>
         </div>
       </div>

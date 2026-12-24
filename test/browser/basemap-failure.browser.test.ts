@@ -155,7 +155,7 @@ describe("basemap access failure (#279)", () => {
     } finally { await page.close(); fail = false; }
   });
 
-  it.each([880, 390])("keeps the incident popup readable and restores the notice after close (#94, width %i)", async (width) => {
+  it.each([880, 390])("keeps the notice clear of the map and the incident popup readable (#94, #351, width %i)", async (width) => {
     fail = true; requests = 0;
     const { page } = await cardPage("custom", width);
     try {
@@ -173,9 +173,8 @@ describe("basemap access failure (#279)", () => {
         return { rect: { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom }, map: { left: map.left, top: map.top, right: map.right, bottom: map.bottom }, card: { left: card.left, top: card.top, right: card.right, bottom: card.bottom }, badge: badgeRect && { left: badgeRect.left, top: badgeRect.top, right: badgeRect.right, bottom: badgeRect.bottom }, display: styles.display, pointerEvents: styles.pointerEvents };
       });
       expect(beforePopupNotice.display).not.toBe("none");
-      expect(beforePopupNotice.pointerEvents).toBe("none");
-      expect(beforePopupNotice.rect.top).toBeGreaterThanOrEqual(beforePopupNotice.map.top);
-      expect(beforePopupNotice.rect.bottom).toBeLessThanOrEqual(beforePopupNotice.map.bottom);
+      // Above the map: it covers no incident, badge or popup (#351).
+      expect(beforePopupNotice.rect.bottom).toBeLessThanOrEqual(beforePopupNotice.map.top);
       expect(beforePopupNotice.rect.left).toBeGreaterThanOrEqual(beforePopupNotice.card.left);
       expect(beforePopupNotice.rect.right).toBeLessThanOrEqual(beforePopupNotice.card.right);
       if (beforePopupNotice.badge) expect(beforePopupNotice.rect.bottom <= beforePopupNotice.badge.top || beforePopupNotice.rect.top >= beforePopupNotice.badge.bottom || beforePopupNotice.rect.right <= beforePopupNotice.badge.left || beforePopupNotice.rect.left >= beforePopupNotice.badge.right).toBe(true);
@@ -186,15 +185,9 @@ describe("basemap access failure (#279)", () => {
       await page.waitForFunction(() => !!document.querySelector("abc-emergency-map-card")?.shadowRoot?.querySelector(".leaflet-popup"));
       expect(await page.evaluate(() => {
         const notice = document.querySelector("abc-emergency-map-card")!.shadowRoot!.querySelector(".basemap-status")!;
-        return { connected: notice.isConnected, liveRole: notice.getAttribute("role"), ariaLive: notice.getAttribute("aria-live"), className: notice.className, clipped: getComputedStyle(notice).clipPath };
-      })).toMatchObject({ connected: true, liveRole: "status", ariaLive: "polite", className: "basemap-status is-visually-hidden", clipped: "inset(50%)" });
-      const noticeBoundsDuringPopup = await page.evaluate(() => {
-        const root = document.querySelector("abc-emergency-map-card")!.shadowRoot!;
-        const rect = root.querySelector(".basemap-status")!.getBoundingClientRect();
-        return { width: rect.width, height: rect.height };
-      });
-      expect(noticeBoundsDuringPopup.width).toBeLessThanOrEqual(1);
-      expect(noticeBoundsDuringPopup.height).toBeLessThanOrEqual(1);
+        const region = notice.parentElement!;
+        return { connected: notice.isConnected, liveRole: region.getAttribute("role"), ariaLive: region.getAttribute("aria-live"), className: notice.className, clipped: getComputedStyle(notice).clipPath };
+      })).toMatchObject({ connected: true, liveRole: "status", ariaLive: "polite", className: "basemap-status", clipped: "none" });
       const title = await page.evaluate(() => {
         const root = document.querySelector("abc-emergency-map-card")!.shadowRoot!;
         const popupTitle = root.querySelector(".leaflet-popup .incident-popup-title")!;
@@ -214,12 +207,7 @@ describe("basemap access failure (#279)", () => {
       expect(await page.evaluate(() => {
         const notice = document.querySelector("abc-emergency-map-card")!.shadowRoot!.querySelector(".basemap-status")!;
         return { connected: notice.isConnected, text: notice.textContent.includes("Second tile failure"), clipped: getComputedStyle(notice).clipPath };
-      })).toMatchObject({ connected: true, text: true, clipped: "inset(50%)" });
-      await page.evaluate(() => {
-        const el = document.querySelector("abc-emergency-map-card")!;
-        el.shadowRoot!.querySelector<HTMLElement>(".leaflet-popup-close-button")?.click();
-      });
-      await page.waitForFunction(() => document.querySelector("abc-emergency-map-card")?.shadowRoot?.querySelector(".basemap-status")?.classList.contains("is-visually-hidden") === false);
+      })).toMatchObject({ connected: true, text: true, clipped: "none" });
     } finally { await page.close(); fail = false; }
   });
 

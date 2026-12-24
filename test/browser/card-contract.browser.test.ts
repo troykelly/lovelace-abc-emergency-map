@@ -1467,7 +1467,7 @@ describe("browser contract: the size threshold is readable on every theme (#336)
         document.body.appendChild(loader);
         const find = (root: ParentNode): Element | undefined => {
           for (const element of root.querySelectorAll("*")) {
-            if (element.matches(".number-control")) return element;
+            if (element.matches("#marker_polygon_threshold")) return element;
             const inside = element.shadowRoot && find(element.shadowRoot);
             if (inside) return inside;
           }
@@ -1481,10 +1481,11 @@ describe("browser contract: the size threshold is readable on every theme (#336)
         // Not colours: the line and the focus outline must not disappear.
         for (const name of ["--mdc-text-field-idle-line-color", "--primary-color"]) document.documentElement.style.setProperty(name, "#2121212");
         (field as HTMLElement).focus();
-        const invalid = { line: getComputedStyle(field!).borderBottomWidth, outline: getComputedStyle(field!).outlineStyle };
+        const edge = getComputedStyle(field!.closest(".native-field")!, "::after");
+        const invalid = { line: edge.borderBottomWidth, outline: edge.outlineStyle };
         return { invalid, fill: getComputedStyle(field!).backgroundColor, ink: getComputedStyle(field!).color, placeholder: getComputedStyle(field!, "::placeholder").color };
       }, theme);
-      expect(seen.invalid).toEqual({ line: "1px", outline: "solid" });
+      expect(seen.invalid).toEqual({ line: "2px", outline: "solid" });
       const parts = (colour: string) => colour.match(/[\d.]+/g)!.map(Number);
       const luminance = (rgb: number[]) => rgb.slice(0, 3)
         .map((value) => (value / 255 <= 0.04045 ? value / 255 / 12.92 : ((value / 255 + 0.055) / 1.055) ** 2.4))

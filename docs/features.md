@@ -427,6 +427,7 @@ Automatic theme detection and dark mode tiles.
 type: custom:abc-emergency-map-card
 dark_mode: auto
 tile_provider: cartodb      # Has dark variant
+carto_api_key: your_carto_api_key  # Required, free: https://carto.com/basemaps/apikey/
 ```
 
 ### Provider Dark Mode Support
@@ -434,7 +435,7 @@ tile_provider: cartodb      # Has dark variant
 | Provider | Dark Mode |
 |----------|-----------|
 | OSM | No (light only) |
-| CartoDB | Yes |
+| CARTO | Yes |
 | Mapbox | Yes |
 | Custom | Depends on your tiles |
 

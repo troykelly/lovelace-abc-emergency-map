@@ -9,7 +9,8 @@ title: Emergency Map (Mapbox)
 tile_provider: mapbox
 
 # Your Mapbox public access token
-# Get one at: https://www.mapbox.com/
+# Get one at: https://console.mapbox.com/account/access-tokens/
+# Anyone who can open the dashboard can see it, also with !secret
 # Store in secrets.yaml: mapbox_api_key: pk.your_token_here
 api_key: !secret mapbox_api_key
 

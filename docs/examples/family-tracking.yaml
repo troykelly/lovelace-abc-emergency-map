@@ -33,6 +33,10 @@ fit_max_zoom: 16
 # Still show emergency incidents as context
 show_warning_levels: true
 
-# Use CartoDB for cleaner visuals
+# Use CARTO for cleaner visuals
 tile_provider: cartodb
+# CARTO needs a free key: https://carto.com/basemaps/apikey/
+# Replace the value below, or delete both lines to use no basemap
+# Anyone who can open the dashboard can see the key
+carto_api_key: your_carto_api_key
 dark_mode: auto

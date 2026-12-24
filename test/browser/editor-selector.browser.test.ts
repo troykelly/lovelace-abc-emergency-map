@@ -65,7 +65,7 @@ describe("native provider selector in Chromium (#131)", () => {
         eventCount: (window as unknown as { changes: unknown[] }).changes.length,
         label: editor.shadowRoot!.querySelector('label[for="tile-provider"]')?.textContent?.trim(),
         focusVisible: select.matches(":focus-visible"),
-        outlineStyle: getComputedStyle(select).outlineStyle,
+        outlineStyle: getComputedStyle(select.closest(".native-field")!, "::after").outlineStyle,
       };
     });
     expect(keyboard.value).toBe("osm");
