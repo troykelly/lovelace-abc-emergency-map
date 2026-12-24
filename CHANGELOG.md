@@ -7,28 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-24
+
+**Before you update:** if you use `tile_provider: cartodb`, get a [free CARTO key](https://carto.com/basemaps/apikey/) or choose another provider; without a key there is no CARTO basemap, but incidents stay visible.
+
 ### Changed
 
-- Overlapping markers now stack by warning level: Emergency Warning on top, then Watch and Act, Advice, Information and unknown levels. Warnings of Advice level or higher now also cover markers of people and devices. The open marker stays above all levels, and the marker with keyboard focus above that. Tab order is unchanged (#336).
-- Incident markers have a thin contrasting edge, and a dark symbol on orange and yellow. Over map tiles the edge is a white and a dark line. Incident markers with a picture are now the same size as other markers. The warning colours are unchanged (#336).
-- The incident count is now a dark pill in light themes and a light pill in dark themes, so it stands out from the map. Its text has a contrast of at least 4.5:1 with any theme text colour, also when that value is not a valid colour or when the theme makes card backgrounds transparent. Over map tiles it has a thin outline (#336).
-- Two editor options have clearer names: "Show Warning Levels" is now "Show Warning Areas", and "Show Badge" is now "Show Incident Count". The YAML keys `show_warning_levels` and `show_badge` are unchanged (#336).
-- CARTO now receives the address of your Home Assistant (scheme, host and port, not the dashboard path) with each tile request, because CARTO keys with website restrictions need it (#351).
-- Build, test and release on Node.js 26 instead of Node.js 20, which is end of life. Building the card from source now needs Node.js 24 or later; using the released files does not need Node.js (#346).
-- Update Rollup from 4.70.2 to 5.1.0 (#342). The built card JavaScript is byte-for-byte unchanged. Source maps are about 4% larger because they now include variable scope information for debuggers.
-- Type-check the browser source without Node.js types, so Node globals and newer built-ins fail the check (#350). No change to the built card.
-- Type-check and lint the browser contract tests and Vitest configs (#354). No change to the built card.
+- **CARTO needs a key.** Put it in the new option `carto_api_key`, or in **CARTO API Key** in the visual editor. A key in `api_key` is not sent to CARTO. Without a key the card requests nothing from CARTO, so no more tiles stamped "API KEY REQUIRED"; it says that a key is needed. A wrong key still gives those tiles, because the card cannot detect it. With each tile request, CARTO now receives the address of your Home Assistant (scheme, host and port, not the dashboard path), because keys with website restrictions need it (#351).
+- **Incidents move out from under the zoom and fit buttons.** Automatic fit and **Fit all** shift the map a little when a marker would be under them, and zoom out one level only when there is no room. The move never hides an incident that the normal fit shows; for example, it does not zoom out below `marker_min_zoom`. Incidents spread very widely across a narrow map can still overlap **Fit all** (#336).
+- **Overlapping markers stack by warning level:** Emergency Warning on top, then Watch and Act, Advice, Information and unknown. Warnings of Advice level or higher also cover people and devices. The open marker is above all levels, and the marker with keyboard focus above that. Tab order is unchanged (#336).
+- **The incident count stands out:** a dark pill in light themes and a light pill in dark themes, with a thin outline over map tiles. Its text keeps a contrast of at least 4.5:1, also with an invalid theme text colour or transparent card backgrounds (#336).
+- **The visual editor is fully in French** for French users (#336).
+- Incident markers have a thin contrasting edge, and a white or dark symbol, whichever reads better on the fill (dark on the default orange and yellow). Incident markers with a picture are now the same size as those without. The warning colours are unchanged (#336).
+- In the editor, "Show Warning Levels" is now "Show Warning Areas" and "Show Badge" is now "Show Incident Count". The YAML keys `show_warning_levels` and `show_badge` are unchanged (#336).
+- The "Basemap unavailable" notice is above the map instead of over it. It starts by saying that incidents are still shown, has an alert icon, is in French for French users, and names CARTO or Mapbox when their key is missing or their tiles fail. In Sections and panel views the map gets smaller to make room (#351).
+- The Mapbox key field, like the new CARTO one, saves when you leave it or press Enter, not on each letter. It shows the key as plain text, because anyone who can open the dashboard can see it, and is no longer a password field that invites a password manager to fill it in (#351).
 
 ### Fixed
 
-- CARTO basemaps work again: `tile_provider: cartodb` now needs a free CARTO key in the new option `carto_api_key`, or in the **CARTO API Key** field of the visual editor. Without a key the card no longer shows tiles stamped "API KEY REQUIRED". It requests nothing from CARTO, keeps the incidents visible and says that a key is needed. A key in `api_key` is not sent to CARTO (#351).
-- The "Basemap unavailable" notice is now above the map, so it no longer covers incidents. It has an alert icon, is in French for French users, says first that incidents are still shown, and names CARTO or Mapbox when their tiles fail. In Sections and panel views the map gets smaller to make room for it (#351).
-- The Mapbox and CARTO key fields save when you leave the field or press Enter, not on each letter. They show the key as plain text, because anyone who can open the dashboard can see it, and a password manager no longer fills them in (#351).
-- The tile provider list, the key fields and the size threshold in the visual editor now look like the Home Assistant fields beside them. The line that marks them stays visible in light, dark and custom themes, also when the text colour of the theme is not valid; before, the tile provider list had an outline that was hard to see (#351).
-- Automatic fit and **Fit all** move the map a little when a marker would sit under the zoom or fit controls, and zoom out one level only when there is no room. This never hides an incident that the normal fit shows: for example, the map does not zoom out below `marker_min_zoom`. Known limit: incidents spread very widely across a narrow map can still overlap **Fit all** (#336).
+- In the visual editor, the tile provider list, key fields and size threshold look like the Home Assistant fields beside them, with a visible line in light, dark and custom themes. Sliders no longer show their label twice, and the size threshold, colour fields and colour preview have names for screen readers (#336, #351).
 - Fitting the map no longer animates when the browser asks for reduced motion (#336).
-- The visual editor is now fully in French for French users. Sliders no longer show their label twice, and the size threshold, colour fields and colour preview have names for screen readers (#336).
 - Incident markers keep a visible border in forced-colours mode, such as Windows contrast themes (#336).
+
+### Development
+
+- CI and releases use Node.js 26, and building from source needs Node.js 24 or later; the released files need no Node.js (#346).
+- Rollup 5.1.0 (#342): the update alone left the built JavaScript byte-for-byte unchanged and made source maps about 4% larger.
+- Stricter type checks and lint for browser source, browser tests and Vitest configs (#350, #354).
 
 ## [1.3.3] - 2026-12-24
 
