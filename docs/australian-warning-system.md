@@ -125,7 +125,7 @@ For reference, these are the exact color values used:
 
 ## Visual Hierarchy
 
-The card uses visual hierarchy to ensure the most critical information is always visible:
+The card uses visual hierarchy to make the most critical information stand out:
 
 ### Z-Ordering
 

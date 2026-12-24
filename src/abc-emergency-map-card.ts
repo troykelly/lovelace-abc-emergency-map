@@ -1323,11 +1323,14 @@ export class ABCEmergencyMapCard extends LitElement {
     this._currentTileConfig = tileConfig;
   }
 
-  /** Text for a basemap that is not shown. It never contains a URL or a key. */
+  /**
+   * Text for a basemap that is not shown. It never contains a URL or a key. It says
+   * nothing about incidents: settings, zoom or a failed source can hide them (#351).
+   */
   private _basemapProblem(issue?: TileProviderConfig["issue"]): string {
     return french(this.hass?.locale)
-      ? `Les incidents restent affichés. ${this._basemapCause(true, issue)} la configuration de la\u00a0carte.`
-      : `Incidents are still shown. ${this._basemapCause(false, issue)} card settings.`;
+      ? `Cela ne concerne que le fond de carte. ${this._basemapCause(true, issue)} la configuration de la\u00a0carte.`
+      : `This affects only the background map. ${this._basemapCause(false, issue)} card settings.`;
   }
 
   /** What is wrong and what to do, up to the name of the place to do it. */
@@ -1725,7 +1728,8 @@ export class ABCEmergencyMapCard extends LitElement {
       const newCount = this._markerManager.markerCount;
       if (newCount !== this._previousMarkerCount) {
         this._previousMarkerCount = newCount;
-        if (newCount > 0) {
+        // Markers hidden by marker_min_zoom are not displayed (#351).
+        if (newCount > 0 && this._previousMarkersVisible) {
           const isFrench = french(this.hass.locale);
           const plural = newCount === 1 ? "marker" : "markers";
           this._announceChange(isFrench

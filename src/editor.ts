@@ -66,8 +66,8 @@ const WARNING_TEXT: Record<string, { message: { en: string; fr: string }; sugges
       fr: "L’option «\u00a0Masquer les repères si un périmètre est tracé\u00a0» n’a aucun effet quand l’option «\u00a0Afficher les périmètres d’alerte\u00a0» est désactivée.",
     },
     suggestion: {
-      en: "All incidents appear as markers. Turn off the first option or turn on the second.",
-      fr: "Tous les incidents s’affichent sous forme de repères. Désactivez la première option ou activez la seconde.",
+      en: "Without warning areas, incidents can only appear as markers. Turn off the first option or turn on the second.",
+      fr: "Sans périmètres, les incidents ne peuvent s’afficher que sous forme de repères. Désactivez la première option ou activez la seconde.",
     },
   },
 };
@@ -794,8 +794,8 @@ export class ABCEmergencyMapCardEditor extends LitElement {
       case "osm":
         return this._t("OpenStreetMap use is subject to its usage policy.", "L’utilisation d’OpenStreetMap est soumise à sa politique d’usage.");
       case "homeassistant":
-        return this._t("Experimental: uses an internal Home Assistant API (2026.9 or later). Tiles stay light in dark mode. Incidents remain visible if tiles are unavailable.",
-          "Expérimental\u00a0: utilise une API interne de Home Assistant (2026.9 ou version ultérieure). Les tuiles restent claires en mode sombre. Si elles ne sont pas disponibles, seuls les incidents sont affichés.");
+        return this._t("Experimental: uses an internal Home Assistant API (2026.9 or later). Tiles stay light in dark mode. Tile problems affect only the background map.",
+          "Expérimental\u00a0: utilise une API interne de Home Assistant (2026.9 ou version ultérieure). Les tuiles restent claires en mode sombre. Un problème de tuiles ne concerne que le fond de carte.");
       default:
         return undefined;
     }

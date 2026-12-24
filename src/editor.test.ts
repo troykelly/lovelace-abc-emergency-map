@@ -209,7 +209,7 @@ describe("French editor (#336)", () => {
     "Fournisseur du fond de carte",
     "Aucun fond de carte n’est chargé tant que vous n’en choisissez pas un.",
     "L’utilisation d’OpenStreetMap est soumise à sa politique d’usage.",
-    "Expérimental\u00a0: utilise une API interne de Home Assistant (2026.9 ou version ultérieure). Les tuiles restent claires en mode sombre. Si elles ne sont pas disponibles, seuls les incidents sont affichés.",
+    "Expérimental\u00a0: utilise une API interne de Home Assistant (2026.9 ou version ultérieure). Les tuiles restent claires en mode sombre. Un problème de tuiles ne concerne que le fond de carte.",
     "Clé d’API Mapbox",
     "Utilisez comme clé un jeton public (commençant par «\u00a0pk.\u00a0») obtenu sur",
     "Toute personne ayant accès à ce tableau de bord peut voir la clé.",
@@ -278,7 +278,7 @@ describe("French editor (#336)", () => {
     "Conseils\u00a0: couleur",
     "Conseils\u00a0: code hexadécimal",
     "L’option «\u00a0Masquer les repères si un périmètre est tracé\u00a0» n’a aucun effet quand l’option «\u00a0Afficher les périmètres d’alerte\u00a0» est désactivée.",
-    "Tous les incidents s’affichent sous forme de repères. Désactivez la première option ou activez la seconde.",
+    "Sans périmètres, les incidents ne peuvent s’afficher que sous forme de repères. Désactivez la première option ou activez la seconde.",
     "Sources de géolocalisation\u00a0: valeurs de l’attribut «\u00a0source\u00a0» des entités geo_location. Si deux intégrations utilisent la même valeur, toutes leurs entités s’affichent.",
     "Aucune source de géolocalisation disponible pour le moment.",
   ];
@@ -370,8 +370,8 @@ describe("tile provider help (#336)", () => {
   const NONE = { en: "No basemap is loaded until you choose one.", fr: "Aucun fond de carte n’est chargé tant que vous n’en choisissez pas un." };
   const OSM = { en: "OpenStreetMap use is subject to its usage policy.", fr: "L’utilisation d’OpenStreetMap est soumise à sa politique d’usage." };
   const HA = {
-    en: "Experimental: uses an internal Home Assistant API (2026.9 or later). Tiles stay light in dark mode. Incidents remain visible if tiles are unavailable.",
-    fr: "Expérimental\u00a0: utilise une API interne de Home Assistant (2026.9 ou version ultérieure). Les tuiles restent claires en mode sombre. Si elles ne sont pas disponibles, seuls les incidents sont affichés.",
+    en: "Experimental: uses an internal Home Assistant API (2026.9 or later). Tiles stay light in dark mode. Tile problems affect only the background map.",
+    fr: "Expérimental\u00a0: utilise une API interne de Home Assistant (2026.9 ou version ultérieure). Les tuiles restent claires en mode sombre. Un problème de tuiles ne concerne que le fond de carte.",
   };
   for (const language of ["en", "fr"] as const) {
     it.each([

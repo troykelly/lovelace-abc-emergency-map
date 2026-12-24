@@ -130,12 +130,35 @@ describe("basemap key request rules (#351)", () => {
   it("stops after a refused key, names CARTO and keeps the incident, without the key in the page text", async () => {
     const { page, external } = await open({ tile_provider: "cartodb", carto_api_key: CARTO }, { status: 403 });
     try {
-      expect(await notice(page)).toBe("Incidents are still shown. CARTO tiles could not be loaded. Check the API key in card settings.");
+      expect(await notice(page)).toBe("This affects only the background map. CARTO tiles could not be loaded. Check the API key in card settings.");
       expect(await markers(page)).toBe(1);
       const before = external.length;
       await page.evaluate(() => { const card = document.querySelector("abc-emergency-map-card") as HTMLElement & { hass: object }; card.hass = { ...card.hass }; });
       await page.waitForNetworkIdle({ idleTime: 500 });
       expect(external.length).toBe(before);
+    } finally { await page.close(); }
+  });
+
+  it.each([
+    ["en", "This affects only the background map. CARTO needs an API key. Add it in card settings."],
+    ["fr", "Cela ne concerne que le fond de carte. CARTO nécessite une clé d’API. Ajoutez-la dans la configuration de la\u00a0carte."],
+  ])("does not say that incidents are shown while marker_min_zoom hides every pin (%s)", async (language, text) => {
+    const { page } = await open({ tile_provider: "cartodb", marker_min_zoom: 20 }, { language });
+    try {
+      const seen = await page.evaluate(() => {
+        const card = document.querySelector("abc-emergency-map-card") as unknown as HTMLElement & { _map: { getZoom(): number } };
+        const elements = [...card.shadowRoot!.querySelectorAll("*:not(style)")];
+        return {
+          zoom: card._map.getZoom(),
+          pins: elements.filter((e) => e.matches(".entity-marker")).map((e) => getComputedStyle(e).pointerEvents),
+          texts: elements.flatMap((e) => [e.getAttribute("aria-label"), e.getAttribute("title"), ...[...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent)]).map((t) => t?.trim()).filter(Boolean),
+        };
+      });
+      expect(seen.zoom).toBeLessThan(20);
+      expect(seen.pins).toEqual(["none"]);
+      expect(await notice(page)).toBe(text);
+      // Includes the live region for screen readers, which announces marker changes.
+      expect(seen.texts.filter((t) => /shown|visible|displayed|incidents only|affiché|incidents seulement/i.test(t!))).toEqual([]);
     } finally { await page.close(); }
   });
 
