@@ -1380,3 +1380,54 @@ describe("browser contract: the incident count is readable on every theme (#336)
     }
   });
 });
+
+describe("browser contract: the size threshold is readable on every theme (#336)", () => {
+  it.each([
+    ["the default light theme", {}],
+    // Themes from before Home Assistant had dark modes keep the light field fill and its dark ink.
+    ["a dark theme with light fields", { "--primary-text-color": "#ffffff", "--secondary-text-color": "#cccccc", "--card-background-color": "#1c1c1c" }],
+  ])("shows its value and placeholder in %s", async (_name, theme) => {
+    const { page } = await openCard({ type: "custom:abc-emergency-map-card", entities: ["geo_location.fire_a"], tile_provider: "none" }, 1);
+    try {
+      const seen = await page.evaluate(async (variables: Record<string, string>) => {
+        const all = {
+          "--primary-text-color": "#141414", "--secondary-text-color": "#5e5e5e",
+          "--mdc-text-field-fill-color": "rgb(245, 245, 245)", "--mdc-text-field-ink-color": "rgba(0, 0, 0, 0.87)", "--mdc-text-field-label-ink-color": "rgba(0, 0, 0, 0.6)",
+          ...variables,
+        };
+        for (const [name, value] of Object.entries(all)) document.documentElement.style.setProperty(name, value);
+        const card = document.querySelector("abc-emergency-map-card") as unknown as { hass: unknown; constructor: { getConfigElement: () => HTMLElement } };
+        const loader = card.constructor.getConfigElement() as HTMLElement & { hass: unknown; setConfig: (c: unknown) => void };
+        loader.setConfig({ type: "custom:abc-emergency-map-card" });
+        loader.hass = card.hass;
+        document.body.appendChild(loader);
+        const find = (root: ParentNode): Element | undefined => {
+          for (const element of root.querySelectorAll("*")) {
+            if (element.matches(".number-control")) return element;
+            const inside = element.shadowRoot && find(element.shadowRoot);
+            if (inside) return inside;
+          }
+          return undefined;
+        };
+        let field: Element | undefined;
+        for (let i = 0; i < 100 && !field; i++) {
+          await new Promise((resolve) => setTimeout(resolve, 50));
+          field = find(document);
+        }
+        return { fill: getComputedStyle(field!).backgroundColor, ink: getComputedStyle(field!).color, placeholder: getComputedStyle(field!, "::placeholder").color };
+      }, theme);
+      const parts = (colour: string) => colour.match(/[\d.]+/g)!.map(Number);
+      const luminance = (rgb: number[]) => rgb.slice(0, 3)
+        .map((value) => (value / 255 <= 0.04045 ? value / 255 / 12.92 : ((value / 255 + 0.055) / 1.055) ** 2.4))
+        .reduce((sum, value, i) => sum + value * [0.2126, 0.7152, 0.0722][i]!, 0);
+      const fill = parts(seen.fill);
+      for (const colour of [seen.ink, seen.placeholder]) {
+        const [r, g, b, alpha = 1] = parts(colour);
+        const [high, low] = [luminance([r!, g!, b!].map((v, i) => v * alpha + fill[i]! * (1 - alpha))), luminance(fill)].sort((x, y) => y - x);
+        expect((high! + 0.05) / (low! + 0.05), JSON.stringify(seen)).toBeGreaterThanOrEqual(4.5);
+      }
+    } finally {
+      await page.close();
+    }
+  });
+});
