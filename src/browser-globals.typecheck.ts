@@ -1,6 +1,6 @@
 /**
  * Fails `pnpm run typecheck` if Node.js types reach the browser source (#350).
- * Only tsconfig.json checks this file, and nothing imports it, so it is not bundled.
+ * Only tsconfig.browser.json checks this file, and nothing imports it, so it is not bundled.
  * An unused `@ts-expect-error` means that the name below now compiles.
  */
 

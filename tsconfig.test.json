@@ -1,6 +1,6 @@
 {
-  // Tests run in Node. The browser source is checked by tsconfig.json.
-  "extends": "./tsconfig.json",
+  // Tests run in Node.
+  "extends": "./tsconfig.base.json",
   "compilerOptions": {
     "types": ["node"]
   },

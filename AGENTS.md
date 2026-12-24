@@ -60,7 +60,7 @@ src/
 
 Other modules in `src/` cover bounds, history trails, zones, tile providers, Leaflet loading and Home Assistant state subscriptions. `dist/` is the built bundle served to Home Assistant; change it only by running the build.
 
-`tsconfig.json` checks the browser source with no Node.js types; `tsconfig.test.json` checks `src/**/*.test.ts` with them. Do not add `node` to `tsconfig.json`, or import a package in browser source that pulls in `@types/node`; `src/browser-globals.typecheck.ts` fails the type check if either happens.
+`tsconfig.browser.json` checks the browser source with no Node.js types; `tsconfig.test.json` checks `src/**/*.test.ts` with them. Both extend `tsconfig.base.json`. `tsconfig.json` only references the two so that editors pick the right one; it checks nothing by itself, so use `pnpm run typecheck`, not a bare `tsc`. Do not add `node` to the browser config, or import a package in browser source that pulls in `@types/node`; `src/browser-globals.typecheck.ts` fails the type check if either happens.
 
 ## Domain notes
 

@@ -35,7 +35,7 @@ return {
     commonjs(),
     // Compile TypeScript
     typescript({
-      tsconfig: "./tsconfig.json",
+      tsconfig: "./tsconfig.browser.json",
       outDir: output.dir ?? "dist",
       declaration: false,
       declarationMap: false,

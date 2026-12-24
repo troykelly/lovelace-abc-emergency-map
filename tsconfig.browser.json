@@ -1,0 +1,8 @@
+{
+  // The shipped browser source: no Node.js types (#350).
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "types": []
+  },
+  "exclude": ["node_modules", "dist", "src/**/*.test.ts"]
+}
