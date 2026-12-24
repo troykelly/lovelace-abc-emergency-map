@@ -153,7 +153,8 @@ const LOCAL_TILES = {
 async function openCard(
   config: Record<string, unknown>,
   expectedMarkers: number,
-  viewport?: { width: number; height: number },
+  viewport?: { width: number; height: number; isMobile?: boolean; hasTouch?: boolean },
+  states: Record<string, unknown> = STATES,
 ): Promise<OpenedCard> {
   const page = await browser.newPage();
   if (viewport) await page.setViewport(viewport);
@@ -203,7 +204,7 @@ async function openCard(
       card.hass = hass;
     },
     { ...LOCAL_TILES, tile_url: `${baseUrl}/tiles/{z}/{x}/{y}.png`, ...config },
-    STATES,
+    states,
   );
 
   await page.waitForFunction(
@@ -1068,6 +1069,105 @@ describe("browser contract: composing Escape never dismisses (#134)", () => {
       await escape(page, false);
       await page.waitForFunction(() => !document.querySelector("abc-emergency-map-card")!.shadowRoot!.querySelector(".leaflet-popup"), { timeout: 5000 });
       expect(external).toEqual([]);
+    } finally {
+      await page.close();
+    }
+  });
+});
+
+describe("browser contract: warnings stay clear of the controls (#336)", () => {
+  /** Incidents on one line, level with Fit all, that the normal fit puts under it on a phone. */
+  const INCIDENTS = Object.fromEntries(
+    [["west", -0.5, "moderate"], ["mid", -0.25, "extreme"], ["mid_south", -0.24, "minor"], ["east", 0.5, "severe"]].map(([name, at, level]) => {
+      const id = `geo_location.${name as string}`;
+      return [id, entityState(id, name as string, name === "mid_south" ? -33.02 : -33, 150 + (at as number), { alert_level: level })];
+    }),
+  );
+
+  async function openPhone(width: number, config: Record<string, unknown> = {}): Promise<OpenedCard> {
+    const opened = await openCard(
+      { type: "custom:abc-emergency-map-card", title: "Contract", entities: Object.keys(INCIDENTS), ...config },
+      4,
+      { width, height: 800, isMobile: true, hasTouch: true },
+      INCIDENTS,
+    );
+    await opened.page.waitForFunction(() => {
+      const w = window as unknown as { __pins?: { key: string; since: number } };
+      const icons = [...document.querySelector("abc-emergency-map-card")!.shadowRoot!.querySelectorAll(".entity-marker")];
+      const key = icons.map((icon) => Math.round(icon.getBoundingClientRect().x)).join();
+      if (icons.length !== 4 || w.__pins?.key !== key) {
+        w.__pins = { key, since: performance.now() };
+        return false;
+      }
+      return performance.now() - w.__pins.since >= 800;
+    }, { timeout: 15000, polling: 100 });
+    return opened;
+  }
+
+  const measure = (page: Page) => page.evaluate(() => {
+    const root = document.querySelector("abc-emergency-map-card")!.shadowRoot!;
+    const box = (element: Element) => {
+      const r = element.getBoundingClientRect();
+      return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height };
+    };
+    const icons = [...root.querySelectorAll<HTMLElement>(".entity-marker")];
+    return {
+      map: box(root.querySelector(".map-container")!),
+      fit: box(root.querySelector(".fit-control")!),
+      button: box(root.querySelector("[data-fit=all]")!),
+      controls: [".fit-control", ".leaflet-control-zoom", ".incident-badge", ".leaflet-control-attribution"].map((s) => box(root.querySelector(s)!)),
+      pins: icons.map((icon) => box(icon.firstElementChild!)),
+      names: icons.map((icon) => icon.getAttribute("aria-label")!.split(",")[0]),
+      zIndex: Object.fromEntries(icons.map((icon) => [icon.getAttribute("aria-label")!.split(",")[0], Number(getComputedStyle(icon).zIndex)])),
+      badgeOutline: getComputedStyle(root.querySelector(".incident-badge")!).outlineStyle,
+    };
+  });
+
+  it.each([320, 360])("has no pin under a control on a %ipx phone", async (width) => {
+    const { page, external } = await openPhone(width, { tile_provider: "none" });
+    try {
+      const seen = await measure(page);
+      const covered = seen.pins.flatMap((pin) => seen.controls.filter((c) => pin.left < c.right && pin.right > c.left && pin.top < c.bottom && pin.bottom > c.top));
+      expect(covered).toEqual([]);
+      const level = seen.pins.filter((pin) => pin.top < seen.fit.bottom && pin.bottom > seen.fit.top);
+      expect(level.length).toBeGreaterThan(0);
+      // 8px clear of the painted pin, whose shadow reaches 6px past the disc.
+      expect(Math.min(...level.map((pin) => pin.left)) - 6 - seen.fit.right).toBeGreaterThanOrEqual(7.5);
+      expect(Math.max(...seen.pins.map((pin) => pin.right))).toBeLessThanOrEqual(seen.map.right);
+      expect(seen.button.height).toBeGreaterThanOrEqual(44);
+      expect(seen.badgeOutline).toBe("none");
+      expect(external).toEqual([]);
+    } finally {
+      await page.close();
+    }
+  });
+
+  it("stacks warnings by level without a change of DOM order, and draws the badge line over tiles", async () => {
+    const { page } = await openPhone(360);
+    try {
+      const seen = await measure(page);
+      expect(seen.names).toEqual(["west", "mid", "mid_south", "east"]);
+      const { west, mid, mid_south: midSouth, east } = seen.zIndex;
+      expect(mid).toBeGreaterThan(east);
+      expect(east).toBeGreaterThan(west);
+      expect(west).toBeGreaterThan(midSouth);
+      expect(seen.badgeOutline).toBe("solid");
+    } finally {
+      await page.close();
+    }
+  });
+
+  it("keeps a visible 40px pin in forced colours", async () => {
+    const { page } = await openPhone(360, { tile_provider: "none" });
+    try {
+      await (await page.createCDPSession()).send("Emulation.setEmulatedMedia", { features: [{ name: "forced-colors", value: "active" }] });
+      const pin = await page.evaluate(() => {
+        const element = document.querySelector("abc-emergency-map-card")!.shadowRoot!.querySelector(".incident-pin")!;
+        const { borderTopWidth, borderTopStyle } = getComputedStyle(element);
+        const { width, height } = element.getBoundingClientRect();
+        return { borderTopWidth, borderTopStyle, width, height };
+      });
+      expect(pin).toEqual({ borderTopWidth: "2px", borderTopStyle: "solid", width: 40, height: 40 });
     } finally {
       await page.close();
     }

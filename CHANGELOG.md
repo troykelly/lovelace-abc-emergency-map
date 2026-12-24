@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Overlapping markers now stack by warning level: Emergency Warning on top, then Watch and Act, Advice, Information and unknown levels. Warnings of Advice level or higher now also cover markers of people and devices. The open marker stays above all levels, and the marker with keyboard focus above that. Tab order is unchanged (#336).
+- Incident markers have a thin contrasting edge, and a dark symbol on orange and yellow. Over map tiles the edge is a white and a dark line. Incident markers with a picture are now the same size as other markers. The warning colours are unchanged (#336).
+- The incident count has stronger contrast in light and dark themes, with a thin outline over map tiles (#336).
+- Two editor options have clearer names: "Show Warning Levels" is now "Show Warning Areas", and "Show Badge" is now "Show Incident Count". The YAML keys `show_warning_levels` and `show_badge` are unchanged (#336).
+
+### Fixed
+
+- Automatic fit and **Fit all** move the map a little when a marker would sit under the zoom or fit controls, and zoom out one level only when there is no room. Known limit: incidents spread very widely across a narrow map can still overlap **Fit all** (#336).
+- Fitting the map no longer animates when the browser asks for reduced motion (#336).
+- The visual editor is now fully in French for French users. Sliders no longer show their label twice, and the size threshold, colour fields and colour preview have names for screen readers (#336).
+- Incident markers keep a visible border in forced-colours mode, such as Windows contrast themes (#336).
+
 ### Security
 
 - Pin GitHub Actions to commit SHAs, give CI read-only repository access, and limit release write access to the release job. The HACS validation action still pulls its own `main` container image, which this pin does not fix. No change to card behaviour (#335).

@@ -277,15 +277,19 @@ describe("incident badge contrast and placement (#128)", () => {
   it("gives the badge an opaque background and a contrasting text color", () => {
     const block = declarationsFor(css, ".incident-badge");
     expect(block).toBeDefined();
-    expect(block).toMatch(/background(-color)?:\s*var\(--primary-color,\s*#03a9f4\)/);
-    expect(block).toMatch(/[\s;]color:\s*var\(--text-primary-color,\s*#000000\)/);
+    // Inverse of the card (#336): text colour behind, card colour in front.
+    expect(block).toMatch(/background(-color)?:\s*var\(--primary-text-color,\s*#212121\)/);
+    expect(block).toMatch(/[\s;]color:\s*var\(--card-background-color,\s*#ffffff\)/);
   });
 
-  it("covers the dark theme with an opaque background and light text", () => {
-    const block = declarationsFor(css, "ha-card.theme-dark .incident-badge");
-    expect(block).toBeDefined();
-    expect(block).toMatch(/background(-color)?:\s*var\(--card-background-color/);
-    expect(block).toMatch(/[\s;]color:\s*var\(--primary-text-color,\s*#ffffff\)/);
+  it("uses the same theme pair in the dark theme, without an override (#336)", () => {
+    expect(declarationsFor(css, "ha-card.theme-dark .incident-badge")).toBeUndefined();
+  });
+
+  it("draws a 1px line in the text colour over map tiles only (#336)", () => {
+    expect(declarationsFor(css, ".incident-badge")).not.toMatch(/outline|border:/);
+    const overTiles = declarationsFor(css, ".map-wrapper:has(.leaflet-tile-pane > .leaflet-layer) > .incident-badge");
+    expect(overTiles).toMatch(/outline:\s*1px solid currentColor/);
   });
 
   it("insets badge-top-left beside variable-height Leaflet controls", () => {
@@ -637,5 +641,44 @@ describe("popup single scroll region (#135 Gate 2 delta)", () => {
     expect(declarationsFor(css, ".incident-popup-advice")).not.toMatch(/max-height|overflow/);
     expect(css).not.toMatch(/\.incident-popup-advice\s*\{[^}]*max-height/);
     expect(css).toMatch(/\.leaflet-popup-content:has\(> \.incident-popup\)\s*\{[^}]*overflow:\s*visible/);
+  });
+});
+
+describe("incident pin edge (#336)", () => {
+  const css = styles.cssText;
+  const TILES = ".map-container:has(.leaflet-tile-pane > .leaflet-layer)";
+
+  it("draws the edge in the symbol colour inside the disc", () => {
+    const block = declarationsFor(css, ".incident-pin");
+    expect(block).toMatch(/--pin-ring:\s*0 0 0 1px var\(--pin-symbol\)/);
+    expect(block).toMatch(/box-shadow:\s*inset var\(--pin-ring\)/);
+  });
+
+  it("draws a white line around a dark line over map tiles", () => {
+    expect(declarationsFor(css, `${TILES} .incident-pin`)).toMatch(/--pin-ring:\s*0 0 0 1px #fff, inset 0 0 0 2px #212121/);
+  });
+
+  it("shows 3px of the level colour inside the edge of a picture pin", () => {
+    expect(declarationsFor(css, ".incident-pin-picture")).toMatch(/inset 0 0 0 4px var\(--pin-fill\)/);
+    expect(declarationsFor(css, `${TILES} .incident-pin-picture`)).toMatch(/inset 0 0 0 5px var\(--pin-fill\)/);
+  });
+
+  it("keeps a real border inside the 40px box in forced colours", () => {
+    const forced = allDeclarationsFor(css, ".incident-pin").find((block) => block.includes("CanvasText"));
+    expect(forced).toMatch(/box-sizing:\s*border-box/);
+    expect(forced).toMatch(/border:\s*2px solid CanvasText/);
+  });
+
+  it("puts the open pin above every level and the focused pin above that", () => {
+    const zIndex = (selector: string) => Number(declarationsFor(css, selector)?.match(/z-index:\s*(\d+)\s*!important/)?.[1]);
+    const open = zIndex('.leaflet-marker-icon.entity-marker[aria-expanded="true"]');
+    expect(open).toBeGreaterThan(500000);
+    expect(zIndex(".leaflet-marker-icon.entity-marker:focus-visible")).toBeGreaterThan(open);
+  });
+
+  it("keeps the focus outline clear of the pin edge", () => {
+    const block = declarationsFor(css, ".leaflet-marker-icon.entity-marker:focus-visible");
+    expect(block).toMatch(/outline-offset:\s*5px/);
+    expect(block).toMatch(/box-shadow:\s*0 0 0 8px/);
   });
 });

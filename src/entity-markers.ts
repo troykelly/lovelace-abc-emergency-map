@@ -423,6 +423,46 @@ export function getBadgeEntityIds(
   return [...ids];
 }
 
+/** Distance between stacking bands: more than any pixel row Leaflet adds within a band. */
+const STACK_BAND_PX = 100000;
+/** Alert levels from the bottom of the stack to the top. */
+const STACK_LEVELS = ["unknown", "minor", "moderate", "severe", "extreme"];
+
+/**
+ * Stacking offset of a marker: a higher warning level always covers a lower one
+ * (#336). Leaflet adds the pixel row, so within a level the southern marker stays
+ * on top. People and devices share the band of Information (minor).
+ */
+function stackOffset(data: EntityMarkerData): number {
+  const level = data.incidentDetails ? data.incidentDetails.alert_level : "minor";
+  return Math.max(0, STACK_LEVELS.indexOf(level)) * STACK_BAND_PX;
+}
+
+const DARK_PIN_SYMBOL = "#212121";
+const LIGHT_PIN_SYMBOL = "#ffffff";
+
+/** WCAG relative luminance of a #rrggbb colour. */
+function relativeLuminance(hex: string): number {
+  const [red, green, blue] = [1, 3, 5].map((start) => {
+    const channel = parseInt(hex.slice(start, start + 2), 16) / 255;
+    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+}
+
+/**
+ * Symbol and edge colour of an incident pin: light or dark, whichever has the
+ * higher contrast on the fill. Custom colours that are not hex keep the light symbol.
+ */
+function pinSymbolColor(fill: string): string {
+  const hex = fill.replace(/^#(.)(.)(.)$/, "#$1$1$2$2$3$3");
+  if (!/^#[0-9a-f]{6}$/i.test(hex)) return LIGHT_PIN_SYMBOL;
+  const luminance = relativeLuminance(hex);
+  const lightContrast = 1.05 / (luminance + 0.05);
+  const darkContrast = (luminance + 0.05) / (relativeLuminance(DARK_PIN_SYMBOL) + 0.05);
+  return lightContrast >= darkContrast ? LIGHT_PIN_SYMBOL : DARK_PIN_SYMBOL;
+}
+
 /**
  * Builds the DOM for a marker icon. The picture URL is validated and applied as
  * a DOM style property; it is never interpolated into CSS text (#127). An
@@ -439,16 +479,28 @@ export function createMarkerIconElement(
   const color = data.incidentDetails
     ? getSeverityColor(data.incidentDetails.alert_level, config)
     : DOMAIN_COLORS[data.domain];
+  const symbolColor = data.incidentDetails ? pinSymbolColor(color) : "white";
   const picture = safeUrl(data.picture);
 
   const root = document.createElement("div");
   root.style.width = `${size}px`;
   root.style.height = `${size}px`;
   root.style.borderRadius = "50%";
-  root.style.boxShadow = "0 2px 6px rgba(0,0,0,0.3)";
+  if (data.incidentDetails) {
+    // The stylesheet draws the edge, because it depends on the basemap.
+    root.classList.add("incident-pin");
+    root.style.setProperty("--pin-fill", color);
+    root.style.setProperty("--pin-symbol", symbolColor);
+  } else {
+    root.style.boxShadow = "0 2px 6px rgba(0,0,0,0.3)";
+  }
 
   if (picture) {
-    root.style.border = `3px solid ${color}`;
+    if (data.incidentDetails) {
+      root.classList.add("incident-pin-picture");
+    } else {
+      root.style.border = `3px solid ${color}`;
+    }
     root.style.backgroundSize = "cover";
     root.style.backgroundPosition = "center";
     // The URL passed safeUrl, which rejects quotes-adjacent control characters and
@@ -461,7 +513,7 @@ export function createMarkerIconElement(
   root.style.display = "flex";
   root.style.alignItems = "center";
   root.style.justifyContent = "center";
-  root.style.color = "white";
+  root.style.color = symbolColor;
   root.style.fontSize = `${size * 0.5}px`;
 
   // Fallback icon name comes from app-owned DOMAIN_ICONS, set as a DOM attribute.
@@ -631,6 +683,7 @@ export class EntityMarkerManager {
       // Update icon (in case picture changed)
       const icon = this._createIcon(data);
       existingMarker.setIcon(icon);
+      existingMarker.setZIndexOffset?.(stackOffset(data));
       // Leaflet re-applies tabindex "0" to the reused icon element; re-apply
       // the zoom state so a hidden marker stays out of the tab order.
       const iconElement = existingMarker.getElement();
@@ -652,7 +705,7 @@ export class EntityMarkerManager {
     } else {
       // Create new marker
       const icon = this._createIcon(data);
-      const marker = leaflet().marker(position, { icon, autoPanOnFocus: false })
+      const marker = leaflet().marker(position, { icon, autoPanOnFocus: false, zIndexOffset: stackOffset(data) })
         .bindPopup(createPopupContent(data, this._colorConfig, this._locale, this._serverTimeZone), {
           // Same width cap and minimum as the polygon popup (incident-polygons.ts
           // POPUP_MAX_WIDTH / minWidth), so the marker popup stays inside a 390px map (#202).

@@ -14,7 +14,7 @@ export const FOCUS_LABEL_ATTR = "data-focus-label";
 export const FOCUS_SELECTED_ATTR = "data-focus-selected";
 const CONTROL_CLASS = "focus-selection";
 /** Room for the focus outline around the marker (px). */
-const RING_PX = 6;
+const RING_PX = 8;
 const STEP_PX = 4;
 /** Cover of the marker's edge that does not hide it (px). */
 const SLIVER_PX = 4;

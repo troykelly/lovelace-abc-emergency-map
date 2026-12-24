@@ -98,6 +98,16 @@ describe("revealFocusedMarker", () => {
     expect(control()).toBeNull();
   });
 
+  it("needs 8px of map around a marker for its focus ring (#336)", () => {
+    const popup = { left: 100, top: 100, width: 100, height: 100 };
+    const clear = setup({ left: 8, top: 40 }, popup);
+    revealFocusedMarker(clear.container);
+    expect(clear.control()).toBeNull();
+    const cut = setup({ left: 7, top: 40 }, popup);
+    revealFocusedMarker(cut.container);
+    expect(cut.control()).not.toBeNull();
+  });
+
   it("keeps one control and removes it completely", () => {
     const { container, marker, control } = setup({ left: 100, top: 100 });
     revealFocusedMarker(container);

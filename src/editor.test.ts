@@ -123,7 +123,7 @@ describe("editor native source health (#121)", () => {
     (el as unknown as { hass: unknown }).hass = { ...el.hass, locale: { language: "fr-FR" } };
     await el.updateComplete;
     expect(el.shadowRoot?.querySelector(".source-options")?.getAttribute("aria-label")).toBe("Sources de géolocalisation Home Assistant");
-    expect(el.shadowRoot?.querySelector("#native-source-help")?.textContent).toContain("valeurs d’attribut");
+    expect(el.shadowRoot?.querySelector("#native-source-help")?.textContent).toContain("valeurs de l’attribut «\u00a0source\u00a0»");
     el.remove();
   });
   it("uses French zero, one and many counts and keeps upstream source names (#135)", async () => {
@@ -158,5 +158,192 @@ describe("editor native source health (#121)", () => {
     const text = el.shadowRoot?.querySelector(".source-options")?.textContent ?? "";
     expect(text).toContain("Missing Feed");
     expect(text).toMatch(/not found in home assistant/i);
+  });
+});
+
+/** Editor configurations that together show every conditional field. */
+const EVERY_FIELD: Record<string, unknown>[] = [
+  { tile_provider: "mapbox", show_history: true, geometry_transitions: true },
+  { tile_provider: "custom", alert_colors: { extreme: "#cc0000" }, show_warning_levels: false, hide_markers_for_polygons: true },
+  { tile_provider: "homeassistant", marker_min_zoom: 5, marker_polygon_threshold: 500 },
+];
+
+async function mountIn(language: string, config: Record<string, unknown>): Promise<ABCEmergencyMapCardEditor> {
+  const el = document.createElement("abc-emergency-map-card-editor") as ABCEmergencyMapCardEditor;
+  el.hass = { states: {}, locale: { language } } as never;
+  el.setConfig({ type: "custom:abc-emergency-map-card", ...config });
+  document.body.appendChild(el);
+  await el.updateComplete;
+  return el;
+}
+
+/** Every text that the editor shows or names a control with, for all fields. */
+async function textsIn(language: string): Promise<Set<string>> {
+  const texts = new Set<string>();
+  const add = (value: unknown) => {
+    const text = typeof value === "string" ? value.replace(/[ \n]+/g, " ").trim() : "";
+    if (text) texts.add(text);
+  };
+  for (const config of EVERY_FIELD) {
+    const el = await mountIn(language, config);
+    for (const element of el.shadowRoot!.querySelectorAll<HTMLElement & { label?: unknown }>("*")) {
+      if (element.localName === "style" || element.localName === "code") continue;
+      element.childNodes.forEach((node) => { if (node.nodeType === Node.TEXT_NODE) add(node.textContent); });
+      for (const name of ["label", "aria-label", "title", "placeholder", "helper"]) add(element.getAttribute(name));
+      add(element.label);
+    }
+    el.remove();
+  }
+  return texts;
+}
+
+describe("French editor (#336)", () => {
+  const FRENCH = [
+    "Paramètres généraux",
+    "Titre",
+    "Entité principale (facultatif)",
+    "Fond de carte et cadrage",
+    "Zoom par défaut",
+    "Fournisseur du fond de carte",
+    "Aucun fond de carte n’est chargé tant que vous n’en choisissez pas un. L’utilisation d’OpenStreetMap est soumise à sa politique d’usage.",
+    "Expérimental\u00a0: utilise une API interne de Home Assistant (2026.9 ou version ultérieure). Les tuiles restent claires en mode sombre. Si elles ne sont pas disponibles, seuls les incidents sont affichés.",
+    "Clé d’API Mapbox",
+    "URL des tuiles personnalisées",
+    "Mode du thème",
+    "Cadrage automatique",
+    "Ajuster la vue pour afficher toutes les entités",
+    "Éléments affichés",
+    "Afficher les zones",
+    "Zones définies dans Home Assistant",
+    "Afficher les périmètres d’alerte",
+    "Contours des incidents\u00a0: feux, inondations, etc.",
+    "Masquer les repères si un périmètre est tracé",
+    "Le périmètre tracé remplace alors le repère de l’incident",
+    "Zoom minimal des repères",
+    "Masquer les repères en dessous de ce niveau de zoom (0\u00a0=\u00a0toujours visibles)",
+    "Seuil de taille pour le repère",
+    "Ajouter un repère si le périmètre atteint cette dimension (0\u00a0=\u00a0désactivé)",
+    "mètres",
+    "Regrouper les repères",
+    "Chaque alerte d’un même lieu reste accessible par des boutons au-dessus et en dessous de la carte",
+    "Afficher les trajets",
+    "Historique des déplacements des entités",
+    "Heures à afficher",
+    "Afficher le nombre d’incidents",
+    "Compteur affiché sur la carte",
+    "Couleurs des niveaux d’alerte",
+    "Palette de couleurs",
+    "Sources des incidents (ABC Emergency)",
+    "Capteurs, séparés par des virgules",
+    "Capteurs dont l’attribut entity_ids liste des entités geo_location",
+    "Le champ des capteurs ci-dessus accepte encore les entités sensor et binary_sensor suivantes, qui listent des entités geo_location\u00a0:",
+    "Tous les incidents",
+    "Feux de brousse",
+    "Niveau «\u00a0Surveillez la situation et agissez\u00a0»",
+    "Incidents dont le périmètre contient le lieu surveillé",
+    "Animations",
+    "Animer les incidents",
+    "Effets de pulsation et de halo",
+    "Animer les changements de périmètre",
+    "Transition progressive entre deux contours",
+    "Durée de la transition (ms)",
+    "Toujours",
+    "Désactivé",
+    "Aucun fond de carte (par défaut)",
+    "OpenStreetMap",
+    "CartoDB",
+    "Mapbox (clé d’API requise)",
+    "Home Assistant (expérimental)",
+    "URL personnalisée",
+    "Auto (selon Home Assistant)",
+    "Toujours clair",
+    "Toujours sombre",
+    "Australie (par défaut)",
+    "États-Unis (NWS)",
+    "Europe (services météo)",
+    "Contraste élevé (accessibilité)",
+    "Couleurs personnalisées",
+    "Alerte d’urgence",
+    "Surveillez la situation et agissez",
+    "Conseils",
+    "Information",
+    "Conseils\u00a0: couleur",
+    "Conseils\u00a0: code hexadécimal",
+    "L’option «\u00a0Masquer les repères si un périmètre est tracé\u00a0» n’a aucun effet quand l’option «\u00a0Afficher les périmètres d’alerte\u00a0» est désactivée.",
+    "Tous les incidents s’affichent sous forme de repères. Désactivez la première option ou activez la seconde.",
+    "Sources de géolocalisation\u00a0: valeurs de l’attribut «\u00a0source\u00a0» des entités geo_location. Si deux intégrations utilisent la même valeur, toutes leurs entités s’affichent.",
+    "Aucune source de géolocalisation disponible pour le moment.",
+  ];
+
+  it("shows every approved French text", async () => {
+    const shown = await textsIn("fr");
+    expect(FRENCH.filter((text) => !shown.has(text))).toEqual([]);
+  });
+
+  it("leaves no English text", async () => {
+    const english = await textsIn("en");
+    const french = await textsIn("fr");
+    // Product names, words that are the same in both languages, and values that are no text.
+    const same = new Set(["OpenStreetMap", "CartoDB", "Information", "#000000", "sensor.abc_emergency_treehouse_incidents_total", "https://{s}.tile.example.com/{z}/{x}/{y}.png"]);
+    const isWord = (text: string) => /[a-z]{2}/i.test(text);
+    expect([...french].filter((text) => english.has(text) && isWord(text) && !same.has(text))).toEqual([]);
+  });
+
+  it("puts a no-break space at French punctuation", async () => {
+    const wrong = [...await textsIn("fr")].filter((text) => / [:;!?»=]|[«=] |«[^\u00a0]/.test(text));
+    expect(wrong).toEqual([]);
+  });
+});
+
+describe("editor option conflict (#336)", () => {
+  it("names the options in English as the editor shows them", async () => {
+    const el = await mountIn("en", { show_warning_levels: false, hide_markers_for_polygons: true });
+    const labels = [...el.shadowRoot!.querySelectorAll(".toggle-label")].map((label) => label.textContent);
+    const warning = el.shadowRoot!.querySelector(".config-warning")!.textContent!;
+    const quoted = [...warning.matchAll(/"([^"]+)"/g)].map((match) => match[1]);
+    expect(quoted).toEqual(["Hide Markers for Polygons", "Show Warning Areas"]);
+    for (const label of quoted) expect(labels).toContain(label);
+    expect(warning).not.toMatch(/show_warning_levels|hide_markers_for_polygons/);
+    el.remove();
+  });
+});
+
+describe("editor accessible names (#336)", () => {
+  it("names the size threshold and describes it with its help and unit", async () => {
+    for (const [language, name, description] of [
+      ["en", "Polygon Size Threshold", "Show markers for polygons larger than this (0 = disabled) meters"],
+      ["fr", "Seuil de taille pour le repère", "Ajouter un repère si le périmètre atteint cette dimension (0\u00a0=\u00a0désactivé) mètres"],
+    ]) {
+      const el = await mountIn(language, {});
+      const root = el.shadowRoot!;
+      const field = root.querySelector<HTMLInputElement>('input[type="number"]')!;
+      expect(root.querySelector(`label[for="${field.id}"]`)?.textContent).toBe(name);
+      const parts = field.getAttribute("aria-describedby")!.split(" ").map((id) => root.getElementById(id)?.textContent);
+      expect(parts.join(" ")).toBe(description);
+      el.remove();
+    }
+  });
+
+  it("saves the size threshold, and removes it at 0", async () => {
+    const el = await mountIn("en", {});
+    const changed = vi.fn();
+    el.addEventListener("config-changed", changed);
+    const field = el.shadowRoot!.querySelector<HTMLInputElement>('input[type="number"]')!;
+    for (const [value, saved] of [["500", 500], ["0", undefined]] as const) {
+      field.value = value;
+      field.dispatchEvent(new Event("change"));
+      expect(changed.mock.lastCall![0].detail.config.marker_polygon_threshold).toBe(saved);
+    }
+    el.remove();
+  });
+
+  it("names colour fields and preview swatches with the full level name", async () => {
+    const el = await mountIn("en", { alert_colors: { extreme: "#cc0000" } });
+    const names = (selector: string) => [...el.shadowRoot!.querySelectorAll(selector)].map((e) => e.getAttribute("aria-label"));
+    const levels = ["Emergency Warning", "Watch and Act", "Advice", "Information"];
+    expect(names(".color-picker")).toEqual(levels.map((level) => `${level}: color`));
+    expect(names(".color-input")).toEqual(levels.map((level) => `${level}: hex code`));
+    expect(names('.color-preview-swatch[role="img"]')).toEqual(levels);
+    el.remove();
   });
 });

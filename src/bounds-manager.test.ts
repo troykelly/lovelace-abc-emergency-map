@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BoundsManager } from "./bounds-manager";
+import { bundledLeaflet as Leaflet } from "./card-leaflet";
 
 interface FakeBounds {
   points: [number, number][];
@@ -370,4 +371,150 @@ describe("BoundsManager auto-fit", () => {
     expect(map.fitBounds).toHaveBeenCalledTimes(1);
     manager.destroy();
   });
+});
+
+describe("BoundsManager keeps pins clear of the controls (#336)", () => {
+  /** Painted radius of a pin: 20px disc plus 6px shadow. */
+  const PIN_PX = 26;
+  const ZOOM = 8;
+  type Edges = { left: number; top: number; right: number; bottom: number };
+  const FIT_CONTROL: Edges = { left: 10, top: 180, right: 90, bottom: 224 };
+
+  const box = (e: Edges) => ({ ...e, x: e.left, y: e.top, width: e.right - e.left, height: e.bottom - e.top }) as DOMRect;
+  let map: import("leaflet").Map;
+  let manager: BoundsManager;
+
+  /** A real Leaflet map of 320x400 px with a fit control and, optionally, a count badge. */
+  function mountMap(options: { control?: Edges; badge?: Edges; padding?: number } = {}): void {
+    const wrapper = document.createElement("div");
+    const container = document.createElement("div");
+    const add = (parent: HTMLElement, className: string, edges: Edges) => {
+      const element = document.createElement("div");
+      element.className = className;
+      element.getBoundingClientRect = () => box(edges);
+      parent.appendChild(element);
+    };
+    Object.defineProperty(container, "clientWidth", { value: 320 });
+    Object.defineProperty(container, "clientHeight", { value: 400 });
+    container.getBoundingClientRect = () => box({ left: 0, top: 0, right: 320, bottom: 400 });
+    wrapper.appendChild(container);
+    document.body.appendChild(wrapper);
+    // Far from the incidents, so the fit moves there without an animation.
+    map = Leaflet.map(container, { zoomControl: false, zoomAnimation: false }).setView([40, 0], 3);
+    add(container, "fit-control", options.control ?? FIT_CONTROL);
+    if (options.badge) add(wrapper, "incident-badge badge-top-right", options.badge);
+    vi.spyOn(map, "setView");
+    vi.spyOn(map, "fitBounds");
+    manager = new BoundsManager(map, { ...config, fit_padding: options.padding ?? 50 });
+  }
+
+  /** Four incidents on one line, `width` px wide at zoom 8. */
+  function row(width: number, latitude = -33): [number, number][] {
+    const degrees = 360 / (256 * 2 ** ZOOM);
+    return [-0.5, -0.25, 0.25, 0.5].map((x) => [latitude, 150 + x * width * degrees]);
+  }
+
+  function fit(positions: [number, number][]): { x: number[]; zoom: number } {
+    manager.fitToPositions(positions);
+    vi.advanceTimersByTime(300);
+    return { x: positions.map((p) => map.latLngToContainerPoint(p).x), zoom: map.getZoom() };
+  }
+
+  beforeEach(() => vi.stubGlobal("L", Leaflet));
+  afterEach(() => {
+    manager.destroy();
+    map.remove();
+    document.body.innerHTML = "";
+  });
+
+  it("moves an overlapping pin 8px clear of the control at the same zoom", () => {
+    mountMap();
+    const { x, zoom } = fit(row(120));
+    expect(zoom).toBe(ZOOM);
+    expect(x[0] - PIN_PX - FIT_CONTROL.right).toBe(8);
+    expect(x[3] + PIN_PX).toBeLessThanOrEqual(320);
+  });
+
+  it("keeps the normal fit when no pin is level with the control", () => {
+    mountMap({ control: { left: 10, top: 10, right: 90, bottom: 54 } });
+    const { x, zoom } = fit(row(120));
+    expect(zoom).toBe(ZOOM);
+    expect(x[0]).toBeCloseTo(100, 0);
+    expect(map.fitBounds).toHaveBeenCalledTimes(1);
+  });
+
+  it("accepts a 2px gap before it changes the zoom", () => {
+    mountMap();
+    const { x, zoom } = fit(row(168));
+    expect(zoom).toBe(ZOOM);
+    expect(x[0] - PIN_PX - FIT_CONTROL.right).toBe(2);
+  });
+
+  it("goes one zoom level out when a move alone has no room", () => {
+    mountMap();
+    const { x, zoom } = fit(row(199));
+    expect(zoom).toBe(ZOOM - 1);
+    expect(x[0] - PIN_PX - FIT_CONTROL.right).toBeGreaterThanOrEqual(8);
+    expect(x[3] + PIN_PX).toBeLessThanOrEqual(320);
+  });
+
+  it("keeps the normal fit when neither zoom has room", () => {
+    mountMap({ control: { ...FIT_CONTROL, right: 150 }, padding: 0 });
+    const { zoom } = fit(row(300));
+    expect(zoom).toBe(ZOOM);
+    expect(map.fitBounds).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not move a pin under the count badge", () => {
+    const badge = { left: 270, top: 180, right: 310, bottom: 206 };
+    mountMap({ badge });
+    const { x } = fit(row(120));
+    expect(x[0] - PIN_PX).toBeGreaterThan(FIT_CONTROL.right);
+    expect(x[3] + PIN_PX).toBeLessThan(badge.left);
+  });
+
+  it("moves the camera once and does not repeat on its own move or on unchanged data", () => {
+    mountMap();
+    fit(row(120));
+    const moves = vi.fn();
+    map.on("moveend", moves);
+    fit(row(120));
+    vi.advanceTimersByTime(5000);
+    expect(moves).not.toHaveBeenCalled();
+    expect(map.setView).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the user's own pan when new incidents arrive", () => {
+    mountMap();
+    fit(row(120));
+    map.fire("dragstart");
+    map.panBy([-40, 0], { animate: false });
+    const panned = map.getCenter();
+    fit(row(120, -34));
+    expect(map.getCenter()).toEqual(panned);
+  });
+});
+
+describe("BoundsManager reduced motion (#336)", () => {
+  const several: [number, number][] = [[-33.9, 151.2], [-34, 151.1]];
+  const cases = [
+    { name: "several incidents", positions: several, options: {} },
+    { name: "one incident", positions: several.slice(0, 1), options: {} },
+    { name: "a fixed zoom", positions: several, options: { auto_fit: false, default_zoom: 7 } },
+  ];
+  for (const reduce of [true, false]) {
+    for (const { name, positions, options } of cases) {
+      it(`${reduce ? "does not animate" : "animates"} the fit to ${name}`, () => {
+        vi.stubGlobal("matchMedia", (query: string) => ({ matches: reduce && query.includes("prefers-reduced-motion") }));
+        const map = fakeMap();
+        const manager = new BoundsManager(map as never, { ...config, ...options });
+        manager.fitToPositions(positions);
+        vi.advanceTimersByTime(300);
+        const calls = [...map.fitBounds.mock.calls, ...map.setView.mock.calls];
+        expect(calls).toHaveLength(1);
+        expect(calls[0].at(-1)).toMatchObject({ animate: !reduce });
+        manager.destroy();
+      });
+    }
+  }
 });

@@ -125,7 +125,7 @@ lower and side edges of the boundary stay visible. Large polygons that do not fi
 ### Animations
 - **Pulse Effects** - New incidents glow/pulse to draw attention
 - **Update Animations** - Visual feedback when incident data changes
-- **Badge Notifications** - Incident count with severity indicator
+- **Badge Notifications** - Incident count on the map
 
 ### Home Assistant Integration
 - **Entity Markers** - Display person, device_tracker, and geo_location entities

@@ -50,6 +50,8 @@ Polygons are layered by severity to ensure visibility:
 
 This ensures Emergency Warnings are always visible, even when overlapping lower-severity incidents.
 
+Incident markers stack in the same order, with unknown levels at the bottom. Markers of people and devices share the Information level, so a warning of Advice level or higher covers them. The open marker is above all levels, and the marker with keyboard focus is above that. Keyboard order does not follow severity. With `group_markers` on, markers use grouped controls instead.
+
 ### Configuration
 
 ```yaml
@@ -338,7 +340,7 @@ history_line_weight: 3      # Trail thickness (pixels)
 
 ## Badge Notifications
 
-Visual indicator showing incident count and severity.
+Visual indicator showing the incident count.
 
 ### Badge Content
 
@@ -346,7 +348,6 @@ Visual indicator showing incident count and severity.
 |---------|-------------|
 | Count | Total number of incidents |
 | "New" indicator | Count of recently added incidents |
-| Severity color | Matches highest severity incident |
 
 ### Configuration
 
@@ -382,6 +383,9 @@ Automatically adjust map viewport to show all content.
 2. Adjusts map view to fit bounds
 3. Applies configured padding
 4. Respects maximum zoom limit
+5. Moves the view a little if a marker would sit under the zoom or fit controls, and zooms out one level only when there is no room
+
+Incidents spread very widely across a narrow map can still overlap **Fit all**. The fit does not animate when the browser asks for reduced motion.
 
 ### Configuration
 
@@ -495,11 +499,14 @@ Configure the card without writing YAML.
 
 | Section | Options |
 |---------|---------|
-| General | Title, entities, zoom |
-| Map | Tile provider, dark mode |
-| Display | Zones, history, badge |
-| Styling | Colors, opacities |
-| Animations | Enable/disable, durations |
+| Basic Settings | Title, primary entity |
+| Map Settings | Default zoom, tile provider, theme mode, auto-fit |
+| Display Options | Zones, warning areas, markers, history, incident count |
+| Alert Colors | Color preset, custom colors |
+| Dynamic Entity Sources | Incident sources |
+| Animation Settings | Animations, geometry transitions |
+
+The editor is in English or French, by your Home Assistant language.
 
 ### Editor Features
 
