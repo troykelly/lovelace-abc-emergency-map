@@ -1,8 +1,16 @@
 {
-  // Tests run in Node.
+  // Tests and the Vitest configs run in Node. The browser contract tests also
+  // pass callbacks to the page, so they need the DOM types from the base too.
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
-    "types": ["node"]
+    "types": ["node"],
+    "rootDir": "."
   },
+  "include": [
+    "src/**/*.ts",
+    "test/**/*.ts",
+    "vitest.config.ts",
+    "vitest.browser.config.ts"
+  ],
   "exclude": ["node_modules", "dist", "src/**/*.typecheck.ts"]
 }

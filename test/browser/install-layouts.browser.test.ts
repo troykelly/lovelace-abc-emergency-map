@@ -99,13 +99,15 @@ function route(req: IncomingMessage, res: ServerResponse): void {
     const name = path.slice(ZIP_PREFIX.length + 1);
     if (name.includes("/") || !name.endsWith(".js")) {
       res.writeHead(404);
-      return res.end();
+      res.end();
+      return;
     }
     zipRequests.push(name);
     const file = join(activeZipDir, name);
     if (!existsSync(file)) {
       res.writeHead(404);
-      return res.end();
+      res.end();
+      return;
     }
     return send(res, readFileSync(file), "text/javascript");
   }

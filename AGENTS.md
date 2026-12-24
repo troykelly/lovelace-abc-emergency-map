@@ -25,10 +25,10 @@ Run from the repo root. pnpm 9 is used in CI (`.github/workflows/ci.yml`, Node 2
 pnpm install                    # Install dependencies (CI: pnpm install --frozen-lockfile)
 pnpm run dev                    # Build with watch
 pnpm run build                  # Production build, writes dist/abc-emergency-map-card.js
-pnpm run lint                   # ESLint (src/**/*.ts)
+pnpm run lint                   # ESLint (src/, test/, vitest*.config.ts)
 pnpm run lint:fix               # ESLint with --fix
 pnpm run format                 # Prettier on src/**/*.ts
-pnpm run typecheck              # tsc --noEmit: browser source, then tests
+pnpm run typecheck              # tsc --noEmit: browser source, then tests and Vitest configs
 pnpm run test                   # Vitest, single run
 pnpm run test:watch             # Vitest, watch mode
 pnpm run test:coverage          # Vitest with coverage
@@ -60,7 +60,7 @@ src/
 
 Other modules in `src/` cover bounds, history trails, zones, tile providers, Leaflet loading and Home Assistant state subscriptions. `dist/` is the built bundle served to Home Assistant; change it only by running the build.
 
-`tsconfig.browser.json` checks the browser source with no Node.js types; `tsconfig.test.json` checks `src/**/*.test.ts` with them. Both extend `tsconfig.base.json`. `tsconfig.json` only references the two so that editors pick the right one; it checks nothing by itself, so use `pnpm run typecheck`, not a bare `tsc`. Do not add `node` to the browser config, or import a package in browser source that pulls in `@types/node`; `src/browser-globals.typecheck.ts` fails the type check if either happens.
+`tsconfig.browser.json` checks the browser source with no Node.js types; `tsconfig.test.json` checks the unit tests, the browser contract tests in `test/` and the Vitest configs with them (plus the DOM types, for code that puppeteer runs in the page). The test project also checks the source with Node types, so timers in `src/` need `window.setTimeout` or `ReturnType<typeof setTimeout>`. Both extend `tsconfig.base.json`. `tsconfig.json` only references the two so that editors pick the right one; it checks nothing by itself, so use `pnpm run typecheck`, not a bare `tsc`. Do not add `node` to the browser config, or import a package in browser source that pulls in `@types/node`; `src/browser-globals.typecheck.ts` fails the type check if either happens.
 
 ## Domain notes
 
