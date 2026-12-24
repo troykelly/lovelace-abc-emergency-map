@@ -36,7 +36,7 @@ const CONTROL_GAPS_PX = [8, 2];
 /** Smallest size (px) of a warning area after a zoom out: below this it is easy to miss. */
 const MIN_AREA_PX = 12;
 /** Elements that lie over the map and can hide an incident. */
-const COVERS = ".leaflet-control-zoom, .fit-control, .incident-badge, .leaflet-control-attribution, .basemap-neutral, .basemap-status";
+const COVERS = ".leaflet-control-zoom, .fit-control, .incident-badge, .leaflet-control-attribution, .basemap-neutral";
 
 /** A box in map container pixels. */
 type Box = { left: number; right: number; top: number; bottom: number };

@@ -164,6 +164,7 @@ describe("editor native source health (#121)", () => {
 const EVERY_FIELD: Record<string, unknown>[] = [
   { tile_provider: "mapbox", show_history: true, geometry_transitions: true },
   { tile_provider: "custom", alert_colors: { extreme: "#cc0000" }, show_warning_levels: false, hide_markers_for_polygons: true },
+  { tile_provider: "cartodb" },
   { tile_provider: "homeassistant", marker_min_zoom: 5, marker_polygon_threshold: 500 },
   { tile_provider: "none" },
   { tile_provider: "osm" },
@@ -210,6 +211,11 @@ describe("French editor (#336)", () => {
     "L’utilisation d’OpenStreetMap est soumise à sa politique d’usage.",
     "Expérimental\u00a0: utilise une API interne de Home Assistant (2026.9 ou version ultérieure). Les tuiles restent claires en mode sombre. Si elles ne sont pas disponibles, seuls les incidents sont affichés.",
     "Clé d’API Mapbox",
+    "Utilisez comme clé un jeton public (commençant par «\u00a0pk.\u00a0») obtenu sur",
+    "Toute personne ayant accès à ce tableau de bord peut voir la clé.",
+    "Clé d’API CARTO",
+    "Obtenez une clé gratuite sur",
+    "Si le fond de carte affiche «\u00a0API KEY REQUIRED\u00a0», CARTO n’a pas accepté la clé.",
     "URL des tuiles personnalisées",
     "Mode du thème",
     "Cadrage automatique",
@@ -253,7 +259,7 @@ describe("French editor (#336)", () => {
     "Désactivé",
     "Aucun fond de carte (par défaut)",
     "OpenStreetMap",
-    "CartoDB",
+    "CARTO (clé d’API requise)",
     "Mapbox (clé d’API requise)",
     "Home Assistant (expérimental)",
     "URL personnalisée",
@@ -286,7 +292,7 @@ describe("French editor (#336)", () => {
     const english = await textsIn("en");
     const french = await textsIn("fr");
     // Product names, words that are the same in both languages, and values that are no text.
-    const same = new Set(["OpenStreetMap", "CartoDB", "Information", "#000000", "sensor.abc_emergency_treehouse_incidents_total", "https://{s}.tile.example.com/{z}/{x}/{y}.png"]);
+    const same = new Set(["OpenStreetMap", "carto.com/basemaps/apikey", "console.mapbox.com", "Information", "#000000", "sensor.abc_emergency_treehouse_incidents_total", "https://{s}.tile.example.com/{z}/{x}/{y}.png"]);
     const isWord = (text: string) => /[a-z]{2}/i.test(text);
     expect([...french].filter((text) => english.has(text) && isWord(text) && !same.has(text))).toEqual([]);
   });
@@ -294,6 +300,69 @@ describe("French editor (#336)", () => {
   it("puts a no-break space at French punctuation", async () => {
     const wrong = [...await textsIn("fr")].filter((text) => / [:;!?»=]|[«=] |«[^\u00a0]/.test(text));
     expect(wrong).toEqual([]);
+  });
+});
+
+describe("API key fields (#351)", () => {
+  const FIELDS = [
+    ["cartodb", "carto_api_key", "dummy-carto", "https://carto.com/basemaps/apikey/", 3],
+    ["mapbox", "api_key", "pk.dummy-mapbox", "https://console.mapbox.com/account/access-tokens/", 2],
+  ] as const;
+  const KEYS = { api_key: "pk.dummy-mapbox", carto_api_key: "dummy-carto" };
+  const field = (el: HTMLElement) => el.shadowRoot!.querySelector<HTMLInputElement>("#carto_api_key, #api_key")!;
+  const saves = (el: HTMLElement) => {
+    const saved = vi.fn();
+    el.addEventListener("config-changed", (event) => saved((event as CustomEvent).detail.config));
+    return saved;
+  };
+
+  it.each(FIELDS)("%s: shows only its own key, described by short lines with the key page", async (provider, option, key, link, lines) => {
+    const el = await mountIn("en", { tile_provider: provider, ...KEYS });
+    expect([...el.shadowRoot!.querySelectorAll<HTMLInputElement>("#carto_api_key, #api_key")].map((input) => [input.id, input.value])).toEqual([[option, key]]);
+    expect(el.shadowRoot!.querySelector(`label[for=${option}]`)?.textContent).toContain("API Key");
+    const help = el.shadowRoot!.querySelector(`#${field(el).getAttribute("aria-describedby")}`)!;
+    expect(help.children.length).toBe(lines);
+    expect(help.children[1].textContent).toBe("Anyone who can open this dashboard can see the key.");
+    expect(help.querySelector("a")!.href).toBe(link);
+    expect(help.querySelector("a")!.rel).toBe("noopener noreferrer");
+    el.remove();
+  });
+
+  it.each(FIELDS)("%s: is plain text that no password manager or keyboard changes", async (provider) => {
+    const el = await mountIn("en", { tile_provider: provider });
+    const attributes = Object.fromEntries(["type", "autocomplete", "autocapitalize", "spellcheck"].map((name) => [name, field(el).getAttribute(name)]));
+    expect(attributes).toEqual({ type: "text", autocomplete: "off", autocapitalize: "off", spellcheck: "false" });
+    expect(el.shadowRoot!.querySelector("[type=password], [autocomplete*=password]")).toBeNull();
+    el.remove();
+  });
+
+  it.each(FIELDS)("%s: saves the trimmed key once, on change and not on each letter, and keeps the other key", async (provider, option) => {
+    const el = await mountIn("en", { tile_provider: provider, ...KEYS });
+    const saved = saves(el);
+    field(el).value = " new-key ";
+    field(el).dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+    expect(saved).not.toHaveBeenCalled();
+    field(el).dispatchEvent(new Event("change", { bubbles: true }));
+    expect(saved).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ ...KEYS, [option]: "new-key" }));
+    field(el).value = "  ";
+    field(el).dispatchEvent(new Event("change", { bubbles: true }));
+    expect(saved.mock.lastCall![0][option]).toBeUndefined();
+    el.remove();
+  });
+
+  it.each(FIELDS)("%s: saves on the Enter key press, because the Home Assistant dialog saves before change fires", async (provider, option) => {
+    const el = await mountIn("en", { tile_provider: provider });
+    const saved = saves(el);
+    const press = (init: KeyboardEventInit) => field(el).dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, composed: true, ...init }));
+    field(el).value = "typed";
+    press({ key: "a" });
+    press({ key: "Enter", isComposing: true });
+    expect(saved).not.toHaveBeenCalled();
+    press({ key: "Enter" });
+    expect(saved).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ [option]: "typed" }));
+    field(el).dispatchEvent(new Event("change", { bubbles: true }));
+    expect(saved).toHaveBeenCalledTimes(1);
+    el.remove();
   });
 });
 

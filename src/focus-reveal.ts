@@ -27,7 +27,7 @@ const CHROME = ".leaflet-control";
 const POPUP_SURFACE = ".leaflet-popup-content-wrapper, .leaflet-popup-tip-container";
 /** What the control never covers, also when a popup fills the map. */
 const POPUP_ESSENTIALS = ".incident-popup-header, .entity-popup-title, .leaflet-popup-close-button, .leaflet-popup a, .leaflet-popup button";
-const SIBLING_OBSTACLES = ".incident-badge, .basemap-status:not(.is-visually-hidden), .basemap-neutral:not(.is-visually-hidden)";
+const SIBLING_OBSTACLES = ".incident-badge, .basemap-neutral:not(.is-visually-hidden)";
 
 type Box = { left: number; top: number; right: number; bottom: number };
 

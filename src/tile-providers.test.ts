@@ -27,6 +27,50 @@ describe("resolveTileProvider", () => {
     expect(resolved.subdomains).toBeUndefined();
   });
 
+  describe("CARTO key (#351)", () => {
+    const base = { type: "custom:abc-emergency-map-card" } as const;
+    const host = (url: string) => new URL(url.replace("{s}", "a").replace(/\{[zxyr]\}/g, "1")).host;
+
+    it("adds the key to the light and the dark tile URL", () => {
+      const config = { ...base, tile_provider: "cartodb", carto_api_key: " dummy-carto " } as const;
+      expect(resolveTileProvider(config, false).url).toBe("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png?key=dummy-carto");
+      expect(resolveTileProvider(config, true).url).toBe("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png?key=dummy-carto");
+    });
+
+    it.each([undefined, "", "   ", null])("has no tile URL without a CARTO key (%j), also with a stored Mapbox key", (key) => {
+      for (const dark of [false, true]) {
+        const resolved = resolveTileProvider({ ...base, tile_provider: "cartodb", carto_api_key: key as never, api_key: "pk.dummy-mapbox" }, dark);
+        expect(resolved).toMatchObject({ url: "", issue: "missing-key" });
+        expect(JSON.stringify(resolved)).not.toContain("dummy-mapbox");
+      }
+    });
+
+    it("sends each key only to its own host when both are stored", () => {
+      const both = { ...base, api_key: "pk.dummy-mapbox", carto_api_key: "dummy-carto", tile_url: "https://tiles.example/{z}/{x}/{y}.png?t={accessToken}" };
+      for (const id of ["none", "osm", "cartodb", "mapbox", "homeassistant", "custom"] as const) {
+        for (const dark of [false, true]) {
+          const { url } = resolveTileProvider({ ...both, tile_provider: id }, dark);
+          expect(url.includes("dummy-carto")).toBe(id === "cartodb");
+          if (url.includes("dummy-carto")) expect(host(url)).toBe("a.basemaps.cartocdn.com");
+          if (id === "cartodb") expect(url).not.toContain("dummy-mapbox");
+        }
+      }
+      expect(resolveTileProvider({ ...both, api_key: undefined, tile_provider: "mapbox" }, false)).toMatchObject({ url: "", issue: "missing-key" });
+    });
+
+    it("URL-encodes the key", () => {
+      const key = "a+b&c=d#e/f {z}$&";
+      for (const [id, option, parameter] of [["cartodb", "carto_api_key", "key"], ["mapbox", "api_key", "access_token"]] as const) {
+        const { url } = resolveTileProvider({ ...base, tile_provider: id, [option]: key }, false);
+        expect(url.endsWith(`${parameter}=${encodeURIComponent(key)}`)).toBe(true);
+      }
+    });
+
+    it("accepts a key that YAML reads as a number", () => {
+      expect(resolveTileProvider({ ...base, tile_provider: "cartodb", carto_api_key: 12345 as never }, false).url).toContain("?key=12345");
+    });
+  });
+
   it("makes an unconfigured card unavailable without a remote request", () => {
     expect(resolveTileProvider({ type: "custom:abc-emergency-map-card" }, false)).toMatchObject({
       url: "",

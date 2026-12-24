@@ -23,7 +23,6 @@ import { HA_RASTER_ATTRIBUTION, HA_RASTER_MAX_ZOOM } from "./ha-raster-layer";
  */
 const osmPreset: TileProviderPreset = {
   name: "OpenStreetMap",
-  requiresApiKey: false,
   light: {
     url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
     attribution:
@@ -35,25 +34,30 @@ const osmPreset: TileProviderPreset = {
 };
 
 /**
- * CartoDB/Carto - Clean, minimal map tiles.
- * No API key required for basic usage. Has excellent dark mode support.
+ * CARTO - Clean, minimal map tiles with a dark variant.
+ * Since 2026-09-25 a request without a valid key gets a stamped "API KEY
+ * REQUIRED" tile with status 200, so a wrong key cannot be detected (#351).
+ * A key with website restrictions needs a Referer, which Home Assistant's
+ * `no-referrer` page policy removes; `strict-origin` sends the origin only.
  */
 const cartodbPreset: TileProviderPreset = {
-  name: "CartoDB",
-  requiresApiKey: false,
+  name: "CARTO",
+  apiKeyOption: "carto_api_key",
   light: {
-    url: "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",
+    url: "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png?key={accessToken}",
     attribution:
-      '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
+      '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, &copy; <a href="https://carto.com/attribution/">CARTO</a>',
     maxZoom: 20,
     subdomains: ["a", "b", "c", "d"],
+    referrerPolicy: "strict-origin",
   },
   dark: {
-    url: "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
+    url: "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png?key={accessToken}",
     attribution:
-      '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
+      '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, &copy; <a href="https://carto.com/attribution/">CARTO</a>',
     maxZoom: 20,
     subdomains: ["a", "b", "c", "d"],
+    referrerPolicy: "strict-origin",
   },
 };
 
@@ -63,7 +67,7 @@ const cartodbPreset: TileProviderPreset = {
  */
 const mapboxPreset: TileProviderPreset = {
   name: "Mapbox",
-  requiresApiKey: true,
+  apiKeyOption: "api_key",
   light: {
     url: "https://api.mapbox.com/styles/v1/mapbox/streets-v12/tiles/{z}/{x}/{y}?access_token={accessToken}",
     attribution:
@@ -90,7 +94,6 @@ export const TILE_PROVIDERS: Record<
   mapbox: mapboxPreset,
   homeassistant: {
     name: "Home Assistant (experimental)",
-    requiresApiKey: false,
     light: {
       url: "/api/map_tiles/raster/{z}/{x}/{y}.png",
       attribution: HA_RASTER_ATTRIBUTION,
@@ -103,6 +106,11 @@ export const TILE_PROVIDERS: Record<
  * Default tile provider when none is specified.
  */
 export const DEFAULT_TILE_PROVIDER: TileProviderId = "none";
+
+/** YAML can give a number, or null for an empty value. */
+function apiKey(value: unknown): string {
+  return typeof value === "string" || typeof value === "number" ? String(value).trim() : "";
+}
 
 function unavailable(issue: NonNullable<TileProviderConfig["issue"]>): TileProviderConfig {
   return { url: "", attribution: "", maxZoom: 19, issue };
@@ -138,22 +146,17 @@ export function resolveTileProvider(
   if (!preset) return unavailable("unknown");
 
   // Never use an unconfigured service or silently substitute another provider.
-  if (preset.requiresApiKey && !config.api_key?.trim()) {
+  const key = preset.apiKeyOption ? apiKey(config[preset.apiKeyOption]) : "";
+  if (preset.apiKeyOption && !key) {
     return unavailable("missing-key");
   }
 
   // Select light or dark variant
   const variant = darkMode && preset.dark ? preset.dark : preset.light;
 
-  // Inject API key if provided
-  if (config.api_key && variant.url.includes("{accessToken}")) {
-    return {
-      ...variant,
-      url: variant.url.replace("{accessToken}", config.api_key),
-    };
-  }
-
-  return variant;
+  return key
+    ? { ...variant, url: variant.url.replace("{accessToken}", encodeURIComponent(key)) }
+    : variant;
 }
 
 /**
@@ -204,7 +207,7 @@ export function getAvailableTileProviders(): Array<{
     providers.push({
       id: id as TileProviderId,
       name: preset.name,
-      requiresApiKey: preset.requiresApiKey,
+      requiresApiKey: preset.apiKeyOption !== undefined,
     });
   }
 

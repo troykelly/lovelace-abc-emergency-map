@@ -136,10 +136,6 @@ export const styles = css`
     right: 8px;
   }
 
-  .map-wrapper:has(.basemap-status:not(.is-visually-hidden)) > .badge-top-right {
-    top: 112px;
-  }
-
   .map-wrapper > .badge-bottom-left {
     bottom: 28px;
     left: 120px;
@@ -350,27 +346,25 @@ export const styles = css`
     isolation: isolate;
   }
 
-  /* Keep the notice above map layers and controls when no incident popup is open. */
+  /* Above the map, not over it: the notice stays until the settings change, and
+     must not cover incidents (#351). */
   .basemap-status {
-    position: absolute;
-    z-index: 1100;
-    top: 12px;
-    left: 120px;
-    right: 12px;
-    width: max-content;
-    max-width: min(400px, calc(100% - 132px));
-    box-sizing: border-box;
+    /* Home Assistant's light warning colour alone has 1.9:1 on a white card. */
+    --basemap-status-accent: color-mix(in srgb, var(--warning-color, #ffa600) 50%, var(--primary-text-color, #182630));
     display: grid;
     gap: 3px;
-    padding: 8px 10px;
-    border-left: 4px solid var(--warning-color, #a45600);
-    border-radius: 4px;
-    background: var(--card-background-color, #fff);
+    margin-block: 4px;
+    /* With the bar, the text starts where the card title starts. */
+    padding: 4px 16px 4px 12px;
+    border-inline-start: 4px solid var(--basemap-status-accent);
     color: var(--primary-text-color, #182630);
-    box-shadow: 0 1px 6px rgba(0, 0, 0, 0.25);
     font-size: 14px;
     line-height: 1.35;
-    pointer-events: none;
+  }
+
+  .basemap-status ha-icon {
+    --mdc-icon-size: 18px;
+    color: var(--basemap-status-accent);
   }
 
   /* Experimental provider: warning and retry are outside the map, not over
@@ -438,19 +432,6 @@ export const styles = css`
   }
 
   .basemap-neutral.is-visually-hidden {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    margin: -1px;
-    padding: 0;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    clip-path: inset(50%);
-    white-space: nowrap;
-    border: 0;
-  }
-
-  .basemap-status.is-visually-hidden {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -1441,11 +1422,45 @@ export const styles = css`
     min-height: 200px;
   }
 
+  /* Five assigned rows also hold the basemap notice, with up to four lines in
+     French: its title runs in, the lines are closer, and the map keeps the height
+     that its controls need (#351). */
+  :host([layout="grid"]) .basemap-status {
+    display: block;
+    margin-block: 0;
+    font-size: 13px;
+    line-height: 1.2;
+  }
+
+  :host([layout="grid"]) ha-card:has(.basemap-status) .basemap-status {
+    padding-block: 1px;
+  }
+
+  /* Not taller than its line. */
+  :host([layout="grid"]) .basemap-status ha-icon {
+    --mdc-icon-size: 15px;
+    display: inline-flex;
+    height: 15px;
+    vertical-align: text-bottom;
+  }
+
+  :host([layout="grid"]) ha-card:has(.basemap-status) .source-status {
+    padding-block: 2px;
+  }
+
+  :host([layout="grid"]) ha-card:has(.basemap-status) .map-wrapper {
+    min-height: 176px;
+  }
+
   /* Mobile-specific adjustments */
   @container (max-width: 480px) {
     .card-header {
       padding: 12px 12px 0;
       font-size: 1em;
+    }
+
+    .basemap-status {
+      padding: 4px 12px 4px 8px;
     }
 
     .incident-badge {
@@ -1468,6 +1483,10 @@ export const styles = css`
   @container (min-width: 481px) and (max-width: 768px) {
     .card-header {
       padding: 14px 14px 0;
+    }
+
+    .basemap-status {
+      padding: 4px 14px 4px 10px;
     }
   }
 
