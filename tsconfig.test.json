@@ -1,0 +1,8 @@
+{
+  // Tests run in Node.
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node"]
+  },
+  "exclude": ["node_modules", "dist", "src/**/*.typecheck.ts"]
+}
