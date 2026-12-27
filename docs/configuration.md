@@ -330,14 +330,13 @@ By default, when an incident has polygon data, only the polygon is shown (the ma
 
 ### Configuration Priority
 
-Marker rules apply in this order:
+`marker_min_zoom` always hides all incident markers below its configured zoom, whether or not an incident has polygon geometry. At or above that zoom, marker eligibility is also controlled by polygon rendering and `hide_markers_for_polygons`:
 
-1. **`show_warning_levels`** - If `false`, polygons do not render (only markers show).
-2. **`hide_markers_for_polygons`** - If `false`, polygon entities keep their markers. If `true`, apply the remaining filters.
-3. **`marker_min_zoom`** - If set, hide all markers below this zoom level, also those of incidents without a polygon.
-4. **`marker_polygon_threshold`** - If set, hide polygon markers whose largest bounding-box extent is less than this value in meters. At the threshold and above, show the marker. Polygon rendering is unchanged.
+- When `hide_markers_for_polygons` is `true` and a polygon is actually drawn, its pin is suppressed unless `marker_polygon_threshold` is set and the polygon's largest bounding-box extent is at least that many metres. Equality meets the threshold. Without a size threshold, the pin stays suppressed.
+- When `hide_markers_for_polygons` is `false`, or the incident has no drawn polygon, the size threshold does not apply. Point-only incidents are not suppressed by the polygon rule.
+- `show_warning_levels: false` disables polygon rendering, so polygon-based pin suppression does not apply.
 
-These filters apply independently: `marker_min_zoom` controls marker visibility at every zoom level, while `marker_polygon_threshold` controls only markers for polygon incidents based on polygon size. Neither filter changes polygon rendering. When both filters are set, a polygon marker appears only when the current zoom is at least `marker_min_zoom` and the polygon extent is at least `marker_polygon_threshold`; a point-only marker is affected by `marker_min_zoom` but not the polygon-size threshold. Equality counts as meeting each threshold. The size extent is the largest width or height of the polygon's bounding box, not its area or perimeter.
+The size extent is the largest width or height of the polygon's bounding box, not its area or perimeter. These settings affect marker visibility only; neither `marker_min_zoom` nor `marker_polygon_threshold` guarantees that any pin will be visible.
 
 ### Example: Show Markers for All Incidents
 
@@ -374,7 +373,7 @@ hide_markers_for_polygons: false
 
 ### Example: Show Markers Only When Zoomed In
 
-Show markers when zoom level exceeds 12 (closer view):
+Allow markers at zoom 12 and above (polygon pins still follow the polygon visibility rules):
 
 ```yaml
 type: custom:abc-emergency-map-card
@@ -386,7 +385,7 @@ marker_min_zoom: 12
 
 ### Example: Show Markers for Larger Incidents
 
-Hide markers for polygons smaller than 10km; show markers at exactly 10km and above. A polygon marker also must pass `marker_min_zoom` when that option is set. Polygons remain visible regardless of marker filters.
+For drawn polygons, suppress pins unless their largest bounding-box extent is at least 10km. This does not guarantee a pin is visible: `marker_min_zoom` still applies, and polygon rendering must be enabled. Polygons remain visible regardless of marker filters.
 
 ```yaml
 type: custom:abc-emergency-map-card
@@ -398,7 +397,7 @@ marker_polygon_threshold: 10000
 
 ### Example: Combine Zoom and Size Thresholds
 
-Show polygon markers only when zoom is 10 or higher AND extent is at least 5km; smaller polygons stay visible without markers:
+Allow polygon pins only at zoom 10 or higher and for drawn polygons with extent at least 5km. Smaller polygons stay visible without pins; the settings do not guarantee pins for other incidents:
 
 ```yaml
 type: custom:abc-emergency-map-card
