@@ -16,6 +16,7 @@ import type {
 } from "leaflet";
 import type { ABCEmergencyMapCardConfig } from "./types";
 import { french, type CardLocale } from "./ha-locale";
+import { CARD_STRINGS, cardText } from "./card-strings";
 import {
   DEFAULT_AUTO_FIT,
   DEFAULT_FIT_PADDING,
@@ -107,19 +108,16 @@ function createFitControl(onClick: (all: boolean) => void, config: ABCEmergencyM
       const isFrench = french(locale);
       const verb = config.auto_fit === false && config.default_zoom !== undefined
         ? isFrench ? "Centrer" : "Centre"
-        : isFrench ? "Ajuster" : "Fit";
-      const allLabel = isFrench ? "tout" : "all";
-      const localLabel = "local";
-      const allEntitiesLabel = isFrench ? "toutes les entités" : "all entities";
+        : isFrench ? "Cadrer" : "Fit";
       const localEntitiesLabel = isFrench ? "les entités locales" : "local entities";
       const excludesLabel = isFrench ? "exclut" : "excludes";
       for (const all of hasPolicy ? [false, true] : [true]) {
         const button = leaflet().DomUtil.create("button", "fit-control-button", container) as HTMLButtonElement;
         button.type = "button";
         const compact = all && isFrench;
-        button.textContent = compact ? "Tout" : `${verb} ${all ? allLabel : localLabel}`;
+        button.textContent = compact ? "Tout" : all ? cardText(config.auto_fit === false && config.default_zoom !== undefined ? CARD_STRINGS.fit.allCentre : CARD_STRINGS.fit.allCompact, locale) : cardText(CARD_STRINGS.fit.local, locale);
         if (compact) button.classList.add("fit-control-compact");
-        button.title = all ? `${verb} ${allEntitiesLabel}` :
+        button.title = all ? cardText(CARD_STRINGS.fit.all, locale) :
           `${verb} ${localEntitiesLabel}; ${excludesLabel} ${config.fit_excluded_event_types?.join(", ")}`;
         button.setAttribute("aria-label", compact ? `Tout : ${button.title}` : button.title);
         button.dataset.fit = all ? "all" : "local";
@@ -131,7 +129,7 @@ function createFitControl(onClick: (all: boolean) => void, config: ABCEmergencyM
       if (hasPolicy) {
         const status = leaflet().DomUtil.create("span", "fit-control-status", container);
         status.hidden = true;
-        status.textContent = "No local geometry";
+        status.textContent = cardText(CARD_STRINGS.fit.localGeometryUnavailable, locale);
       }
       leaflet().DomEvent.disableClickPropagation(container);
 
@@ -241,13 +239,12 @@ export class BoundsManager {
       const isFrench = french(this._locale);
       const excluded = this._config.fit_excluded_event_types?.join(", ");
       button.title = button.disabled
-        ? isFrench ? "Ajuster local : aucune géométrie admissible ; vue actuelle conservée. Utilisez le contrôle tout."
-          : "No eligible geometry; current view preserved. Use the all control."
-        : isFrench ? `${button.textContent} : exclut ${excluded}` : `${button.textContent}: excludes ${excluded}`;
+        ? cardText(CARD_STRINGS.fit.noGeometry, this._locale)
+        : isFrench ? `${button.textContent}\u00a0: exclut ${excluded}` : `${button.textContent}: excludes ${excluded}`;
       button.setAttribute("aria-label", button.title);
       const status = this._map.getContainer().querySelector<HTMLElement>(".fit-control-status");
       if (status) {
-        status.textContent = isFrench ? "Aucune géométrie locale" : "No local geometry";
+        status.textContent = cardText(CARD_STRINGS.fit.localGeometryUnavailable, this._locale);
         status.hidden = !button.disabled;
       }
     }

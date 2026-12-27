@@ -8,6 +8,8 @@
  */
 
 import { NEW_INCIDENT_THRESHOLD_MS } from "./types";
+import { CARD_STRINGS, cardFormat, cardText } from "./card-strings";
+import type { CardLocale } from "./ha-locale";
 
 export interface IncidentBadgeState {
   /** Number of unique incidents currently present. */
@@ -72,8 +74,18 @@ export function resolveBadgePosition(value: unknown): BadgePosition {
 /** Text parts of the badge. newText is null when no "new" suffix applies. */
 export function badgeLabel(
   state: IncidentBadgeState,
-  showNewIndicator: boolean
+  showNewIndicator: boolean,
+  locale?: CardLocale,
 ): { count: string; newText: string | null } {
-  const newText = showNewIndicator && state.newCount > 0 ? `+${state.newCount} new` : null;
-  return { count: String(state.count), newText };
+  const count = locale?.language?.toLowerCase().startsWith("fr")
+    ? state.count === 0
+      ? cardText(CARD_STRINGS.map.markerCountZero, locale)
+      : state.count === 1
+        ? cardText(CARD_STRINGS.map.markerCountOne, locale)
+        : cardFormat(CARD_STRINGS.map.markerCountMany, locale, { count: state.count })
+    : String(state.count);
+  const newText = showNewIndicator && state.newCount > 0
+    ? locale?.language?.toLowerCase().startsWith("fr") ? `+${state.newCount} nouveau${state.newCount > 1 ? "x" : ""}` : `+${state.newCount} new`
+    : null;
+  return { count, newText };
 }

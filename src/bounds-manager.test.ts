@@ -124,7 +124,7 @@ describe("BoundsManager heat camera inputs (#94)", () => {
     const container = document.createElement("div");
     const button = document.createElement("button");
     button.dataset.fit = "local";
-    button.textContent = "Ajuster local";
+    button.textContent = "Cadrer la vue locale";
     button.title = "Ajuster les entités locales; exclut Flood";
     button.setAttribute("aria-label", button.title);
     const status = document.createElement("span");
@@ -136,8 +136,8 @@ describe("BoundsManager heat camera inputs (#94)", () => {
     const manager = new BoundsManager(map as never, { ...config, fit_excluded_event_types: ["Flood"] }, { language: "fr-FR" } as never);
     manager.updateFitInputs([], null, [], null);
     expect(button.disabled).toBe(true);
-    expect(button.textContent).toBe("Ajuster local");
-    expect(button.title).toBe("Ajuster local : aucune géométrie admissible ; vue actuelle conservée. Utilisez le contrôle tout.");
+    expect(button.textContent).toBe("Cadrer la vue locale");
+    expect(button.title).toBe("Aucune géométrie locale admissible\u00a0; vue actuelle conservée. Utilisez le contrôle global.");
     expect(button.getAttribute("aria-label")).toBe(button.title);
     expect(status.textContent).toBe("Aucune géométrie locale");
     expect(status.hidden).toBe(false);

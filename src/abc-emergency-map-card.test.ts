@@ -144,7 +144,7 @@ describe("ABCEmergencyMapCard French map loading announcement (#135)", () => {
     internals._loadingState = "loading";
     const template = internals._renderMapContent();
     expect(template.strings?.join(" ")).toContain("loading-container");
-    expect(template.values).toContain("Chargement de la carte");
+    expect(template.values).toContain("Chargement de la carte…");
     expect(template.values).toContain("Chargement de la carte…");
     internals._loadingState = "error";
     const error = internals._renderMapContent();

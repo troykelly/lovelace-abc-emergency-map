@@ -42,6 +42,7 @@ import { composing } from "./map-handoff";
 import { pointInGeometry } from "./marker-groups";
 import { buildIncidentRows, isIncidentListEnabled, renderIncidentList, type IncidentListRow } from "./incident-list";
 import { cardNumber, french, localizeLeafletZoom } from "./ha-locale";
+import { CARD_STRINGS, cardFormat, cardText } from "./card-strings";
 import { StateUpdateTracker, type StateChangedEventLike } from "./state-update-tracker";
 import { StateEventSubscription } from "./state-event-subscription";
 import { VisibilityGate } from "./visibility-gate";
@@ -273,11 +274,11 @@ export class ABCEmergencyMapCard extends LitElement {
    */
   protected render(): TemplateResult {
     if (!this._config) {
-      return html`<ha-card>Invalid configuration</ha-card>`;
+      return html`<ha-card>${cardText(CARD_STRINGS.errors.invalidConfiguration, this.hass?.locale)}</ha-card>`;
     }
 
     const themeClass = this._currentDarkMode ? "theme-dark" : "theme-light";
-    const cardTitle = this._config.title || (french(this.hass?.locale) ? "Carte" : "Map");
+    const cardTitle = this._config.title || cardText(CARD_STRINGS.map.title, this.hass?.locale);
 
     return html`
       <ha-card class="${themeClass}">
@@ -287,7 +288,7 @@ export class ABCEmergencyMapCard extends LitElement {
           class="skip-link"
           @click=${this._handleSkipLink}
         >
-          ${french(this.hass?.locale) ? "Ignorer le contenu de la carte" : "Skip map content"}
+          ${cardText(CARD_STRINGS.map.skip, this.hass?.locale)}
         </a>
 
         ${this._config.title
@@ -301,22 +302,22 @@ export class ABCEmergencyMapCard extends LitElement {
           ? html`<div class="source-status" part="source-status source-status-${this._sourceStatusState ?? "none"}" role="status" data-testid="source-status" data-state="${this._sourceStatusState ?? ""}">
               <ha-icon aria-hidden="true" icon="${sourceStatusIcon(this._sourceStatusState)}"></ha-icon>
               <span>${this._sourceStatusMessage}${this._sourceStatusState === "unavailable" || this._sourceStatusState === "partial"
-                ? `${/[.!?…]$/u.test(this._sourceStatusMessage) ? "" : "."} ${french(this.hass?.locale) ? "La couverture des incidents peut être incomplète." : "Incident coverage may be incomplete."}` : ""}</span>
+                ? `${/[.!?…]$/u.test(this._sourceStatusMessage) ? "" : "."} ${cardText(CARD_STRINGS.map.incidentCoverageIncomplete, this.hass?.locale)}` : ""}</span>
             </div>`
           : ""}
         ${this._config.fit_excluded_event_types?.length
-          ? html`<div class="fit-control-explanation">Local view excludes ${this._config.fit_excluded_event_types.join(", ")} from camera fit, not from the map or list.</div>`
+          ? html`<div class="fit-control-explanation">${cardFormat(CARD_STRINGS.fit.localExplanation, this.hass?.locale, { eventTypes: this._config.fit_excluded_event_types.join(", ") })}</div>`
           : ""}
         ${this._renderHaBasemapWarning()}
         <!-- The live region stays; only a new or changed notice is announced. In Sections the title and the text share a line (#351). -->
-        <div role="status" aria-live="polite" data-testid="basemap-live">${this._basemapMessage && this._loadingState === "ready"
+        <div role="status" aria-live="polite" aria-atomic="true" data-testid="basemap-live">${this._basemapMessage && this._loadingState === "ready"
           ? html`<div class="basemap-status" data-testid="basemap-status">
-              <strong><ha-icon aria-hidden="true" icon="mdi:alert-circle-outline"></ha-icon> ${french(this.hass?.locale) ? "Fond de carte indisponible" : "Basemap unavailable"}${this.layout === "grid" ? french(this.hass?.locale) ? "\u00a0:" : ":" : ""}</strong>
+              <strong><ha-icon aria-hidden="true" icon="mdi:alert-circle-outline"></ha-icon> ${cardText(CARD_STRINGS.basemap.unavailable, this.hass?.locale)}${this.layout === "grid" ? french(this.hass?.locale) ? "\u00a0:" : ":" : ""}</strong>
               <span>${this._basemapMessage}</span>
             </div>`
           : ""}</div>
         ${this._config.group_markers
-          ? html`<div class="group-rail group-rail-top" role="group" aria-label=${french(this.hass?.locale) ? "Emplacements des alertes" : "Warning locations"}></div>`
+          ? html`<div class="group-rail group-rail-top" role="group" aria-label=${cardText(CARD_STRINGS.map.warningLocations, this.hass?.locale)}></div>`
           : ""}
         <div
           class="map-wrapper"
@@ -325,15 +326,15 @@ export class ABCEmergencyMapCard extends LitElement {
         >
           ${this._renderMapContent()}
           ${this._haBasemap === "loading" && this._loadingState === "ready"
-            ? html`<div class="ha-tile-loading" role="status">${french(this.hass?.locale) ? "Chargement du fond de carte…" : "Loading base map…"}</div>`
+            ? html`<div class="ha-tile-loading" role="status">${cardText(CARD_STRINGS.map.loadingBase, this.hass?.locale)}</div>`
             : ""}
           ${this._basemapNeutral && !this._basemapMessage && this._loadingState === "ready"
-            ? html`<div class="basemap-neutral ${this._popupOpen ? "is-visually-hidden" : ""}" data-testid="basemap-neutral">${french(this.hass?.locale) ? "Aucun fond de carte" : "No basemap"}</div>`
+            ? html`<div class="basemap-neutral ${this._popupOpen ? "is-visually-hidden" : ""}" data-testid="basemap-neutral">${cardText(CARD_STRINGS.basemap.neutral, this.hass?.locale)}</div>`
             : ""}
           ${this._renderBadge()}
         </div>
         ${this._config.group_markers
-          ? html`<div class="group-rail group-rail-bottom" role="group" aria-label=${french(this.hass?.locale) ? "Personnes et appareils" : "People and devices"}></div>
+          ? html`<div class="group-rail group-rail-bottom" role="group" aria-label=${cardText(CARD_STRINGS.map.peopleDevices, this.hass?.locale)}></div>
               <svg class="group-connectors" aria-hidden="true" fill="none"></svg>
               <div class="group-panel" role="group"></div>`
           : ""}
@@ -358,13 +359,12 @@ export class ABCEmergencyMapCard extends LitElement {
 
   private _renderHaBasemapWarning(): TemplateResult | undefined {
     if ((this._haBasemap !== "partial" && this._haBasemap !== "unavailable") || this._loadingState !== "ready") return;
-    const fr = french(this.hass?.locale);
     const partial = this._haBasemap === "partial";
     return html`<div class="ha-tile-error">
       <span role="status">${partial
-        ? fr ? "Certaines tuiles du fond de carte n’ont pas pu être chargées." : "Some map tiles could not load."
-        : fr ? "Aucun fond de carte. Les tuiles Home Assistant ne sont pas disponibles." : "No basemap. Home Assistant tiles are unavailable."}</span>
-      ${this._haBasemapRetry ? html`<button type="button" @click=${this._haBasemapRetry}>${fr ? "Réessayer" : "Retry tiles"}</button>` : ""}
+        ? html`<strong>${cardText(CARD_STRINGS.basemap.partialTitle, this.hass?.locale)}</strong> ${cardText(CARD_STRINGS.basemap.partial, this.hass?.locale)}`
+        : cardText(CARD_STRINGS.basemap.nativeUnavailable, this.hass?.locale)}</span>
+      ${this._haBasemapRetry ? html`<button type="button" @click=${this._haBasemapRetry}>${cardText(CARD_STRINGS.basemap.retry, this.hass?.locale)}</button>` : ""}
     </div>`;
   }
 
@@ -583,7 +583,7 @@ export class ABCEmergencyMapCard extends LitElement {
 
     const showNew = this._config?.show_new_indicator ?? DEFAULT_SHOW_NEW_INDICATOR;
     const position = resolveBadgePosition(this._config?.badge_position);
-    const label = badgeLabel(this._badgeState, showNew);
+    const label = badgeLabel(this._badgeState, showNew, this.hass?.locale);
     const isFrench = french(this.hass?.locale);
     const count = cardNumber(this._badgeState.count, this.hass?.locale);
     const newText = label.newText && isFrench ? `+${cardNumber(this._badgeState.newCount, this.hass?.locale)} nouveau${this._badgeState.newCount === 1 ? "" : "x"}` : label.newText;
@@ -614,7 +614,7 @@ export class ABCEmergencyMapCard extends LitElement {
     switch (this._loadingState) {
       case "loading":
         return html`
-          <div class="loading-container" role="status" aria-label=${french(this.hass?.locale) ? "Chargement de la carte" : "Loading map"}>
+          <div class="loading-container" role="status" aria-label=${cardText(CARD_STRINGS.map.loading, this.hass?.locale)}>
             <ha-circular-progress indeterminate></ha-circular-progress>
             <div class="loading-text">
               ${french(this.hass?.locale) ? `Chargement de la carte${inCast ? " (mode Cast)" : ""}…` : `Loading map${inCast ? " (Cast mode)" : ""}...`}
@@ -626,12 +626,12 @@ export class ABCEmergencyMapCard extends LitElement {
           <div class="error-container" role="alert">
             <ha-icon icon="mdi:alert-circle" aria-hidden="true"></ha-icon>
             <div class="error-text">
-              ${this._errorMessage || (french(this.hass?.locale) ? "Échec du chargement de la carte" : "Failed to load map")}
+              ${this._errorMessage || cardText(CARD_STRINGS.errors.loadFailed, this.hass?.locale)}
             </div>
             ${inCast
               ? html`
                   <div class="error-hint">
-                    ${french(this.hass?.locale) ? "Sur les appareils Cast, utilisez la carte intégrée." : "For Cast devices, consider using the built-in map card."}
+                    ${cardText(CARD_STRINGS.cast.hint, this.hass?.locale)}
                   </div>
                 `
               : ""}
@@ -645,7 +645,7 @@ export class ABCEmergencyMapCard extends LitElement {
             class="map-container"
             id="map"
             role="application"
-            aria-label=${french(this.hass?.locale) ? "Carte d’urgence interactive. Utilisez les flèches pour déplacer la carte, plus et moins pour zoomer." : "Interactive emergency map. Use arrow keys to pan, plus and minus to zoom."}
+            aria-label=${cardText(CARD_STRINGS.map.interactiveName, this.hass?.locale)}
             tabindex="0"
             @keydown=${this._handleMapKeydown}
           ></div>
@@ -1158,7 +1158,7 @@ export class ABCEmergencyMapCard extends LitElement {
       // Provide specific error messages for Cast environments
       if (inCast) {
         const errorType = classifyCastError(error);
-        this._errorMessage = getCastErrorMessage(errorType);
+        this._errorMessage = getCastErrorMessage(errorType, this.hass?.locale);
         console.error(
           `ABC Emergency Map: Cast error type: ${errorType}`,
           error
@@ -1328,32 +1328,17 @@ export class ABCEmergencyMapCard extends LitElement {
    * nothing about incidents: settings, zoom or a failed source can hide them (#351).
    */
   private _basemapProblem(issue?: TileProviderConfig["issue"]): string {
-    return french(this.hass?.locale)
-      ? `Cela ne concerne que le fond de carte. ${this._basemapCause(true, issue)} la configuration de la\u00a0carte.`
-      : `This affects only the background map. ${this._basemapCause(false, issue)} card settings.`;
-  }
-
-  /** What is wrong and what to do, up to the name of the place to do it. */
-  private _basemapCause(fr: boolean, issue?: TileProviderConfig["issue"]): string {
     const preset = TILE_PROVIDERS[this._config?.tile_provider as keyof typeof TILE_PROVIDERS] as TileProviderPreset | undefined;
-    if (issue === "missing-key") {
-      return fr ? `${preset?.name} nécessite une clé d’API. Ajoutez-la dans`
-        : `${preset?.name} needs an API key. Add it in`;
-    }
-    if (issue === "missing-url") {
-      return fr ? "Le fournisseur personnalisé nécessite une URL de tuiles valide, à saisir dans"
-        : "The custom provider needs a valid tile URL in";
-    }
-    if (issue === "unknown") {
-      return fr ? "Fournisseur non reconnu. Choisissez un fournisseur pris en charge dans"
-        : "The tile provider is not recognized. Choose a supported provider in";
-    }
-    if (preset?.apiKeyOption) {
-      return fr ? `Les tuiles ${preset.name} n’ont pas pu être chargées. Vérifiez la clé d’API dans`
-        : `${preset.name} tiles could not be loaded. Check the API key in`;
-    }
-    return fr ? "Le fournisseur de tuiles n’a pas répondu. Vérifiez votre accès à ce fournisseur et"
-      : "The selected tile provider did not respond. Check its access and";
+    const provider = preset?.name ?? "";
+    let cause: string;
+    if (issue === "missing-key") cause = cardFormat(CARD_STRINGS.basemap.missingKey, this.hass?.locale, { provider });
+    else if (issue === "missing-url") cause = cardText(CARD_STRINGS.basemap.invalidUrl, this.hass?.locale);
+    else if (issue === "unknown") cause = cardText(CARD_STRINGS.basemap.unknownProvider, this.hass?.locale);
+    else if (preset?.apiKeyOption) cause = cardFormat(CARD_STRINGS.basemap.keyedTilesFailed, this.hass?.locale, { provider });
+    else cause = cardText(CARD_STRINGS.basemap.noResponse, this.hass?.locale);
+    return issue === "missing-key" || issue === "missing-url" || issue === "unknown"
+      ? cause
+      : `${cardText(CARD_STRINGS.basemap.scope, this.hass?.locale)} ${cause}`;
   }
 
   private _startHaBasemap(map: LeafletMap): void {
@@ -1590,8 +1575,8 @@ export class ABCEmergencyMapCard extends LitElement {
     if (shouldShow !== this._previousMarkersVisible) {
       this._previousMarkersVisible = shouldShow;
       const message = shouldShow
-        ? "Entity markers now visible"
-        : "Entity markers hidden at current zoom level";
+        ? cardText(CARD_STRINGS.map.markerVisible, this.hass?.locale)
+        : cardText(CARD_STRINGS.map.markerHidden, this.hass?.locale);
       this._announceChange(message);
     }
   }

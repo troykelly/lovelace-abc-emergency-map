@@ -156,6 +156,7 @@ async function openCard(
   viewport?: { width: number; height: number; isMobile?: boolean; hasTouch?: boolean },
   states: Record<string, unknown> = STATES,
   prepare?: (page: Page) => Promise<unknown>,
+  language = "en",
 ): Promise<OpenedCard> {
   const page = await browser.newPage();
   await prepare?.(page);
@@ -181,11 +182,11 @@ async function openCard(
   expect(response?.status()).toBe(200);
 
   await page.evaluate(
-    (cardConfig: Record<string, unknown>, states: Record<string, unknown>) => {
+    (cardConfig: Record<string, unknown>, states: Record<string, unknown>, language: string) => {
       const hass = {
         states,
-        language: "en",
-        locale: { language: "en" },
+        language,
+        locale: { language },
         connection: {
           subscribeEvents: (cb: (e: unknown) => void) => {
             (window as unknown as { __stateCbs?: Array<(e: unknown) => void> }).__stateCbs = [
@@ -207,6 +208,7 @@ async function openCard(
     },
     { ...LOCAL_TILES, tile_url: `${baseUrl}/tiles/{z}/{x}/{y}.png`, ...config },
     states,
+    language,
   );
 
   await page.waitForFunction(
@@ -660,6 +662,37 @@ describe("browser contract: popup placement (#129)", () => {
         const settled = await placement(page);
         expect(settled, `${control} ${JSON.stringify(settled)}`).toMatchObject({ popup: true, close: true, aboveAttribution: true });
       }
+    } finally {
+      await page.close();
+    }
+  });
+
+  it("renders the French card controls and source note in French", async () => {
+    const { page, external } = await openCard(
+      { type: "custom:abc-emergency-map-card", entities: ["geo_location.fire_a"], tile_provider: "none", marker_min_zoom: 15 },
+      1,
+      { width: 900, height: 700 },
+      STATES,
+      undefined,
+      "fr-FR",
+    );
+    try {
+      const strings = await page.evaluate(() => {
+        const root = document.querySelector("abc-emergency-map-card")!.shadowRoot!;
+        return {
+          noBasemap: root.querySelector("[data-testid=basemap-neutral]")?.textContent?.trim(),
+          zoomIn: root.querySelector(".leaflet-control-zoom-in")?.getAttribute("aria-label"),
+          zoomOut: root.querySelector(".leaflet-control-zoom-out")?.getAttribute("aria-label"),
+          mapName: root.querySelector("#map")?.getAttribute("aria-label"),
+        };
+      });
+      expect(strings).toEqual({
+        noBasemap: "Aucun fond de carte",
+        zoomIn: "Zoom avant",
+        zoomOut: "Zoom arrière",
+        mapName: "Carte d’urgence interactive. Utilisez les flèches pour déplacer la carte, plus et moins pour zoomer.",
+      });
+      expect(external).toEqual([]);
     } finally {
       await page.close();
     }

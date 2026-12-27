@@ -95,6 +95,15 @@ describe("Cast Compatibility", () => {
       expect(message).toContain("error");
       expect(message).toContain("Cast");
     });
+
+    it("returns French for all Cast error classes", () => {
+      const locale = { language: "fr-FR" } as never;
+      for (const type of Object.values(CastErrorType)) {
+        const message = getCastErrorMessage(type, locale);
+        expect(message).toContain("Cast");
+        expect(message).not.toMatch(/\b(the|map|network|error|load|built-in)\b/iu);
+      }
+    });
   });
 
   describe("mightBeBlockedInCast", () => {

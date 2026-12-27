@@ -149,7 +149,7 @@ describe("ABCEmergencyMapCard config deltas on an existing card (#124)", () => {
     manager.updateLocale({ language: "fr" });
     const button = card.shadowRoot!.querySelector<HTMLButtonElement>('[data-fit="all"]')!;
     expect(button.textContent).toBe("Tout");
-    expect(button.title).toBe("Ajuster toutes les entités");
+    expect(button.title).toBe("Cadrer toutes les entités");
     expect(button.getAttribute("aria-label")).toBe(`Tout : ${button.title}`);
     manager.updateLocale({ language: "en" });
     expect(card.shadowRoot!.querySelector('[data-fit="all"]')?.textContent).toBe("Fit all");
