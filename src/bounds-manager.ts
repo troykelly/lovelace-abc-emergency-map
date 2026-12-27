@@ -100,7 +100,9 @@ export const FRENCH_EVENT_TYPES: Readonly<Record<string, string>> = {
 };
 
 export function eventTypeLabel(type: string, locale?: CardLocale): string {
-  return french(locale) ? FRENCH_EVENT_TYPES[type] ?? type : type;
+  if (!french(locale)) return type;
+  const key = Object.keys(FRENCH_EVENT_TYPES).find((name) => name.toLowerCase() === type.toLowerCase());
+  return key ? FRENCH_EVENT_TYPES[key] ?? type : type;
 }
 
 export function eventTypesLabel(types: readonly string[], locale?: CardLocale): string {

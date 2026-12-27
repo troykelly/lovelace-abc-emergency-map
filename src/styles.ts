@@ -1697,8 +1697,10 @@ export const styles = css`
     }
 
     .fit-control-button {
-      width: 44px !important;
-      height: 44px !important;
+      width: auto;
+      height: auto;
+      min-width: 44px;
+      min-height: 44px;
     }
 
     .leaflet-popup-close-button {

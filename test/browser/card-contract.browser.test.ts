@@ -1228,7 +1228,7 @@ describe("browser contract: a fit never hides an incident (#336)", () => {
   });
   const settle = () => new Promise((resolve) => setTimeout(resolve, 1500));
 
-  it("keeps the French fit control inside the map and clear of its marker before and after locale change", async () => {
+  it.each([[360, true], [390, true], [360, false], [390, false]] as const)("keeps the French fit control clear of both markers at %i px (touch: %s)", async (width, hasTouch) => {
     const incidentId = "geo_location.fire";
     const incident = entityState(incidentId, "Fire", -33.5, 150.5, { alert_level: "extreme", event_type: "Bushfire" });
     const { page, external } = await openCard(
@@ -1236,13 +1236,13 @@ describe("browser contract: a fit never hides an incident (#336)", () => {
         type: "custom:abc-emergency-map-card",
         title: "Contract",
         entities: [incidentId, "geo_location.flood_b"],
-        fit_excluded_event_types: ["Rain", "Bushfire"],
+        fit_excluded_event_types: ["rain", "bushfire"],
         tile_provider: "none",
         auto_fit: true,
         default_zoom: 10,
       },
       2,
-      { width: 390, height: 800, hasTouch: true },
+      { width, height: 800, hasTouch },
       { [incidentId]: incident, "geo_location.flood_b": STATES["geo_location.flood_b"] },
     );
     try {
@@ -1262,6 +1262,7 @@ describe("browser contract: a fit never hides an incident (#336)", () => {
         });
         return {
           hits,
+          contained: Array.from(fit.querySelectorAll("button"), control => control.scrollWidth <= control.clientWidth && control.scrollHeight <= control.clientHeight),
           map: { left: map.left, right: map.right },
           fit: { left: fitRect.left, right: fitRect.right, width: fitRect.width },
           button: { width: buttonRect.width, height: buttonRect.height, text: button.textContent, title: button.title, aria: button.getAttribute("aria-label") },
@@ -1271,8 +1272,9 @@ describe("browser contract: a fit never hides an incident (#336)", () => {
       const english = await inspect();
       expect(english.fit.left).toBeGreaterThanOrEqual(english.map.left);
       expect(english.fit.right).toBeLessThanOrEqual(english.map.right);
+      expect(english.contained.every(Boolean)).toBe(true);
       expect(english.hits).toEqual([true, true]);
-      expect(english.button.title).toBe("Types excluded from local fit: Rain, Bushfire. This setting does not hide incidents.");
+      expect(english.button.title).toBe("Types excluded from local fit: rain, bushfire. This setting does not hide incidents.");
 
       await page.evaluate(() => {
         const card = document.querySelector("abc-emergency-map-card") as unknown as { hass: { locale: { language: string }; [key: string]: unknown } };
@@ -1286,6 +1288,7 @@ describe("browser contract: a fit never hides an incident (#336)", () => {
       const french = await inspect();
       expect(french.fit.left).toBeGreaterThanOrEqual(french.map.left);
       expect(french.fit.right).toBeLessThanOrEqual(french.map.right);
+      expect(french.contained.every(Boolean)).toBe(true);
       expect(french.hits).toEqual([true, true]);
       expect(french.button.width).toBeLessThanOrEqual(176);
       expect(french.button.height).toBeGreaterThanOrEqual(44);

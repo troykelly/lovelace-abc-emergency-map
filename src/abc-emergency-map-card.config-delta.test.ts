@@ -175,7 +175,7 @@ describe("ABCEmergencyMapCard config deltas on an existing card (#124)", () => {
   });
 
   it("localizes known configured event types but preserves unknown identifiers", async () => {
-    await mountCard({ fit_excluded_event_types: ["Rain", "Bushfire", "ABC-42"] });
+    await mountCard({ fit_excluded_event_types: ["rain", "bushfire", "ABC-42"] });
     (internals as unknown as { hass: ReturnType<typeof fixedHass> }).hass = { ...hass, locale: { language: "fr" } } as ReturnType<typeof fixedHass>;
     (internals as unknown as { _updateMapData(): void })._updateMapData();
     card.requestUpdate("hass");
