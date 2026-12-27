@@ -138,7 +138,7 @@ describe("BoundsManager heat camera inputs (#94)", () => {
     expect(button.disabled).toBe(true);
     expect(button.textContent).toBe("Cadrer la vue locale");
     expect(button.title).toBe("Aucune géométrie locale admissible\u00a0; vue actuelle conservée. Utilisez le contrôle global.");
-    expect(button.getAttribute("aria-label")).toBe(button.title);
+    expect(button.getAttribute("aria-label")).toBe(`Cadrer la vue locale. ${button.title}`);
     expect(status.textContent).toBe("Aucune géométrie locale");
     expect(status.hidden).toBe(false);
     manager.destroy();
