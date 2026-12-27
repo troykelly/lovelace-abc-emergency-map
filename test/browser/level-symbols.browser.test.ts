@@ -307,6 +307,28 @@ describe("browser contract: grouped warning symbols (#340, #347)", () => {
     expect(report.key).toEqual(orderedLevels);
   });
 
+  it.each(["en", "fr"] as const)("draws the Information rail symbol without a font glyph (%s)", async (language) => {
+    const minor = ROW["geo_location.minor"];
+    await open({ states: { [minor.entity_id]: minor }, width: 390, language, dark: language === "en", config: { group_markers: true } });
+    const rail = await page.evaluate(() => {
+      const root = document.querySelector("abc-emergency-map-card")!.shadowRoot!;
+      const button = root.querySelector<HTMLButtonElement>(".group-rail-top button[data-level='minor']")!;
+      const svg = button.querySelector<SVGSVGElement>(":scope > svg[data-level='minor']")!;
+      const drawing = svg.querySelector("path")!;
+      return {
+        count: button.querySelectorAll("svg").length, hidden: svg.getAttribute("aria-hidden"),
+        size: svg.getBoundingClientRect().width, ink: getComputedStyle(drawing).fill,
+        path: drawing.getAttribute("d"), mapPath: root.querySelector(".group-spot svg[data-level='minor'] path")!.getAttribute("d"),
+        pseudo: getComputedStyle(button, "::before").content, label: button.getAttribute("aria-label"), tabIndex: button.tabIndex,
+      };
+    });
+    expect(rail).toMatchObject({ count: 1, hidden: "true", size: 14, pseudo: "none", tabIndex: 0 });
+    expect(rail.path).toBeTruthy();
+    expect(rail.path).toBe(rail.mapPath);
+    expect(rail.ink).not.toBe("none");
+    expect(rail.label).toContain(NAMES[language].minor);
+  });
+
   it.each(["en", "fr"] as const)("keeps dense grouped targets distinct and visible in dark theme (%s)", async (language) => {
     const dense = Object.fromEntries(LEVELS.map((level) => {
       const id = `geo_location.${level}`;

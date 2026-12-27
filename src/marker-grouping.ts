@@ -228,10 +228,6 @@ export class MarkerGrouping {
     return level === "extreme" || level === "severe" || level === "moderate" || level === "minor" ? level : "unknown";
   }
 
-  private _symbolText(level: string): string {
-    return ({ extreme: "▲", severe: "◆", moderate: "!", minor: "ⓘ", unknown: "?" } as const)[this._symbolLevel(level)];
-  }
-
   private _symbolInk(fill: string): string {
     return readableOn(fill, "#212121");
   }
@@ -419,7 +415,8 @@ export class MarkerGrouping {
       this._fill(button, `${this._letter(place)} · ${this._placeTitle(place)}`, lines, place.items[0].level);
       button.dataset.level = this._symbolLevel(place.items[0].level);
       button.classList.add("group-warning-control");
-      button.style.setProperty("--group-glyph", `"${this._symbolText(place.items[0].level)}"`);
+      // Use the same drawing as the map, independent of installed fonts.
+      if (!button.querySelector("svg")) button.prepend(createLevelSymbol(place.items[0].level, 14));
       button.setAttribute("aria-label", `${this._t("Location", "Lieu")} ${this._letter(place)}: ${this._describe(place)}${off ? `. ${off}` : ""}`);
       return button;
     });

@@ -192,7 +192,7 @@ describe("#134 group_markers on", () => {
       await settle();
       expect($$("button.group-target")).toHaveLength(5);
       expect(warningGlyphs()).toEqual(["extreme", "severe", "moderate", "minor", "unknown"].map((level) => [level, level]));
-      expect($$(".group-rail-top button").map((button) => button.style.getPropertyValue("--group-glyph").replaceAll('"', ""))).toEqual(["▲", "◆", "!", "ⓘ", "?"]);
+      expect($$(".group-rail-top button > svg").map((svg) => svg.dataset.level)).toEqual(["extreme", "severe", "moderate", "minor", "unknown"]);
       expect($$(".level-legend svg").map((svg) => svg.dataset.level)).toEqual(["extreme", "severe", "moderate", "minor", "unknown"]);
       card.remove();
     }

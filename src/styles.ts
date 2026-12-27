@@ -211,14 +211,9 @@ export const styles = css`
   }
 
   /* Keep the grouped warning level visible beside text even when points sit apart. */
-  .group-control.group-warning-control::before {
-    content: var(--group-glyph);
-    display: inline-block;
-    min-width: 1.25em;
-    margin-right: 5px;
-    color: var(--primary-text-color, #111);
-    font-weight: 800;
-    text-transform: uppercase;
+  .group-control.group-warning-control > svg {
+    display: block;
+    margin: 0 auto;
   }
 
   .group-control span,
