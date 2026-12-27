@@ -20,7 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The visual editor is fully in French** for French users (#336).
 - Incident markers have a thin contrasting edge, and a white or dark symbol, whichever reads better on the fill (dark on the default orange and yellow). Incident markers with a picture are now the same size as those without. The warning colours are unchanged (#336).
 - In the editor, "Show Warning Levels" is now "Show Warning Areas" and "Show Badge" is now "Show Incident Count". The YAML keys `show_warning_levels` and `show_badge` are unchanged (#336).
-- The "Basemap unavailable" notice is above the map instead of over it. It starts by saying that incidents are still shown, has an alert icon, is in French for French users, and names CARTO or Mapbox when their key is missing or their tiles fail. In Sections and panel views the map gets smaller to make room (#351).
+- The "Basemap unavailable" notice is above the map instead of over it. It has an alert icon, is in French for French users, and names CARTO or Mapbox when their key is missing or their tiles fail. In Sections and panel views the map gets smaller to make room (#351).
 - The Mapbox key field, like the new CARTO one, saves when you leave it or press Enter, not on each letter. It shows the key as plain text, because anyone who can open the dashboard can see it, and is no longer a password field that invites a password manager to fill it in (#351).
 
 ### Fixed
