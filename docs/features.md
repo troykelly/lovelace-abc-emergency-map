@@ -48,7 +48,7 @@ Polygons are layered by severity to ensure visibility:
 3. **Middle-high:** Severe (orange) incidents
 4. **Top:** Extreme (red) incidents
 
-This ensures Emergency Warnings are always visible, even when overlapping lower-severity incidents.
+This draws Emergency Warnings above overlapping lower-severity incidents.
 
 Incident markers stack in the same order, with unknown levels at the bottom. Markers of people and devices share the Information level, so a warning of Advice level or higher covers them. The open marker is above all levels, and the marker with keyboard focus is above that. Keyboard order does not follow severity. With `group_markers` on, markers use grouped controls instead.
 
