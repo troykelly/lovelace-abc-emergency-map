@@ -12,6 +12,9 @@ export function reducedMotion(): boolean {
 /** The Leaflet members that move the camera with animation. */
 type MovingMap = {
   options?: object;
+  on?: (event: string, handler: () => void) => unknown;
+  off?: (event: string, handler: () => void) => unknown;
+  stop?: () => unknown;
   panBy?: (offset: unknown, options?: object) => unknown;
   _tryAnimatedZoom?: (...args: unknown[]) => boolean;
 };
@@ -24,6 +27,14 @@ type MovingMap = {
  */
 export function followReducedMotion(leafletMap: object): void {
   const map = leafletMap as MovingMap;
+
+  const media = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+  const stopForReducedMotion = (event: MediaQueryListEvent) => {
+    if (event.matches) map.stop?.();
+  };
+  media?.addEventListener?.("change", stopForReducedMotion);
+  const cleanup = () => media?.removeEventListener?.("change", stopForReducedMotion);
+  map.on?.("unload", cleanup);
 
   const panBy = map.panBy;
   if (panBy) {

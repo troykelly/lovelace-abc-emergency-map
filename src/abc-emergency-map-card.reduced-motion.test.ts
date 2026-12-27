@@ -19,13 +19,23 @@ import { followReducedMotion } from "./reduced-motion";
 import { styles } from "./styles";
 
 let reduced = false;
+let motionQuery: MediaQueryList;
 
 function stubMotion(): void {
   const original = window.matchMedia.bind(window);
+  const listeners = new Set<(event: MediaQueryListEvent) => void>();
+  motionQuery = {
+    get matches() { return reduced; },
+    media: "(prefers-reduced-motion: reduce)",
+    onchange: null,
+    addEventListener(type: string, listener: EventListenerOrEventListenerObject | null) { if (type === "change" && listener) listeners.add(listener as (event: MediaQueryListEvent) => void); },
+    removeEventListener(type: string, listener: EventListenerOrEventListenerObject | null) { if (type === "change" && listener) listeners.delete(listener as (event: MediaQueryListEvent) => void); },
+    addListener(listener) { listeners.add(listener as (event: MediaQueryListEvent) => void); },
+    removeListener(listener) { listeners.delete(listener as (event: MediaQueryListEvent) => void); },
+    dispatchEvent(event) { for (const listener of listeners) listener(event as MediaQueryListEvent); return true; },
+  } as MediaQueryList;
   vi.spyOn(window, "matchMedia").mockImplementation((query: string) =>
-    query.includes("reduced-motion")
-      ? ({ matches: reduced, addEventListener() {}, removeEventListener() {} } as unknown as MediaQueryList)
-      : original(query));
+    query.includes("reduced-motion") ? motionQuery : original(query));
 }
 
 type LiveMap = import("leaflet").Map & {
@@ -82,6 +92,19 @@ describe("card map movement and reduced motion (#348)", () => {
     reduced = false;
     expect(map.options.inertia).toBe(true);
     expect(map.options.zoomAnimation).toBe(true);
+  });
+
+  it("stops a pan already in progress when reduced motion turns on", async () => {
+    map.panBy([160, 0], { animate: true, duration: 1 });
+    const pane = map.getPanes().mapPane;
+    await new Promise<void>((resolve) => setTimeout(resolve, 100));
+    const midPan = pane.style.transform;
+    expect(midPan).not.toContain("160px");
+    reduced = true;
+    motionQuery.dispatchEvent(new Event("change"));
+    const stoppedAt = pane.style.transform;
+    await new Promise<void>((resolve) => setTimeout(resolve, 100));
+    expect(pane.style.transform).toBe(stoppedAt);
   });
 
   it("pans without animation when reduced, also for calls that ask for it", () => {
