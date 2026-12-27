@@ -86,6 +86,7 @@ export class MarkerGrouping {
   private _panelContext = "";
   private _panelSignature = "";
   private _markersVisible = true;
+  private _fr = false;
   private _pending?: ReturnType<MarkerGrouping["_focusState"]>;
   private _resume?: RowFocus;
   private readonly _onMove = () => this._layout();
@@ -119,6 +120,7 @@ export class MarkerGrouping {
     this._pending = undefined;
     this._resume = undefined;
     this._context = context;
+    this._fr = french(context.locale);
     const items: GroupedEntity[] = entities.map((data) => ({
       id: data.entityId,
       name: data.name,
@@ -417,7 +419,7 @@ export class MarkerGrouping {
       button.classList.add("group-warning-control");
       // Use the same drawing as the map, independent of installed fonts.
       if (!button.querySelector("svg")) button.prepend(createLevelSymbol(place.items[0].level, 14));
-      button.setAttribute("aria-label", `${this._t("Location", "Lieu")} ${this._letter(place)}: ${this._describe(place)}${off ? `. ${off}` : ""}`);
+      button.setAttribute("aria-label", `${this._t("Location", "Lieu")} ${this._letter(place)}${this._fr ? "\u00a0:" : ":"} ${this._describe(place)}${off ? `. ${off}` : ""}`);
       return button;
     });
     if (rest.length) {
@@ -531,7 +533,7 @@ export class MarkerGrouping {
       const what = places.length === 1 ? "" : identical
         ? this._t(`${places.length} items here: `, `${places.length} éléments ici : `)
         : this._t(`${places.length} nearby items: `, `${places.length} éléments proches : `);
-      entry.button.setAttribute("aria-label", what + places.map((p) => this._describe(p)).join("; "));
+      entry.button.setAttribute("aria-label", what + places.map((p) => this._describe(p)).join(this._t("; ", "\u00a0; ")));
     }
     for (const [id, entry] of this._targets) {
       if (!wanted.has(id)) {

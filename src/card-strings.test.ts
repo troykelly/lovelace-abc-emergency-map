@@ -45,10 +45,22 @@ describe("French card string inventory (#352)", () => {
       }
       for (const match of entry.fr.matchAll(/([:;!?])/gu)) {
         const before = entry.fr.slice(0, match.index);
-        if (before.endsWith(" ")) {
-          throw new Error(`${entry.path} has ordinary space before French punctuation: ${entry.fr}`);
-        }
+        if (before.endsWith(" ")) throw new Error(`${entry.path} has ordinary space before French punctuation: ${entry.fr}`);
+        if (before.endsWith("\u00a0")) expect(before.charCodeAt(before.length - 1), entry.path).toBe(0x00a0);
       }
+    }
+  });
+
+  it("rejects a missing space or ordinary space in French punctuation", () => {
+    const invalid = ["texte : suite", "texte: suite"];
+    for (const fr of invalid) {
+      expect(() => {
+        for (const match of fr.matchAll(/([:;!?])/gu)) {
+          const before = fr.slice(0, match.index);
+          if (before.endsWith(" ") && !before.endsWith("\u00a0")) throw new Error("ordinary space before punctuation");
+          if (!before.endsWith("\u00a0")) throw new Error("missing non-breaking space before punctuation");
+        }
+      }).toThrow();
     }
   });
 

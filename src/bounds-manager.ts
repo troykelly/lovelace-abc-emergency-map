@@ -90,18 +90,18 @@ function fitOptionsKey(config: ABCEmergencyMapCardConfig): string {
   ]);
 }
 
-const FRENCH_EVENT_TYPES: Readonly<Record<string, string>> = {
+export const FRENCH_EVENT_TYPES: Readonly<Record<string, string>> = {
   Fire: "incendie",
   Flood: "inondation",
   Heat: "chaleur",
   Storm: "tempête",
 };
 
-function eventTypeLabel(type: string, locale?: CardLocale): string {
+export function eventTypeLabel(type: string, locale?: CardLocale): string {
   return french(locale) ? FRENCH_EVENT_TYPES[type] ?? type : type;
 }
 
-function eventTypesLabel(types: readonly string[], locale?: CardLocale): string {
+export function eventTypesLabel(types: readonly string[], locale?: CardLocale): string {
   return types.map((type) => eventTypeLabel(type, locale)).join(", ");
 }
 
@@ -122,11 +122,6 @@ function createFitControl(onClick: (all: boolean) => void, config: ABCEmergencyM
 
       const hasPolicy = Boolean(config.fit_excluded_event_types?.length);
       const isFrench = french(locale);
-      const verb = config.auto_fit === false && config.default_zoom !== undefined
-        ? isFrench ? "Centrer" : "Centre"
-        : isFrench ? "Cadrer" : "Fit";
-      const localEntitiesLabel = isFrench ? "les entités locales" : "local entities";
-      const excludesLabel = isFrench ? "exclut" : "excludes";
       for (const all of hasPolicy ? [false, true] : [true]) {
         const button = leaflet().DomUtil.create("button", "fit-control-button", container) as HTMLButtonElement;
         button.type = "button";
@@ -143,7 +138,7 @@ function createFitControl(onClick: (all: boolean) => void, config: ABCEmergencyM
             : cardText(CARD_STRINGS.fit.local, locale);
         if (compact) button.classList.add("fit-control-compact");
         button.title = all ? cardText(CARD_STRINGS.fit.all, locale) :
-          `${verb} ${localEntitiesLabel}${isFrench ? "\u00a0:" : ":"} ${excludesLabel} ${eventTypesLabel(config.fit_excluded_event_types ?? [], locale)}`;
+          cardFormat(CARD_STRINGS.fit.localExplanation, locale, { eventTypes: eventTypesLabel(config.fit_excluded_event_types ?? [], locale) });
         button.setAttribute("aria-label", compact
           ? `Tout${isFrench ? "\u00a0:" : ":"} ${button.title}`
           : button.title);

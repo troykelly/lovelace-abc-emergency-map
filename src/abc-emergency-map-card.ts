@@ -28,7 +28,7 @@ import { mountHaRaster, type HaBasemapState } from "./ha-raster-layer";
 import { EntityMarkerManager, getAllEntities, getBadgeEntityIds, NativeGeoLocationSourceIndex } from "./entity-markers";
 import { NativeSourceSubscription } from "./native-source-subscription";
 import { ZoneManager, getAllZones } from "./zone-renderer";
-import { BoundsManager } from "./bounds-manager";
+import { BoundsManager, eventTypeLabel } from "./bounds-manager";
 import { participatesInLocalFit } from "./fit-policy";
 import { HistoryTrailManager } from "./history-trails";
 import { IncidentPolygonManager } from "./incident-polygons";
@@ -81,6 +81,7 @@ export class ABCEmergencyMapCard extends LitElement {
   @state() private _errorMessage?: string;
   private _lastErrorType?: ReturnType<typeof classifyCastError>;
   private _lastErrorWasCast = false;
+  private _lastErrorMessage?: string;
   /** Visible plain-text source status (#121). Stored as a string so equal text does not re-render. */
   @state() private _sourceStatusMessage?: string;
   /** Source health state behind the status line, for its icon (#121). */
@@ -313,7 +314,7 @@ export class ABCEmergencyMapCard extends LitElement {
             </div>`
           : ""}
         ${this._config.fit_excluded_event_types?.length
-          ? html`<div class="fit-control-explanation">${cardFormat(CARD_STRINGS.fit.localExplanation, this.hass?.locale, { eventTypes: this._config.fit_excluded_event_types.join(", ") })}</div>`
+          ? html`<div class="fit-control-explanation">${cardFormat(CARD_STRINGS.fit.localExplanation, this.hass?.locale, { eventTypes: this._config.fit_excluded_event_types.map((type) => eventTypeLabel(type, this.hass?.locale)).join(", ") })}</div>`
           : ""}
         ${this._renderHaBasemapWarning()}
         <!-- The live region stays; only a new or changed notice is announced. In Sections the title and the text share a line (#351). -->
@@ -876,12 +877,16 @@ export class ABCEmergencyMapCard extends LitElement {
       }
       if (localeChanged) {
         this._updateTileLayer(); // The basemap message follows the language; the layer stays.
-        this._zoneManager?.updateLocale(this.hass.locale);
+        this._zoneManager?.updateLocale?.(this.hass.locale);
         localizeLeafletZoom(this.shadowRoot, this.hass.locale);
         this._boundsManager?.updateLocale(this.hass.locale);
       }
-      if (localeChanged && this._loadingState === "error" && this._lastErrorType !== undefined && this._lastErrorWasCast) {
-        this._errorMessage = getCastErrorMessage(this._lastErrorType, this.hass.locale);
+      if (localeChanged && this._loadingState === "error") {
+        if (this._lastErrorWasCast && this._lastErrorType !== undefined) {
+          this._errorMessage = getCastErrorMessage(this._lastErrorType, this.hass.locale);
+        } else if (!this._lastErrorWasCast && this._errorMessage === this._lastErrorMessage && this._lastErrorMessage !== undefined) {
+          this._errorMessage = this._lastErrorMessage = cardText(CARD_STRINGS.errors.unknown, this.hass.locale);
+        }
       }
       if (stateChanged || localeChanged) {
         // Skip the redraw while hidden; a deferred refresh runs on show (#93).
@@ -1194,15 +1199,14 @@ export class ABCEmergencyMapCard extends LitElement {
         const errorType = classifyCastError(error);
         this._lastErrorWasCast = true;
         this._lastErrorType = errorType;
-        this._errorMessage = getCastErrorMessage(errorType, this.hass?.locale);
+        this._errorMessage = this._lastErrorMessage = getCastErrorMessage(errorType, this.hass?.locale);
         console.error(
           `ABC Emergency Map: Cast error type: ${errorType}`,
           error
         );
       } else {
         this._lastErrorWasCast = false;
-        this._lastErrorType = classifyCastError(error);
-        this._errorMessage = cardText(CARD_STRINGS.errors.unknown, this.hass?.locale);
+        this._errorMessage = this._lastErrorMessage = cardText(CARD_STRINGS.errors.unknown, this.hass?.locale);
       }
     }
   }

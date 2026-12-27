@@ -159,6 +159,24 @@ describe("ABCEmergencyMapCard French map loading announcement (#135)", () => {
     card.remove();
   });
 
+  it("updates the rendered generic error when HA changes locale", async () => {
+    await import("./abc-emergency-map-card");
+    const card = document.createElement("abc-emergency-map-card") as ABCEmergencyMapCard;
+    const internals = card as unknown as Internals & { _errorMessage: string; _lastErrorMessage: string };
+    const messages = await import("./card-strings");
+    (internals as unknown as { _errorMessage?: string })._errorMessage = messages.cardText(messages.CARD_STRINGS.errors.unknown, { language: "en" } as never);
+    (internals as unknown as { _lastErrorMessage: string })._lastErrorMessage = (internals as unknown as { _errorMessage: string })._errorMessage;
+    const updatedHass = { locale: { language: "fr" } };
+    const oldHass = { locale: { language: "en" } };
+    (card as unknown as { hass: unknown }).hass = updatedHass;
+    (internals as unknown as { _lastErrorMessage: string })._lastErrorMessage = (internals as unknown as { _errorMessage: string })._errorMessage;
+    (internals as unknown as { _loadingState: string })._loadingState = "error";
+    (internals as unknown as { updated(changed: Map<PropertyKey, unknown>): void }).updated(new Map([["hass", oldHass]]));
+    expect((internals as unknown as { _errorMessage: string })._errorMessage).toBe(messages.cardText(messages.CARD_STRINGS.errors.unknown, updatedHass.locale as never));
+    expect(internals._renderMapContent().values).toContain((internals as unknown as { _errorMessage: string })._errorMessage);
+    card.remove();
+  });
+
   it("formats the marker-count announcement after a locale change", async () => {
     const cardText = await import("./card-strings");
     const { cardFormat } = cardText;

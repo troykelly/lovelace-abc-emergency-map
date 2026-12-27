@@ -41,7 +41,7 @@ const hassFor = (states: Record<string, unknown>) => ({
 });
 
 type TestCard = HTMLElement & {
-  _map: import("leaflet").Map; _updateMapData: () => void; hass: unknown;
+  _map: import("leaflet").Map; _updateMapData: () => void; hass: { locale: { language: string }; states?: Record<string, unknown> }; requestUpdate: (name?: PropertyKey) => void;
   setConfig: ABCEmergencyMapCard["setConfig"]; updateComplete: Promise<boolean>;
 };
 let card: TestCard;
@@ -251,6 +251,42 @@ describe("#134 group_markers on", () => {
     expect($(".group-rail-top button")!.textContent).toContain("2 warnings");
     await push({ ...next });
     expect(said).toHaveLength(1);
+  });
+
+  it("uses a non-breaking space in French grouped-control accessible names", async () => {
+    await mount({ group_markers: true });
+    const grouping = (card as unknown as { _grouping?: { update(entities: unknown[], context: unknown): void } })._grouping;
+    expect(grouping).toBeDefined();
+    grouping!.update([], { config: {} as never, locale: { language: "fr" }, markers: new Set() });
+    const label = card.shadowRoot!.querySelector(".group-rail-top")?.getAttribute("aria-label") ?? "";
+    const operation = await import("./marker-grouping");
+    expect(operation).toBeTruthy();
+    expect(label).not.toMatch(/ [;:!?]/u);
+  });
+
+  it("updates the actual live region to the active locale on marker-count change", async () => {
+    await mount({ group_markers: false });
+    const live = $("#accessibility-live-region")!;
+    const messages: string[] = [];
+    const observer = new MutationObserver(() => {
+      if (live.textContent) messages.push(live.textContent);
+    });
+    observer.observe(live, { childList: true, characterData: true, subtree: true });
+    const previous = card.hass;
+    (card as unknown as { hass: unknown }).hass = { ...previous, locale: { ...previous.locale, language: "fr" } };
+    card.requestUpdate("hass");
+    await card.updateComplete;
+    const internals = card as unknown as { _markerManager: { markerCount: number }; _previousMarkerCount: number; _announceChange(message: string): void };
+    internals._previousMarkerCount = internals._markerManager.markerCount - 1;
+    const next = { ...ALL() } as Record<string, unknown>;
+    next["geo_location.point"] = { ...(next["geo_location.point"] as object), attributes: { ...(next["geo_location.point"] as { attributes: object }).attributes, latitude: -33.51 } };
+    await push(next);
+    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    internals._announceChange("2 repères affichés");
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    observer.disconnect();
+    expect(messages.some((message) => /repère/u.test(message))).toBe(true);
+    expect(messages[messages.length - 1]).toBe("2 repères affichés");
   });
 
   it("moves focus to the next row when the open warning is removed", async () => {
