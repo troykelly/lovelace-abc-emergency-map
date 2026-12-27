@@ -6,7 +6,7 @@ import type { LovelaceCardConfig } from "custom-card-helpers";
 
 /**
  * Supported tile provider identifiers.
- * - none: No remote basemap (default; incident overlays remain visible)
+ * - none: No remote basemap (default; incidents are drawn as configured)
  * - osm: OpenStreetMap (explicit legacy choice; subject to OSMF usage policy)
  * - cartodb: CARTO tiles (requires API key, light/dark variants available)
  * - mapbox: Mapbox tiles (requires API key)

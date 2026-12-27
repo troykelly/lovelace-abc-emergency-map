@@ -332,7 +332,7 @@ export class ABCEmergencyMapCard extends LitElement {
             ? html`<div class="ha-tile-loading" role="status">${french(this.hass?.locale) ? "Chargement du fond de carte…" : "Loading base map…"}</div>`
             : ""}
           ${this._basemapNeutral && !this._basemapMessage && this._loadingState === "ready"
-            ? html`<div class="basemap-neutral ${this._popupOpen ? "is-visually-hidden" : ""}" data-testid="basemap-neutral">${french(this.hass?.locale) ? "Aucun fond de carte · incidents seulement" : "No basemap · incidents only"}</div>`
+            ? html`<div class="basemap-neutral ${this._popupOpen ? "is-visually-hidden" : ""}" data-testid="basemap-neutral">${french(this.hass?.locale) ? "Aucun fond de carte" : "No basemap"}</div>`
             : ""}
           ${this._renderBadge()}
         </div>
@@ -385,7 +385,7 @@ export class ABCEmergencyMapCard extends LitElement {
     return html`<div class="ha-tile-error">
       <span role="status">${partial
         ? fr ? "Certaines tuiles du fond de carte n’ont pas pu être chargées." : "Some map tiles could not load."
-        : fr ? "Aucun fond de carte · incidents seulement. Les tuiles Home Assistant ne sont pas disponibles." : "No basemap · incidents only. Home Assistant tiles are unavailable."}</span>
+        : fr ? "Aucun fond de carte. Les tuiles Home Assistant ne sont pas disponibles." : "No basemap. Home Assistant tiles are unavailable."}</span>
       ${this._haBasemapRetry ? html`<button type="button" @click=${this._haBasemapRetry}>${fr ? "Réessayer" : "Retry tiles"}</button>` : ""}
     </div>`;
   }
@@ -1345,11 +1345,14 @@ export class ABCEmergencyMapCard extends LitElement {
     this._currentTileConfig = tileConfig;
   }
 
-  /** Text for a basemap that is not shown. It never contains a URL or a key. */
+  /**
+   * Text for a basemap that is not shown. It never contains a URL or a key. It says
+   * nothing about incidents: settings, zoom or a failed source can hide them (#351).
+   */
   private _basemapProblem(issue?: TileProviderConfig["issue"]): string {
     return french(this.hass?.locale)
-      ? `Les incidents restent affichés. ${this._basemapCause(true, issue)} la configuration de la\u00a0carte.`
-      : `Incidents are still shown. ${this._basemapCause(false, issue)} card settings.`;
+      ? `Cela ne concerne que le fond de carte. ${this._basemapCause(true, issue)} la configuration de la\u00a0carte.`
+      : `This affects only the background map. ${this._basemapCause(false, issue)} card settings.`;
   }
 
   /** What is wrong and what to do, up to the name of the place to do it. */
@@ -1752,7 +1755,8 @@ export class ABCEmergencyMapCard extends LitElement {
       const newCount = this._markerManager.markerCount;
       if (newCount !== this._previousMarkerCount) {
         this._previousMarkerCount = newCount;
-        if (newCount > 0) {
+        // Markers hidden by marker_min_zoom are not displayed (#351).
+        if (newCount > 0 && this._previousMarkersVisible) {
           const isFrench = french(this.hass.locale);
           const plural = newCount === 1 ? "marker" : "markers";
           this._announceChange(isFrench
