@@ -309,7 +309,8 @@ describe("browser contract: grouped warning symbols (#340, #347)", () => {
 
   it.each(["en", "fr"] as const)("draws the Information rail symbol without a font glyph (%s)", async (language) => {
     const minor = ROW["geo_location.minor"];
-    await open({ states: { [minor.entity_id]: minor }, width: 390, language, dark: language === "en", config: { group_markers: true } });
+    await open({ states: { [minor.entity_id]: minor }, width: 390, language, dark: language === "en",
+      config: { group_markers: true, auto_fit: false, default_zoom: 10 }, view: [minor.attributes.latitude, minor.attributes.longitude, 10] });
     const rail = await page.evaluate(() => {
       const root = document.querySelector("abc-emergency-map-card")!.shadowRoot!;
       const button = root.querySelector<HTMLButtonElement>(".group-rail-top button[data-level='minor']")!;
