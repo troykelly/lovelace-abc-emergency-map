@@ -1095,33 +1095,6 @@ function t(t,e,i,n){var o,s=arguments.length,r=s<3?e:null===n?n=Object.getOwnPro
     margin-top: 10px;
   }
 
-  /* Keep localized controls inside the map when a narrow card leaves little room. */
-  @media (max-width: 420px) {
-    .fit-control {
-      max-width: min(44vw, 176px);
-    }
-
-    .fit-control-button {
-      box-sizing: border-box;
-      max-width: 100%;
-      min-width: 0;
-      white-space: normal;
-      text-align: center;
-      overflow-wrap: anywhere;
-    }
-
-    .fit-control-button.fit-control-compact {
-      min-width: 44px;
-      white-space: nowrap;
-    }
-
-    .fit-control-status:not([hidden]) {
-      box-sizing: border-box;
-      max-width: 100%;
-      overflow-wrap: anywhere;
-    }
-  }
-
   .fit-control-button {
     display: flex;
     align-items: center;
@@ -1153,6 +1126,33 @@ function t(t,e,i,n){var o,s=arguments.length,r=s<3?e:null===n?n=Object.getOwnPro
     line-height: 1.3;
     background: var(--card-background-color, white);
     color: var(--primary-text-color, #333);
+  }
+
+  /* Keep localized controls inside the map when a narrow card leaves little room. */
+  @container (max-width: 420px) {
+    .fit-control {
+      max-width: min(44cqw, 176px);
+    }
+
+    .fit-control-button {
+      box-sizing: border-box;
+      max-width: 100%;
+      min-width: 0;
+      white-space: normal;
+      text-align: center;
+      overflow-wrap: anywhere;
+    }
+
+    .fit-control-button.fit-control-compact {
+      min-width: 44px;
+      white-space: nowrap;
+    }
+
+    .fit-control-status:not([hidden]) {
+      box-sizing: border-box;
+      max-width: 100%;
+      overflow-wrap: anywhere;
+    }
   }
 
   .fit-control-button:disabled {
