@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [1.4.0] - 2026-12-24
 
-**Before you update:** if you use `tile_provider: cartodb`, get a [free CARTO key](https://carto.com/basemaps/apikey/) or choose another provider; without a key there is no CARTO basemap, but incidents stay visible.
+**Before you update:** if you use `tile_provider: cartodb`, get a [free CARTO key](https://carto.com/basemaps/apikey/) or choose another provider; without a key there is no CARTO basemap.
 
 ### Changed
 
