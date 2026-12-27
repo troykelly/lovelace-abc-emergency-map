@@ -41,6 +41,7 @@ interface Options {
   width?: number;
   layout?: string;
   height?: number;
+  view?: [latitude: number, longitude: number, zoom: number];
 }
 
 let server: Server;
@@ -48,6 +49,7 @@ let origin: string;
 let browser: Browser;
 let page: Page;
 let external: string[];
+type MapCard = HTMLElement & { _map: import("leaflet").Map };
 
 beforeAll(async () => {
   const executablePath = process.env.CHROME_PATH;
@@ -85,7 +87,7 @@ afterEach(async () => {
   expect(external).toEqual([]);
 });
 
-async function open({ states = ROW, config = {}, language = "en", dark = false, width = 480, layout, height }: Options = {}): Promise<void> {
+async function open({ states = ROW, config = {}, language = "en", dark = false, width = 480, layout, height, view }: Options = {}): Promise<void> {
   await page.setViewport({ width, height: 900 });
   await page.goto(`${origin}/`, { waitUntil: "load" });
   await page.evaluate((states, config, language, dark, layout, height) => {
@@ -102,17 +104,25 @@ async function open({ states = ROW, config = {}, language = "en", dark = false, 
     document.body.append(style, frame);
     card.hass = { states, language, locale: { language }, connection: { subscribeEvents: async () => () => {}, subscribeMessage: async () => () => {} } };
   }, states, config, language, dark, layout, height);
-  await page.waitForFunction((count, grouped) => {
+  const settlePositions = (fixedView: boolean) => page.waitForFunction((count, grouped, fixedView) => {
     const root = document.querySelector("abc-emergency-map-card")!.shadowRoot!;
     const w = window as unknown as { __at?: { key: string; since: number } };
     const icons = [...root.querySelectorAll(grouped ? ".group-spot.group-warning" : ".leaflet-marker-icon.entity-marker")];
     const key = icons.map((icon) => { const r = icon.getBoundingClientRect(); return `${Math.round(r.x)},${Math.round(r.y)}`; }).join();
-    if (!grouped && icons.length !== count || w.__at?.key !== key) {
+    if (((!grouped || fixedView) && icons.length !== count) || w.__at?.key !== key) {
       w.__at = { key, since: performance.now() };
       return false;
     }
     return performance.now() - w.__at.since > 500;
-  }, { timeout: 20000, polling: 100 }, Object.keys(states).length, config.group_markers === true);
+  }, { timeout: 20000, polling: 100 }, Object.keys(states).length, config.group_markers === true, fixedView);
+  await settlePositions(false);
+  if (view) {
+    await page.evaluate(([lat, lng, zoom]) => {
+      const card = document.querySelector("abc-emergency-map-card") as unknown as MapCard;
+      card._map.setView([lat, lng], zoom, { animate: false });
+    }, view);
+    await settlePositions(true);
+  }
 }
 
 const forceColours = async () => (await page.createCDPSession()).send("Emulation.setEmulatedMedia", { features: [{ name: "forced-colors", value: "active" }] });
@@ -241,57 +251,60 @@ describe("browser contract: the level symbol in words (#340)", () => {
 });
 
 describe("browser contract: grouped warning symbols (#340, #347)", () => {
-  const grouped = Object.fromEntries(LEVELS.map((level, index) => {
+  const orderedLevels = ["extreme", "severe", "moderate", "minor", "unknown"] as const;
+  const pixelRow = (offsets: number[]) => Object.fromEntries(orderedLevels.map((level, index) => {
     const id = `geo_location.${level}`;
-    return [id, entity(id, -33, 150 + index * 0.0001, { alert_level: level === "unknown" ? "critical" : level, friendly_name: `Fixture ${level}-${index}` })];
+    // At zoom 10, Web Mercator spans 256 * 2**10 pixels across 360° of longitude.
+    return [id, entity(id, -33, 150 + offsets[index] * 360 / (256 * 2 ** 10), {
+      alert_level: level === "unknown" ? "critical" : level, friendly_name: `Fixture ${level}`,
+    })];
   }));
 
-  it.each(["en", "fr"] as const)("shows every separated level in true grouped mode and matching key (%s)", async (language) => {
-    await open({ states: grouped, config: { group_markers: true, default_zoom: 10 }, language });
-    await page.evaluate(() => {
-      const card = document.querySelector("abc-emergency-map-card") as unknown as { _map: { setView(center: [number, number], zoom: number, options: object): void } };
-      card._map.setView([-33, 150], 10, { animate: false });
-    });
-    await page.waitForFunction(() => document.querySelector("abc-emergency-map-card")!.shadowRoot!.querySelectorAll(".group-spot.group-warning").length >= 1);
-    const report = await page.evaluate(() => {
-      const root = document.querySelector("abc-emergency-map-card")!.shadowRoot!;
+  const getSpots = () => page.evaluate(() => {
+    const root = document.querySelector("abc-emergency-map-card")!.shadowRoot!;
+    return [...root.querySelectorAll<HTMLElement>(".group-spot.group-warning")].map((spot) => {
+      const { x, y, width, height } = spot.getBoundingClientRect();
+      const svg = spot.querySelector("svg");
+      const disc = getComputedStyle(spot, "::after");
       return {
-        rails: root.querySelectorAll(".group-rail-top button").length,
-        regions: root.querySelectorAll(".group-rail").length,
-        targets: root.querySelectorAll("button.group-target").length,
-        spots: [...root.querySelectorAll<HTMLElement>(".group-spot.group-warning")].map((spot) => ({ level: spot.dataset.level, glyph: spot.querySelector("svg")?.dataset.level, rect: (() => { const r = spot.getBoundingClientRect(); return { x: r.left, y: r.top, width: r.width, height: r.height }; })(), fill: spot.style.getPropertyValue("--group-fill"), ink: spot.style.getPropertyValue("--group-ink"), edge: spot.style.getPropertyValue("--group-edge") })),
-        key: [...root.querySelectorAll<SVGSVGElement>(".level-legend svg")].map((svg) => svg.dataset.level),
-        keyboard: [...root.querySelectorAll<HTMLButtonElement>("button.group-target")].every((button) => button.getAttribute("type") === "button" && button.tabIndex === 0 && button.getAttribute("aria-label") !== null),
+        level: spot.dataset.level, glyph: svg?.dataset.level, glyphWidth: svg?.getBoundingClientRect().width,
+        x: x + width / 2, y: y + height / 2, width, height,
+        ink: svg && getComputedStyle(svg.querySelector("path")!).fill,
+        fill: disc.backgroundColor, discDisplay: disc.display,
       };
-    });
-    expect(report.rails).toBe(4);
-    expect(report.regions).toBe(2);
-    expect(report.targets).toBe(1);
-    expect(report.spots).toHaveLength(1);
-    expect(report.spots[0].level).toBe("extreme");
-    expect(report.spots.every((spot) => spot.level === spot.glyph)).toBe(true);
-    for (let i = 0; i < report.spots.length; i++) {
-      for (let j = i + 1; j < report.spots.length; j++) {
-        const a = report.spots[i].rect, b = report.spots[j].rect;
-        expect(Math.max(Math.abs((a.x + a.width / 2) - (b.x + b.width / 2)), Math.abs((a.y + a.height / 2) - (b.y + b.height / 2)))).toBeGreaterThanOrEqual(24);
-      }
+    }).sort((a, b) => a.x - b.x);
+  });
+
+  it.each(["en", "fr"] as const)("paints five separated grouped glyphs with readable contrast (%s)", async (language) => {
+    await open({ states: pixelRow([0, 35, 70, 105, 140]), config: { group_markers: true, auto_fit: false, default_zoom: 10 }, language, view: [-33, 150, 10] });
+    const spots = await getSpots();
+    expect(spots.map((spot) => spot.glyph)).toEqual(orderedLevels);
+    expect(spots.map((spot) => spot.x - spots[0].x)).toEqual([0, 35, 70, 105, 140]);
+    expect(new Set(spots.map((spot) => spot.y)).size).toBe(1);
+    for (const spot of spots) {
+      expect(spot).toMatchObject({ glyph: spot.level, width: 24, height: 24, glyphWidth: 14 });
+      expect(spot.discDisplay).not.toBe("none");
+      expect(contrast(spot.ink!, spot.fill), spot.level).toBeGreaterThanOrEqual(3);
     }
-    expect(report.spots.every((spot) => spot.ink && spot.fill && spot.edge && contrast(spot.ink, spot.fill) >= 3)).toBe(true);
-    expect(report.key).toEqual(["extreme", "severe", "moderate", "minor", "unknown"]);
-    expect(report.keyboard).toBe(true);
-    await page.evaluate(() => document.querySelector("abc-emergency-map-card")!.shadowRoot!.querySelector<HTMLButtonElement>("button.group-target")!.click());
-    const list = await page.evaluate(() => {
-      const root = document.querySelector("abc-emergency-map-card")!.shadowRoot!;
+    for (let i = 0; i < spots.length; i++) {
+      for (const next of spots.slice(i + 1)) expect(next.x - spots[i].x).toBeGreaterThanOrEqual(24);
+    }
+    const report = await page.evaluate(() => {
+      const card = document.querySelector("abc-emergency-map-card") as unknown as MapCard;
+      const root = card.shadowRoot!;
       return {
-        count: root.querySelectorAll(".group-panel .group-row").length,
-        text: root.querySelector(".group-panel")?.textContent ?? "",
-        aria: root.querySelector("button.group-target")?.getAttribute("aria-label") ?? "",
+        zoom: card._map.getZoom(),
+        labels: [...root.querySelectorAll<HTMLButtonElement>("button.group-target")]
+          .filter((button) => button.tabIndex === 0).map((button) => button.getAttribute("aria-label")),
+        key: [...root.querySelectorAll<SVGSVGElement>(".level-legend svg")].map((svg) => svg.dataset.level),
       };
     });
-    expect(list.count).toBe(5);
-    for (const level of LEVELS) expect(list.text.toLowerCase()).toContain(NAMES[language][level].toLowerCase());
-    expect(list.aria).toContain(language === "en" ? "5 nearby items" : "5 éléments proches");
-    expect(list.aria).toContain(NAMES[language].extreme);
+    expect(report.zoom).toBe(10);
+    expect(report.labels).toHaveLength(5);
+    for (const level of orderedLevels) {
+      expect(report.labels.some((label) => label?.includes(`Fixture ${level}`) && label.includes(NAMES[language][level]))).toBe(true);
+    }
+    expect(report.key).toEqual(orderedLevels);
   });
 
   it.each(["en", "fr"] as const)("keeps dense grouped targets distinct and visible in dark theme (%s)", async (language) => {
@@ -322,6 +335,66 @@ describe("browser contract: grouped warning symbols (#340, #347)", () => {
     expect(report.bounds.every((box) => box.width === 24 && box.height === 24)).toBe(true);
     expect(report.edges.every((edge) => edge !== "rgba(0, 0, 0, 0)")).toBe(true);
     expect(report.key).toEqual(["extreme", "severe", "moderate", "minor", "unknown"]);
+  });
+
+  it("keeps every 24px hit spot and accessible detail through a transitive overlap chain", async () => {
+    const offsets = [0, 19, 39, 59, 78];
+    const states = pixelRow(offsets);
+    await open({ states, config: { group_markers: true, auto_fit: false, default_zoom: 10 }, view: [-33, 150, 10] });
+    const spots = await getSpots();
+    expect(spots.map((spot) => spot.level)).toEqual(orderedLevels);
+    expect(spots.map((spot) => spot.glyph ?? null)).toEqual(["extreme", null, "moderate", null, "unknown"]);
+    expect(spots.map((spot) => spot.x - spots[0].x)).toEqual(offsets);
+    expect(new Set(spots.map((spot) => spot.y)).size).toBe(1);
+    for (const spot of spots) {
+      expect(spot).toMatchObject({ width: 24, height: 24 });
+      expect(spot.discDisplay === "none").toBe(!spot.glyph);
+    }
+
+    const target = await page.evaluate((coords) => {
+      const card = document.querySelector("abc-emergency-map-card") as unknown as MapCard;
+      const root = card.shadowRoot!;
+      const buttons = [...root.querySelectorAll<HTMLButtonElement>("button.group-target")];
+      const mapRect = card._map.getContainer().getBoundingClientRect();
+      return {
+        zoom: card._map.getZoom(), count: buttons.length, tabIndex: buttons[0].tabIndex,
+        label: buttons[0].getAttribute("aria-label"),
+        points: coords.map(({ latitude, longitude }) => {
+          const point = card._map.latLngToContainerPoint([latitude, longitude]);
+          return { x: mapRect.x + point.x, y: mapRect.y + point.y };
+        }),
+      };
+    }, Object.values(states).map((state) => state.attributes));
+    expect(target).toMatchObject({ zoom: 10, count: 1, tabIndex: 0 });
+    expect(target.label).toContain("5 nearby items");
+    for (const [index, spot] of spots.entries()) {
+      expect(Math.abs(spot.x - target.points[index].x)).toBeLessThanOrEqual(1);
+      expect(Math.abs(spot.y - target.points[index].y)).toBeLessThanOrEqual(1);
+      const level = orderedLevels[index];
+      expect(target.label).toContain(`Fixture ${level}`);
+      expect(target.label).toContain(NAMES.en[level]);
+    }
+    const assertDetails = async () => {
+      const details = await page.evaluate(() => {
+        const root = document.querySelector("abc-emergency-map-card")!.shadowRoot!;
+        const panel = root.querySelector(".group-panel")!;
+        const rows = [...panel.querySelectorAll<HTMLButtonElement>("ul > li > button.group-row")];
+        return { role: panel.getAttribute("role"), label: panel.getAttribute("aria-label"),
+          focus: root.activeElement === rows[0], rows: rows.map((row) => ({ text: row.textContent, tabIndex: row.tabIndex })) };
+      });
+      expect(details).toMatchObject({ role: "group", label: "5 nearby items", focus: true });
+      expect(details.rows).toHaveLength(5);
+      for (const level of orderedLevels) {
+        expect(details.rows.some(({ text, tabIndex }) => tabIndex === 0 && text?.includes(`Fixture ${level}`) && text.includes(NAMES.en[level]))).toBe(true);
+      }
+    };
+    // Click in the exposed part of a suppressed spot, outside both neighbouring hit boxes.
+    await page.mouse.click(spots[3].x, spots[3].y);
+    await assertDetails();
+    await page.keyboard.press("Escape");
+    expect(await page.evaluate(() => document.querySelector("abc-emergency-map-card")!.shadowRoot!.activeElement?.matches("button.group-target"))).toBe(true);
+    await page.keyboard.press("Enter");
+    await assertDetails();
   });
 });
 

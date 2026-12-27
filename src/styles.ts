@@ -354,6 +354,10 @@ export const styles = css`
     pointer-events: none;
   }
 
+  .group-spot.group-glyph-suppressed::after {
+    display: none;
+  }
+
   .group-spot.group-person::after {
     inset: 3px;
     border-radius: 2px;

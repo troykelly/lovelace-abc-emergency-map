@@ -290,7 +290,7 @@ If `updated` is missing, has no explicit zone or is not valid, the row shows `Up
 
 Set `group_markers: true` to keep warnings and people reachable when they share a point (default `false`).
 
-Grouped warning targets use the same warning colours as ordinary pins, plus a visible non-colour symbol for each level. Dense groups retain one 24px target at each true point. Dark and light themes use a contrasting edge; grouped mode does not remove the keyboard controls or the warning-level key.
+Grouped warning targets use the same warning colours and level symbols as ordinary pins. If symbols directly overlap, the highest known warning level takes priority. Each place keeps its 24px hit area, and activating any hit area in a group opens the full list of places and levels. Dark and light themes use a contrasting edge; grouped mode does not remove the keyboard controls or the warning-level key.
 
 - A control above the map names each warning location. It shows the number of warnings and the highest known level as text. An unknown level never counts as a level.
 - Each person or device has its own control below the map. It is not counted as a warning.

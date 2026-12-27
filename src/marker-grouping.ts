@@ -497,40 +497,38 @@ export class MarkerGrouping {
       entry.marker.setLatLng(centre);
       const icon = entry.button.parentElement?.parentElement;
       if (icon) Object.assign(icon.style, { width: `${width}px`, height: `${height}px`, marginLeft: `${-width / 2}px`, marginTop: `${-height / 2}px` });
-      // One 24px hit spot at each true position, so merged targets do not cover
-      // the map between their points. Overlapping warning glyphs share the
-      // highest-known level glyph; the button still names every item.
+      // Keep every 24px hit spot at its true position. Suppress only glyphs
+      // with a direct overlap against a higher-ranked glyph, not whole clusters.
       const visiblePlaces = places.map((place) => ({ place, point: map.latLngToContainerPoint([place.lat, place.lng]) }));
-      const glyphClusters = clusterTargets(visiblePlaces.filter(({ place }) => place.warning).map(({ place, point }) => ({ key: place.key, x: point.x, y: point.y })));
-      const glyphWinners = new Map<string, string>();
-      for (const glyphCluster of glyphClusters) {
-        const members = glyphCluster.keys.map((key) => places.find((place) => place.key === key)!);
-        const winner = [...members].sort((a, b) => {
-          const highestA = highestKnownLevel(a.items);
-          const highestB = highestKnownLevel(b.items);
-          return levelRank(highestB ?? "unknown") - levelRank(highestA ?? "unknown") || a.key.localeCompare(b.key);
-        })[0];
-        for (const member of members) glyphWinners.set(member.key, winner.key);
+      const warnings = visiblePlaces.filter(({ place }) => place.warning)
+        .map((candidate) => ({ ...candidate, rank: levelRank(candidate.place.items[0].level) }))
+        .sort((a, b) => b.rank - a.rank || a.place.key.localeCompare(b.place.key));
+      const suppressedGlyphs = new Set<string>();
+      const visibleGlyphs: typeof warnings = [];
+      for (const candidate of warnings) {
+        const overlapsWinner = visibleGlyphs.some(({ point }) =>
+          Math.abs(point.x - candidate.point.x) < TARGET_SIZE && Math.abs(point.y - candidate.point.y) < TARGET_SIZE);
+        if (overlapsWinner) suppressedGlyphs.add(candidate.place.key);
+        else visibleGlyphs.push(candidate);
       }
-      entry.button.replaceChildren(...visiblePlaces.flatMap(({ place, point }) => {
-        const winner = glyphWinners.get(place.key);
-        if (place.warning && winner !== place.key) return [];
+      entry.button.replaceChildren(...visiblePlaces.map(({ place, point }) => {
         const spot = document.createElement("span");
         spot.className = `group-spot ${place.warning ? "group-warning" : "group-person"}`;
         spot.dataset.glyph = place.key;
         spot.style.left = `${point.x - cluster.left}px`;
         spot.style.top = `${point.y - cluster.top}px`;
         if (place.warning) {
-           const level = highestKnownLevel(place.items) ?? place.items[0].level;
-           const fill = getSeverityColor(level, this._context.config);
+          const level = highestKnownLevel(place.items) ?? place.items[0].level;
+          spot.dataset.level = this._symbolLevel(level);
+          const fill = getSeverityColor(level, this._context.config);
           const ink = this._symbolInk(fill);
           spot.style.setProperty("--group-fill", fill);
           spot.style.setProperty("--group-ink", ink);
           spot.style.setProperty("--group-edge", ink);
-           spot.dataset.level = this._symbolLevel(level);
-           spot.appendChild(createLevelSymbol(level, 14));
+          if (suppressedGlyphs.has(place.key)) spot.classList.add("group-glyph-suppressed");
+          else spot.appendChild(createLevelSymbol(level, 14));
         }
-        return [spot];
+        return spot;
       }));
       const identical = places.every((p) => p.lat === places[0].lat && p.lng === places[0].lng);
       const what = places.length === 1 ? "" : identical

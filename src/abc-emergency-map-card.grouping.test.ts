@@ -126,7 +126,7 @@ describe("#134 group_markers on", () => {
     expect($$(".entity-marker")).toHaveLength(0);
   });
 
-  it("shows one glyph per warning place when targets overlap (#340 #347 review)", async () => {
+  it("shows only the highest glyph at a shared point (#340 #347 review)", async () => {
     const dense = Object.fromEntries(["extreme", "severe", "moderate", "minor", "unknown"].map((level) => {
       const id = `geo_location.${level}`;
       return [id, entity(id, -33.5, 150.5, { alert_level: level === "unknown" ? "unset" : level })];
@@ -136,7 +136,8 @@ describe("#134 group_markers on", () => {
     await settle();
     await push(dense);
     expect($$("button.group-target")).toHaveLength(1);
-    expect(warningGlyphs()).toEqual([["extreme", "extreme"]]);
+    expect($$(".group-spot.group-warning")).toHaveLength(1);
+    expect(warningGlyphs().filter(([, glyph]) => glyph !== undefined)).toEqual([["extreme", "extreme"]]);
     expect($("button.group-target")!.getAttribute("aria-label")).toContain("5 warnings");
     expect($("button.group-target")!.getAttribute("aria-label")).toContain("Emergency Warning");
     expect($(".group-rail-top button")!.textContent).toContain("5 warnings");
@@ -151,10 +152,30 @@ describe("#134 group_markers on", () => {
     expect(rowsText).toContain("Unknown");
   });
 
+  it("keeps every target interactive in a transitive glyph overlap chain", async () => {
+    const offsets = [0, 19, 39, 59, 78];
+    const chain = Object.fromEntries(["extreme", "severe", "moderate", "minor", "unknown"].map((level, index) => {
+      const id = `geo_location.${level}`;
+      return [id, entity(id, -33.5, 150 + offsets[index] * 360 / (256 * 2 ** 10), { alert_level: level === "unknown" ? "critical" : level, friendly_name: `Chain ${level}` })];
+    }));
+    await mount({ group_markers: true, default_zoom: 10 }, chain);
+    card._map.setView([-33.5, 150], 10, { animate: false });
+    await settle();
+    expect($$("button.group-target")).toHaveLength(1);
+    const spots = $$(".group-spot.group-warning");
+    expect(spots).toHaveLength(5);
+    expect(spots.filter((spot) => !!spot.querySelector("svg")).map((spot) => spot.dataset.level)).toEqual(["extreme", "moderate", "unknown"]);
+    spots[4].click();
+    expect(rows()).toHaveLength(5);
+    expect($$(".group-panel .group-row").map((row) => row.textContent).join(" ")).toContain("Chain unknown");
+    expect($("button.group-target")!.getAttribute("aria-label")).toContain("Chain extreme");
+    expect($("button.group-target")!.getAttribute("aria-label")).toContain("Chain unknown");
+  });
+
   it("keeps isolated level glyphs beside close targets and matches the key in both locales", async () => {
     const separate = Object.fromEntries(["extreme", "severe", "moderate", "minor", "unknown"].map((level, index) => {
       const id = `geo_location.${level}`;
-      return [id, entity(id, -33.5, 149.999 + index * 0.0005, { alert_level: level === "unknown" ? "unset" : level, friendly_name: `Fixture ${level}` })];
+      return [id, entity(id, -33.5, 149.9 + index * 0.05, { alert_level: level === "unknown" ? "unset" : level, friendly_name: `Fixture ${level}` })];
     }));
     for (const language of ["en", "fr"] as const) {
       await mount({ group_markers: true, show_legend: true, default_zoom: 10 }, separate);
@@ -169,9 +190,8 @@ describe("#134 group_markers on", () => {
       }
       card._map.setView([-33.5, 150], 10, { animate: false });
       await settle();
-      expect($$("button.group-target").length).toBeGreaterThan(0);
-      expect(warningGlyphs().map(([level]) => level)).toContain("extreme");
-      expect(warningGlyphs().every(([level, glyph]) => level === glyph)).toBe(true);
+      expect($$("button.group-target")).toHaveLength(5);
+      expect(warningGlyphs()).toEqual(["extreme", "severe", "moderate", "minor", "unknown"].map((level) => [level, level]));
       expect($$(".group-rail-top button").map((button) => button.style.getPropertyValue("--group-glyph").replaceAll('"', ""))).toEqual(["▲", "◆", "!", "ⓘ", "?"]);
       expect($$(".level-legend svg").map((svg) => svg.dataset.level)).toEqual(["extreme", "severe", "moderate", "minor", "unknown"]);
       card.remove();
