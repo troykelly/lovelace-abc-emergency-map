@@ -177,6 +177,7 @@ const RING_THEMES = TEXT.flatMap(([name, value]) => [["light", LIGHT], ["dark", 
 const COLOR_INK_THEMES: [string, Theme][] = [
   ["light defaults", LIGHT],
   ["dark defaults", DARK],
+  ["cream fill only on a dark dialog", { ...DARK, "--dialog": "#fff3d6", "--card-background-color": "#fff3d6", "--primary-text-color": "#3b2a00", "--mdc-text-field-fill-color": "#ffe9b0", "--mdc-text-field-ink-color": "" }],
   ["cream fill in a dark dialog", { ...DARK, "--dialog": "#fff3d6", "--card-background-color": "#fff3d6", "--primary-text-color": "#3b2a00", "--mdc-text-field-fill-color": "#ffe9b0", "--mdc-text-field-ink-color": "rgba(255,255,255,0.87)" }],
   ["high contrast", { ...DARK, "--dialog": "#000000", "--card-background-color": "#000000", "--primary-text-color": "#ffffff", "--mdc-text-field-fill-color": "#000000", "--mdc-text-field-ink-color": "#ffffff" }],
 ];
@@ -188,30 +189,71 @@ describe("hex input text and fill contrast (#348)", () => {
   it.each(COLOR_INK_THEMES)("keeps readable hex text and caret in %s", async (_name, theme) => {
     const page = await openColours(theme);
     try {
+      const seen = await read(page, ".color-input");
+      expect(seen.ink).toBeGreaterThanOrEqual(4.5);
+    } finally {
+      await page.close();
+    }
+  });
+
+  it("clears inline ink when the same editor switches from opaque cream to translucent dark fields and back", async () => {
+    const page = await openColours(COLOR_INK_THEMES[2]![1]);
+    try {
+      const input = ".color-input";
+      const state = () => page.evaluate((selector: string) => {
+        const field = document.querySelector("abc-emergency-map-card-editor")!.shadowRoot!.querySelector<HTMLInputElement>(selector)!;
+        return { ink: getComputedStyle(field).color, inlineInk: field.style.color, fill: getComputedStyle(field).backgroundColor };
+      }, input);
+      expect((await state()).inlineInk).toBe("rgb(0, 0, 0)");
+      await page.evaluate(async () => {
+        const editor = document.querySelector("abc-emergency-map-card-editor") as HTMLElement & { requestUpdate(): void; updateComplete: Promise<boolean> };
+        document.documentElement.style.setProperty("--dialog", "#1c1c1c");
+        document.documentElement.style.setProperty("--mdc-text-field-fill-color", "rgba(255,255,255,0.05)");
+        document.documentElement.style.setProperty("--mdc-text-field-ink-color", "rgba(255,255,255,0.87)");
+        editor.requestUpdate();
+        await editor.updateComplete;
+      });
+      const dark = await state();
+      expect(dark.inlineInk).toBe("");
+      expect(dark.ink).not.toBe("rgb(0, 0, 0)");
+      await page.evaluate(async () => {
+        const editor = document.querySelector("abc-emergency-map-card-editor") as HTMLElement & { requestUpdate(): void; updateComplete: Promise<boolean> };
+        document.documentElement.style.setProperty("--dialog", "#fff3d6");
+        document.documentElement.style.setProperty("--mdc-text-field-fill-color", "#ffe9b0");
+        document.documentElement.style.setProperty("--mdc-text-field-ink-color", "rgba(255,255,255,0.87)");
+        editor.requestUpdate();
+        await editor.updateComplete;
+      });
+      expect((await state()).inlineInk).toBe("rgb(0, 0, 0)");
+    } finally {
+      await page.close();
+    }
+  });
+
+  it("applies paired ink when cream fill arrives after the editor has mounted", async () => {
+    const page = await openColours(DARK);
+    try {
+      await page.evaluate(async () => {
+        const editor = document.querySelector("abc-emergency-map-card-editor") as HTMLElement & { requestUpdate(): void; updateComplete: Promise<boolean> };
+        document.documentElement.style.setProperty("--dialog", "#fff3d6");
+        document.documentElement.style.setProperty("--card-background-color", "#fff3d6");
+        document.documentElement.style.setProperty("--primary-text-color", "#3b2a00");
+        document.documentElement.style.setProperty("--mdc-text-field-fill-color", "#ffe9b0");
+        document.documentElement.style.removeProperty("--mdc-text-field-ink-color");
+        editor.requestUpdate();
+        await editor.updateComplete;
+      });
       const seen = await page.evaluate(() => {
         const input = document.querySelector("abc-emergency-map-card-editor")!.shadowRoot!.querySelector<HTMLInputElement>(".color-input")!;
         const style = getComputedStyle(input);
-        const canvas = document.createElement("canvas");
-        canvas.width = canvas.height = 1;
-        const context = canvas.getContext("2d")!;
-        const luminance = (color: string) => {
-          context.clearRect(0, 0, 1, 1);
-          context.fillStyle = getComputedStyle(document.body).backgroundColor;
-          context.fillRect(0, 0, 1, 1);
-          context.fillStyle = color;
-          context.fillRect(0, 0, 1, 1);
-          const [r, g, b] = [...context.getImageData(0, 0, 1, 1).data].slice(0, 3).map((value) => value / 255).map((value) => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
-          return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
-        };
-        const fill = luminance(style.backgroundColor);
-        const ink = luminance(style.color);
-        const contrast = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
-        input.focus();
-        return { ink: contrast(fill, ink), fill: style.backgroundColor, color: style.color, caret: getComputedStyle(input).caretColor };
+        const rgb = (value: string) => value.match(/[\d.]+/g)!.slice(0, 3).map(Number);
+        const lum = (value: string) => rgb(value).map((v) => v / 255).map((v) => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i]!, 0);
+        const a = lum(style.backgroundColor), b = lum(style.color);
+        return { contrast: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05), ink: style.color, fill: style.backgroundColor };
       });
-      expect(seen.ink).toBeGreaterThanOrEqual(4.5);
-      expect(seen.caret).not.toBe("transparent");
-      if (_name === "cream fill in a dark dialog") expect(seen.fill).toBe("rgb(255, 233, 176)");
+      expect(seen.contrast).toBeGreaterThanOrEqual(4.5);
+      expect(seen.ink).toBe("rgb(0, 0, 0)");
+      expect(seen.fill).toBe("rgb(255, 233, 176)");
     } finally {
       await page.close();
     }

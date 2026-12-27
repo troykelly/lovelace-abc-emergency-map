@@ -32,7 +32,7 @@ function stubMotion(): void {
     removeEventListener(type: string, listener: EventListenerOrEventListenerObject | null) { if (type === "change" && listener) listeners.delete(listener as (event: MediaQueryListEvent) => void); },
     addListener(listener) { listeners.add(listener as (event: MediaQueryListEvent) => void); },
     removeListener(listener) { listeners.delete(listener as (event: MediaQueryListEvent) => void); },
-    dispatchEvent(event) { for (const listener of listeners) listener(event as MediaQueryListEvent); return true; },
+    dispatchEvent(event) { for (const listener of listeners) listener(event as MediaQueryListEvent); this.onchange?.call(this, event as MediaQueryListEvent); return true; },
   } as MediaQueryList;
   vi.spyOn(window, "matchMedia").mockImplementation((query: string) =>
     query.includes("reduced-motion") ? motionQuery : original(query));
@@ -96,15 +96,20 @@ describe("card map movement and reduced motion (#348)", () => {
 
   it("stops a pan already in progress when reduced motion turns on", async () => {
     map.panBy([160, 0], { animate: true, duration: 1 });
-    const pane = map.getPanes().mapPane;
     await new Promise<void>((resolve) => setTimeout(resolve, 100));
-    const midPan = pane.style.transform;
-    expect(midPan).not.toContain("160px");
+    const positionBeforeToggle = (map as unknown as { _getMapPanePos: () => { x: number; y: number } })._getMapPanePos();
+    const active = (map as unknown as { _panAnim?: { _inProgress?: boolean } })._panAnim?._inProgress;
+    expect(active).toBe(true);
+    expect(positionBeforeToggle.x).not.toBe(0);
+    expect(positionBeforeToggle.x).not.toBe(-160);
     reduced = true;
-    motionQuery.dispatchEvent(new Event("change"));
-    const stoppedAt = pane.style.transform;
+    motionQuery.dispatchEvent(Object.assign(new Event("change"), { matches: true }));
+    const positionAtToggle = (map as unknown as { _getMapPanePos: () => { x: number; y: number } })._getMapPanePos();
+    expect((map as unknown as { _panAnim?: { _inProgress?: boolean } })._panAnim?._inProgress).toBe(false);
     await new Promise<void>((resolve) => setTimeout(resolve, 100));
-    expect(pane.style.transform).toBe(stoppedAt);
+    const positionAfterWait = (map as unknown as { _getMapPanePos: () => { x: number; y: number } })._getMapPanePos();
+    expect(positionAfterWait.x).toBe(positionAtToggle.x);
+    expect(positionAfterWait.y).toBe(positionAtToggle.y);
   });
 
   it("pans without animation when reduced, also for calls that ask for it", () => {

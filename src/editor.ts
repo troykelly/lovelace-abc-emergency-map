@@ -498,10 +498,18 @@ export class ABCEmergencyMapCardEditor extends LitElement {
     for (const input of this.shadowRoot?.querySelectorAll<HTMLInputElement>(".color-input") ?? []) {
       const fill = getComputedStyle(input).backgroundColor;
       const match = /^rgba?\(\s*([\d.]+)[, ]+([\d.]+)[, ]+([\d.]+)(?:\s*[,/]\s*([\d.]+%?))?\s*\)$/.exec(fill);
-      if (!match) continue;
+      if (!match) {
+        input.style.removeProperty("color");
+        input.style.removeProperty("caret-color");
+        continue;
+      }
       const alphaText = match[4];
       const alpha = alphaText?.endsWith("%") ? Number(alphaText.slice(0, -1)) / 100 : alphaText === undefined ? 1 : Number(alphaText);
-      if (alpha !== 1) continue;
+      if (alpha !== 1) {
+        input.style.removeProperty("color");
+        input.style.removeProperty("caret-color");
+        continue;
+      }
       const luminance = (value: number) => {
         const channel = value / 255;
         return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
