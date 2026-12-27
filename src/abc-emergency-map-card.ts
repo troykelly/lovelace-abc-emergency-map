@@ -880,6 +880,17 @@ export class ABCEmergencyMapCard extends LitElement {
         this._zoneManager?.updateLocale?.(this.hass.locale);
         localizeLeafletZoom(this.shadowRoot, this.hass.locale);
         this._boundsManager?.updateLocale(this.hass.locale);
+        // Refresh the live-region copy for the existing marker count; locale
+        // changes do not alter marker identities, so the normal count delta
+        // path below would otherwise leave the previous language in place.
+        const markerCount = this._markerManager?.markerCount ?? 0;
+        if (markerCount > 0 && this._previousMarkersVisible) {
+          this._announceChange(cardFormat(
+            markerCount === 1 ? CARD_STRINGS.map.markerCountOne : CARD_STRINGS.map.markerCountMany,
+            this.hass.locale,
+            { count: cardNumber(markerCount, this.hass.locale) },
+          ));
+        }
       }
       if (localeChanged && this._loadingState === "error") {
         if (this._lastErrorWasCast && this._lastErrorType !== undefined) {

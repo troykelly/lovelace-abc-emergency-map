@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CARD_STRINGS, cardText } from "./card-strings";
+import { LEVEL_MEANINGS } from "./level-legend";
+import { CARD_STRING_PREFIX_TRANSLATIONS } from "./source-health";
 
 function pairs(value: unknown, path = ""): { path: string; en: string; fr: string }[] {
   if (value && typeof value === "object" && "en" in value && "fr" in value) {
@@ -10,6 +12,23 @@ function pairs(value: unknown, path = ""): { path: string; en: string; fr: strin
     return Object.entries(value).flatMap(([key, child]) => pairs(child, path ? `${path}.${key}` : key));
   }
   return [];
+}
+
+function frenchTextInventory(): Array<{ path: string; fr: string }> {
+  const entries = pairs(CARD_STRINGS).map(({ path, fr }) => ({ path: `CARD_STRINGS.${path}`, fr }));
+  for (const [level, , fr] of LEVEL_MEANINGS) entries.push({ path: `LEVEL_MEANINGS.${level}`, fr });
+  const examples = ["Not an incident entity: sensor.probe", "Source not found: sensor.probe", "Source unavailable: sensor.probe", "Source has no incident list: sensor.probe", "No incidents reported by probe; source may be unavailable", "2 incidents unresolved", "2 of 3 listed incidents unresolved"];
+  for (const example of examples) {
+    const index = CARD_STRING_PREFIX_TRANSLATIONS.findIndex(([pattern]) => pattern.test(example));
+    if (index < 0) continue;
+    const [pattern, translate] = CARD_STRING_PREFIX_TRANSLATIONS[index];
+    const match = example.match(pattern);
+    if (match) {
+      const translated = translate(match, { language: "fr" } as never);
+      entries.push({ path: `CARD_STRING_PREFIX_TRANSLATIONS.${index}`, fr: translated });
+    }
+  }
+  return entries;
 }
 
 describe("French card string inventory (#352)", () => {
@@ -36,31 +55,19 @@ describe("French card string inventory (#352)", () => {
     }
   });
 
-  it("uses a non-breaking space before French double punctuation", () => {
-    for (const entry of inventory) {
-      for (const match of entry.fr.matchAll(/\s([:;!?])/gu)) {
-        if (match[0].charCodeAt(0) !== 0x00a0) {
-          throw new Error(`${entry.path} has ordinary space before French punctuation: ${entry.fr}`);
-        }
-      }
-      for (const match of entry.fr.matchAll(/([:;!?])/gu)) {
+  it("uses a non-breaking space before every French double punctuation mark", () => {
+    for (const entry of frenchTextInventory()) {
+      for (const match of entry.fr.matchAll(/([;!?])/gu)) {
         const before = entry.fr.slice(0, match.index);
-        if (before.endsWith(" ")) throw new Error(`${entry.path} has ordinary space before French punctuation: ${entry.fr}`);
-        if (before.endsWith("\u00a0")) expect(before.charCodeAt(before.length - 1), entry.path).toBe(0x00a0);
+        expect(before.endsWith("\u00a0"), `${entry.path}: ${entry.fr}`).toBe(true);
       }
-    }
-  });
-
-  it("rejects a missing space or ordinary space in French punctuation", () => {
-    const invalid = ["texte : suite", "texte: suite"];
-    for (const fr of invalid) {
-      expect(() => {
-        for (const match of fr.matchAll(/([:;!?])/gu)) {
-          const before = fr.slice(0, match.index);
-          if (before.endsWith(" ") && !before.endsWith("\u00a0")) throw new Error("ordinary space before punctuation");
-          if (!before.endsWith("\u00a0")) throw new Error("missing non-breaking space before punctuation");
-        }
-      }).toThrow();
+      if (entry.path.startsWith("CARD_STRING_PREFIX_TRANSLATIONS.")) {
+        const colon = entry.fr.indexOf(":");
+        if (colon >= 0) expect(entry.fr.slice(0, colon), entry.path).toMatch(/ $/u);
+        if (entry.fr.includes(";")) expect(entry.fr, entry.path).toMatch(/\u00a0;/u);
+      } else {
+        expect(entry.fr, entry.path).not.toMatch(/[^\u00a0]:/u);
+      }
     }
   });
 

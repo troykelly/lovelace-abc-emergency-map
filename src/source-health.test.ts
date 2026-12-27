@@ -16,7 +16,7 @@ describe("describeSourceHealth (#121)", () => {
     const locale = { language: "fr-FR" } as never;
     expect(localizedSourceHealth({ state: "not-configured", message: "No sources configured", problems: [] }, locale)).toBe("Aucune source configurée");
     expect(localizedSourceHealth({ state: "populated", message: "No source problems detected", problems: [] }, locale)).toBe("Aucun problème de source détecté");
-    expect(localizedSourceHealth({ state: "partial", message: "No incidents reported by NSW Feed; source may be unavailable", problems: ["No incidents reported by NSW Feed; source may be unavailable"] }, locale)).toBe("Aucun incident signalé par NSW Feed ; la source peut être indisponible");
+    expect(localizedSourceHealth({ state: "partial", message: "No incidents reported by NSW Feed; source may be unavailable", problems: ["No incidents reported by NSW Feed; source may be unavailable"] }, locale)).toBe("Aucun incident signalé par NSW Feed\u00a0; la source peut être indisponible");
     expect(localizedSourceHealth({ state: "unavailable", message: "Source unavailable: geo_location.fire", problems: ["Source unavailable: geo_location.fire"] }, locale)).toBe("Source indisponible :\u00a0geo_location.fire");
     expect(localizedSourceHealth({ state: "unavailable", message: "1 incident unresolved", problems: ["1 incident unresolved"] }, locale)).toBe("1 incident non résolu");
   });

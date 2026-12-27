@@ -255,7 +255,7 @@ export class MarkerGrouping {
 
   private _offMap(place: Place<GroupedEntity>): string {
     const direction = this._direction(place);
-    return direction ? this._t(`Off map: ${direction}`, `Hors carte : ${direction}`) : "";
+    return direction ? this._t(`Off map: ${direction}`, `Hors carte\u00a0: ${direction}`) : "";
   }
 
   private _letter(place: Place<GroupedEntity>): string {
@@ -410,7 +410,7 @@ export class MarkerGrouping {
     const topButtons = [...shown].sort((a, b) => x(a) - x(b)).map((place) => {
       const button = this._railButton(place.key);
       const lines = place.items.length > 1
-        ? [this._t(`Highest known: ${this._highest(place.items)}`, `Plus élevé connu : ${this._highest(place.items)}`)]
+        ? [this._t(`Highest known: ${this._highest(place.items)}`, `Plus élevé connu\u00a0: ${this._highest(place.items)}`)]
         : [place.items[0].name];
       const off = this._offMap(place);
       if (off) lines.push(off);
@@ -426,7 +426,7 @@ export class MarkerGrouping {
       const items = rest.flatMap((p) => p.items);
       const button = this._railButton("more");
       const title = this._t(`+${rest.length} more places`, `+${rest.length} autres lieux`);
-      const line = this._t(`Highest known: ${this._highest(items)}`, `Plus élevé connu : ${this._highest(items)}`);
+      const line = this._t(`Highest known: ${this._highest(items)}`, `Plus élevé connu\u00a0: ${this._highest(items)}`);
       this._fill(button, title, [line], highestKnownLevel(items) ?? "unknown");
       button.setAttribute("aria-label", `${title}. ${line}`);
       topButtons.push(button);
@@ -531,8 +531,8 @@ export class MarkerGrouping {
       }));
       const identical = places.every((p) => p.lat === places[0].lat && p.lng === places[0].lng);
       const what = places.length === 1 ? "" : identical
-        ? this._t(`${places.length} items here: `, `${places.length} éléments ici : `)
-        : this._t(`${places.length} nearby items: `, `${places.length} éléments proches : `);
+        ? this._t(`${places.length} items here: `, `${places.length} éléments ici\u00a0: `)
+        : this._t(`${places.length} nearby items: `, `${places.length} éléments proches\u00a0: `);
       entry.button.setAttribute("aria-label", what + places.map((p) => this._describe(p)).join(this._t("; ", "\u00a0; ")));
     }
     for (const [id, entry] of this._targets) {
@@ -634,7 +634,7 @@ export class MarkerGrouping {
           f: `k:${place.key}`,
           level: place.items[0].level,
           title: `${this._letter(place)} · ${this._placeTitle(place)}`,
-          lines: [this._t(`Highest known: ${this._highest(place.items)}`, `Plus élevé connu : ${this._highest(place.items)}`)],
+          lines: [this._t(`Highest known: ${this._highest(place.items)}`, `Plus élevé connu\u00a0: ${this._highest(place.items)}`)],
           go: { kind: "place", key: place.key },
           ids: place.items.map((i) => i.id),
         };
@@ -853,7 +853,7 @@ export class MarkerGrouping {
 
   private _announce(removed: GroupedEntity[], closed: boolean): void {
     const warnings = this._items.filter((i) => i.warning);
-    const gone = removed.length ? this._t(`Removed: ${removed.map((i) => i.name).join(", ")}. `, `Retiré : ${removed.map((i) => i.name).join(", ")}. `) : "";
+    const gone = removed.length ? this._t(`Removed: ${removed.map((i) => i.name).join(", ")}. `, `Retiré\u00a0: ${removed.map((i) => i.name).join(", ")}. `) : "";
     const state = this._t(`${warnings.length} warnings, highest known level ${this._highest(warnings)}.`,
       `${warnings.length} alertes, niveau connu le plus élevé ${this._highest(warnings)}.`);
     this._host.announce(gone + state + (closed ? this._t(" The panel was closed.", " Le panneau a été fermé.") : ""));

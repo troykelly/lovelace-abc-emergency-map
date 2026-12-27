@@ -190,7 +190,7 @@ describe("ABCEmergencyMapCard coverage notice separator (#313)", () => {
     ["en", "unavailable", { geo_location_sources: ["sensor.down"] }, "Source unavailable: sensor.down"],
     ["fr", "unavailable", { geo_location_sources: ["sensor.down"] }, "Source indisponible :\u00a0sensor.down"],
     ["en", "unavailable", { native_geo_location_sources: ["Nobody"] }, "No incidents reported by Nobody; source may be unavailable"],
-    ["fr", "unavailable", { native_geo_location_sources: ["Nobody"] }, "Aucun incident signalé par Nobody ; la source peut être indisponible"],
+    ["fr", "unavailable", { native_geo_location_sources: ["Nobody"] }, "Aucun incident signalé par Nobody\u00a0; la source peut être indisponible"],
     ["en", "partial", { entities: ["geo_location.ok"], geo_location_sources: ["sensor.down"] }, "Source unavailable: sensor.down"],
     ["fr", "partial", { entities: ["geo_location.ok"], geo_location_sources: ["sensor.down"] }, "Source indisponible :\u00a0sensor.down"],
   ])("separates the %s %s message from the coverage notice", async (language, state, config, message) => {

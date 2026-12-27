@@ -8,13 +8,14 @@ import { alertLevelLabel } from "./incident-popup";
 import type { ABCEmergencyMapCardConfig, EmergencyIncident } from "./types";
 
 /** Level, then its meaning in English and French. Highest level first. */
-const MEANINGS: Array<[EmergencyIncident["alert_level"], string, string]> = [
+export const LEVEL_MEANINGS: Array<[EmergencyIncident["alert_level"], string, string]> = [
   ["extreme", "Danger in the area. Act immediately.", "Danger dans la zone. Agissez immédiatement."],
   ["severe", "Conditions are changing. Start taking action.", "La situation évolue. Commencez à agir."],
   ["moderate", "No immediate danger. Stay up to date.", "Pas de danger immédiat. Suivez la situation."],
   ["minor", "General information about an incident.", "Informations générales sur un incident."],
   ["unknown", "The source gives no known level.", "La source n’indique aucun niveau connu."],
 ];
+export const ALERT_LEVEL_LABELS = Object.fromEntries(LEVEL_MEANINGS.map(([level, , fr]) => [level, fr])) as Record<EmergencyIncident["alert_level"], string>;
 
 export function isLegendEnabled(config: ABCEmergencyMapCardConfig): boolean {
   return config.show_legend !== false;
@@ -41,7 +42,7 @@ export function renderLevelLegend(
   return html`<details class="level-legend" @toggle=${(event: Event) => onToggle?.(event)}>
     <summary @click=${onActivate}><ha-icon aria-hidden="true" icon="mdi:chevron-right"></ha-icon> <span>${isFrench ? "Niveaux d’alerte" : "Warning levels"}</span></summary>
     <ul>
-      ${MEANINGS.map(([level, english, frenchText]) => html`<li>
+      ${LEVEL_MEANINGS.map(([level, english, frenchText]) => html`<li>
         ${guard([level, config], () => legendPin(level, config))}
         <span><strong class="legend-name">${alertLevelLabel(level, isFrench)}</strong> <span class="legend-meaning">${isFrench ? frenchText : english}</span></span>
       </li>`)}
