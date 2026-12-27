@@ -483,25 +483,44 @@ export class ABCEmergencyMapCardEditor extends LitElement {
   private _nativeSourceIndex?: NativeGeoLocationSourceIndex;
   private _nativeSourceSubscription = new NativeSourceSubscription();
   private _fieldThemeObserver?: MutationObserver;
+  private _fieldThemeTargets: Element[] = [];
 
   public connectedCallback(): void {
     super.connectedCallback();
     this._ensureNativeSourceSubscription();
-    this._fieldThemeObserver?.disconnect();
-    this._fieldThemeObserver = new MutationObserver(() => this._updateColorInputInk());
-    this._fieldThemeObserver.observe(document.documentElement, { attributes: true, subtree: true, attributeFilter: ["style", "class"] });
+    this._bindFieldThemeObserver();
   }
 
   public disconnectedCallback(): void {
     super.disconnectedCallback();
     this._fieldThemeObserver?.disconnect();
     this._fieldThemeObserver = undefined;
+    this._fieldThemeTargets = [];
     this._nativeSourceSubscription.stop();
     this._nativeSourceIndex = undefined;
   }
 
   protected updated(): void {
+    this._bindFieldThemeObserver();
     this._updateColorInputInk();
+  }
+
+  private _bindFieldThemeObserver(): void {
+    const targets: Element[] = [];
+    const start = this.parentElement ?? this;
+    for (let node: Element | null = start; node;) {
+      targets.push(node);
+      const root = node.getRootNode();
+      node = root instanceof ShadowRoot ? root.host : node.parentElement;
+    }
+    const uniqueTargets = [...new Set(targets)];
+    if (uniqueTargets.length === this._fieldThemeTargets.length && uniqueTargets.every((target, index) => target === this._fieldThemeTargets[index])) return;
+    this._fieldThemeObserver?.disconnect();
+    this._fieldThemeObserver ??= new MutationObserver(() => this._updateColorInputInk());
+    this._fieldThemeTargets = uniqueTargets;
+    for (const target of uniqueTargets) {
+      this._fieldThemeObserver.observe(target, { attributes: true, attributeFilter: ["style", "class"] });
+    }
   }
 
   private _updateColorInputInk(): void {

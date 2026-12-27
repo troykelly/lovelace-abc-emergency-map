@@ -192,6 +192,27 @@ async function applyTheme(page: Page, theme: Theme): Promise<void> {
   }, theme);
 }
 
+async function nestEditorUnderHome(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    const editor = document.querySelector("abc-emergency-map-card-editor") as HTMLElement & { updateComplete: Promise<boolean> };
+    const home = document.createElement("home-assistant");
+    home.attachShadow({ mode: "open" }).append(editor);
+    document.body.append(home);
+    await editor.updateComplete;
+  });
+}
+
+function readNestedHexInk(page: Page) {
+  return page.evaluate(() => {
+    const input = document.querySelector("home-assistant")!.shadowRoot!.querySelector("abc-emergency-map-card-editor")!.shadowRoot!.querySelector<HTMLInputElement>(".color-input")!;
+    const style = getComputedStyle(input);
+    const rgb = (value: string) => value.match(/[\d.]+/g)!.slice(0, 3).map(Number);
+    const lum = (value: string) => rgb(value).map((v) => v / 255).map((v) => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i]!, 0);
+    const a = lum(style.backgroundColor), b = lum(style.color);
+    return { contrast: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05), ink: style.color, fill: style.backgroundColor, inlineInk: input.style.color };
+  });
+}
+
 function readHexInk(page: Page) {
   return page.evaluate(() => {
     const input = document.querySelector("abc-emergency-map-card-editor")!.shadowRoot!.querySelector<HTMLInputElement>(".color-input")!;
@@ -258,6 +279,44 @@ describe("hex input text and fill contrast (#348)", () => {
       expect(seen.contrast).toBeGreaterThanOrEqual(4.5);
       expect(seen.ink).toBe("rgb(0, 0, 0)");
       expect(seen.fill).toBe("rgb(255, 233, 176)");
+    } finally {
+      await page.close();
+    }
+  });
+
+  it("tracks a fill-only theme change on an enclosing HA shadow host without an editor update", async () => {
+    const page = await openColours(DARK);
+    try {
+      await nestEditorUnderHome(page);
+      const before = await readNestedHexInk(page);
+      expect(before.ink).toBe("rgba(255, 255, 255, 0.87)");
+      await page.evaluate(() => {
+        // Change only the outer HA theme host to translucent dark fields.
+        const outer = document.querySelector("home-assistant") as HTMLElement;
+        outer.style.setProperty("--dialog", "#1c1c1c");
+        outer.style.setProperty("--card-background-color", "#1c1c1c");
+        outer.style.setProperty("--mdc-text-field-fill-color", "rgba(255,255,255,0.05)");
+        outer.style.setProperty("--mdc-text-field-ink-color", "rgba(255,255,255,0.87)");
+      });
+      await page.waitForFunction(() => {
+        const input = document.querySelector("home-assistant")!.shadowRoot!.querySelector("abc-emergency-map-card-editor")!.shadowRoot!.querySelector<HTMLInputElement>(".color-input")!;
+        return input.style.color === "" && getComputedStyle(input).backgroundColor === "rgba(255, 255, 255, 0.05)";
+      });
+      await page.evaluate(() => {
+        const home = document.querySelector("home-assistant") as HTMLElement;
+        home.style.setProperty("--dialog", "#fff3d6");
+        home.style.setProperty("--card-background-color", "#fff3d6");
+        home.style.setProperty("--primary-text-color", "#3b2a00");
+        home.style.setProperty("--mdc-text-field-fill-color", "#ffe9b0");
+        home.style.removeProperty("--mdc-text-field-ink-color");
+      });
+      await page.waitForFunction(() => {
+        const input = document.querySelector("home-assistant")!.shadowRoot!.querySelector("abc-emergency-map-card-editor")!.shadowRoot!.querySelector<HTMLInputElement>(".color-input")!;
+        return input.style.color === "rgb(0, 0, 0)";
+      });
+      const after = await readNestedHexInk(page);
+      expect(after.ink).toBe("rgb(0, 0, 0)");
+      expect(after.fill).toBe("rgb(255, 233, 176)");
     } finally {
       await page.close();
     }
