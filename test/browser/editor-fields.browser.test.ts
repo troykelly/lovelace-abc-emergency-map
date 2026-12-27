@@ -182,6 +182,27 @@ const COLOR_INK_THEMES: [string, Theme][] = [
   ["high contrast", { ...DARK, "--dialog": "#000000", "--card-background-color": "#000000", "--primary-text-color": "#ffffff", "--mdc-text-field-fill-color": "#000000", "--mdc-text-field-ink-color": "#ffffff" }],
 ];
 
+async function applyTheme(page: Page, theme: Theme): Promise<void> {
+  await page.evaluate((variables: Theme) => {
+    for (const [name, value] of Object.entries(variables)) document.documentElement.style.setProperty(name, value);
+    document.body.style.background = "var(--dialog)";
+    const editor = document.querySelector("abc-emergency-map-card-editor") as HTMLElement & { requestUpdate(): void; updateComplete: Promise<boolean> };
+    editor.requestUpdate();
+    return editor.updateComplete;
+  }, theme);
+}
+
+function readHexInk(page: Page) {
+  return page.evaluate(() => {
+    const input = document.querySelector("abc-emergency-map-card-editor")!.shadowRoot!.querySelector<HTMLInputElement>(".color-input")!;
+    const style = getComputedStyle(input);
+    const rgb = (value: string) => value.match(/[\d.]+/g)!.slice(0, 3).map(Number);
+    const lum = (value: string) => rgb(value).map((v) => v / 255).map((v) => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i]!, 0);
+    const a = lum(style.backgroundColor), b = lum(style.color);
+    return { contrast: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05), ink: style.color, fill: style.backgroundColor };
+  });
+}
+
 describe("hex input text and fill contrast (#348)", () => {
   beforeAll(start, 60000);
   afterAll(stop);
@@ -205,25 +226,11 @@ describe("hex input text and fill contrast (#348)", () => {
         return { ink: getComputedStyle(field).color, inlineInk: field.style.color, fill: getComputedStyle(field).backgroundColor };
       }, input);
       expect((await state()).inlineInk).toBe("rgb(0, 0, 0)");
-      await page.evaluate(async () => {
-        const editor = document.querySelector("abc-emergency-map-card-editor") as HTMLElement & { requestUpdate(): void; updateComplete: Promise<boolean> };
-        document.documentElement.style.setProperty("--dialog", "#1c1c1c");
-        document.documentElement.style.setProperty("--mdc-text-field-fill-color", "rgba(255,255,255,0.05)");
-        document.documentElement.style.setProperty("--mdc-text-field-ink-color", "rgba(255,255,255,0.87)");
-        editor.requestUpdate();
-        await editor.updateComplete;
-      });
+      await applyTheme(page, DARK);
       const dark = await state();
       expect(dark.inlineInk).toBe("");
       expect(dark.ink).not.toBe("rgb(0, 0, 0)");
-      await page.evaluate(async () => {
-        const editor = document.querySelector("abc-emergency-map-card-editor") as HTMLElement & { requestUpdate(): void; updateComplete: Promise<boolean> };
-        document.documentElement.style.setProperty("--dialog", "#fff3d6");
-        document.documentElement.style.setProperty("--mdc-text-field-fill-color", "#ffe9b0");
-        document.documentElement.style.setProperty("--mdc-text-field-ink-color", "rgba(255,255,255,0.87)");
-        editor.requestUpdate();
-        await editor.updateComplete;
-      });
+      await applyTheme(page, COLOR_INK_THEMES[2]![1]);
       expect((await state()).inlineInk).toBe("rgb(0, 0, 0)");
     } finally {
       await page.close();
@@ -233,24 +240,21 @@ describe("hex input text and fill contrast (#348)", () => {
   it("applies paired ink when cream fill arrives after the editor has mounted", async () => {
     const page = await openColours(DARK);
     try {
-      await page.evaluate(async () => {
-        const editor = document.querySelector("abc-emergency-map-card-editor") as HTMLElement & { requestUpdate(): void; updateComplete: Promise<boolean> };
-        document.documentElement.style.setProperty("--dialog", "#fff3d6");
-        document.documentElement.style.setProperty("--card-background-color", "#fff3d6");
-        document.documentElement.style.setProperty("--primary-text-color", "#3b2a00");
-        document.documentElement.style.setProperty("--mdc-text-field-fill-color", "#ffe9b0");
-        document.documentElement.style.removeProperty("--mdc-text-field-ink-color");
-        editor.requestUpdate();
-        await editor.updateComplete;
-      });
-      const seen = await page.evaluate(() => {
-        const input = document.querySelector("abc-emergency-map-card-editor")!.shadowRoot!.querySelector<HTMLInputElement>(".color-input")!;
-        const style = getComputedStyle(input);
-        const rgb = (value: string) => value.match(/[\d.]+/g)!.slice(0, 3).map(Number);
-        const lum = (value: string) => rgb(value).map((v) => v / 255).map((v) => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i]!, 0);
-        const a = lum(style.backgroundColor), b = lum(style.color);
-        return { contrast: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05), ink: style.color, fill: style.backgroundColor };
-      });
+      await applyTheme(page, { ...COLOR_INK_THEMES[2]![1], "--mdc-text-field-ink-color": "" });
+      const seen = await readHexInk(page);
+      expect(seen.contrast).toBeGreaterThanOrEqual(4.5);
+      expect(seen.ink).toBe("rgb(0, 0, 0)");
+      expect(seen.fill).toBe("rgb(255, 233, 176)");
+    } finally {
+      await page.close();
+    }
+  });
+
+  it("keeps cream fill readable when only fill is themed after editor mount", async () => {
+    const page = await openColours(DARK);
+    try {
+      await applyTheme(page, COLOR_INK_THEMES[2]![1]);
+      const seen = await readHexInk(page);
       expect(seen.contrast).toBeGreaterThanOrEqual(4.5);
       expect(seen.ink).toBe("rgb(0, 0, 0)");
       expect(seen.fill).toBe("rgb(255, 233, 176)");

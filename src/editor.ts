@@ -482,19 +482,29 @@ export class ABCEmergencyMapCardEditor extends LitElement {
 
   private _nativeSourceIndex?: NativeGeoLocationSourceIndex;
   private _nativeSourceSubscription = new NativeSourceSubscription();
-
-  public disconnectedCallback(): void {
-    super.disconnectedCallback();
-    this._nativeSourceSubscription.stop();
-    this._nativeSourceIndex = undefined;
-  }
+  private _fieldThemeObserver?: MutationObserver;
 
   public connectedCallback(): void {
     super.connectedCallback();
     this._ensureNativeSourceSubscription();
+    this._fieldThemeObserver?.disconnect();
+    this._fieldThemeObserver = new MutationObserver(() => this._updateColorInputInk());
+    this._fieldThemeObserver.observe(document.documentElement, { attributes: true, subtree: true, attributeFilter: ["style", "class"] });
+  }
+
+  public disconnectedCallback(): void {
+    super.disconnectedCallback();
+    this._fieldThemeObserver?.disconnect();
+    this._fieldThemeObserver = undefined;
+    this._nativeSourceSubscription.stop();
+    this._nativeSourceIndex = undefined;
   }
 
   protected updated(): void {
+    this._updateColorInputInk();
+  }
+
+  private _updateColorInputInk(): void {
     for (const input of this.shadowRoot?.querySelectorAll<HTMLInputElement>(".color-input") ?? []) {
       const fill = getComputedStyle(input).backgroundColor;
       const match = /^rgba?\(\s*([\d.]+)[, ]+([\d.]+)[, ]+([\d.]+)(?:\s*[,/]\s*([\d.]+%?))?\s*\)$/.exec(fill);
