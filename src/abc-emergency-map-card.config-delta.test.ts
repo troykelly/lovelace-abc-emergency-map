@@ -169,9 +169,9 @@ describe("ABCEmergencyMapCard config deltas on an existing card (#124)", () => {
     await card.updateComplete;
     (internals as unknown as { updated(changed: Map<PropertyKey, unknown>): void }).updated(new Map([["hass", { ...hass, locale: { language: "en" } }]]));
     const local = card.shadowRoot!.querySelector<HTMLButtonElement>('[data-fit="local"]')!;
-    expect(local.textContent).toBe("Cadrer la vue locale");
+    expect(local.querySelector(".fit-local-full")!.textContent).toBe("Cadrer la vue locale");
     expect(local.title).toBe("Types exclus du cadrage local\u00a0: chaleur. Ce réglage ne masque pas les incidents.");
-    expect(local.getAttribute("aria-label")).toBe(local.title);
+    expect(local.getAttribute("aria-label")).toBe(`Cadrer la vue locale. ${local.title}`);
   });
 
   it("localizes known configured event types but preserves unknown identifiers", async () => {
@@ -184,7 +184,7 @@ describe("ABCEmergencyMapCard config deltas on an existing card (#124)", () => {
     const local = card.shadowRoot!.querySelector<HTMLButtonElement>('[data-fit="local"]')!;
     expect(local.title).toBe("Types exclus du cadrage local\u00a0: pluie, feu de forêt, ABC-42. Ce réglage ne masque pas les incidents.");
     expect(local.title).toContain("\u00a0:");
-    expect(local.getAttribute("aria-label")).toBe(local.title);
+    expect(local.getAttribute("aria-label")).toBe(`Cadrer la vue locale. ${local.title}`);
     // The exact same helper used by the visible explanation formats the ARIA copy.
     const visible = card.shadowRoot!.querySelector(".fit-control-explanation")!.textContent!;
     expect(visible).toContain("pluie, feu de forêt, ABC-42");

@@ -140,12 +140,19 @@ function createFitControl(onClick: (all: boolean) => void, config: ABCEmergencyM
                 locale,
               )
             : cardText(CARD_STRINGS.fit.local, locale);
-        if (compact) button.classList.add("fit-control-compact");
+        if (isFrench && !all) {
+          const full = leaflet().DomUtil.create("span", "fit-local-full");
+          full.textContent = button.textContent;
+          const short = leaflet().DomUtil.create("span", "fit-local-short");
+          short.textContent = "Local";
+          button.replaceChildren(full, short);
+        }
+        if (isFrench) button.classList.add("fit-control-compact");
         button.title = all ? cardText(CARD_STRINGS.fit.all, locale) :
           cardFormat(CARD_STRINGS.fit.localExplanation, locale, { eventTypes: eventTypesLabel(config.fit_excluded_event_types ?? [], locale) });
         button.setAttribute("aria-label", compact
           ? `Tout${isFrench ? "\u00a0:" : ":"} ${button.title}`
-          : button.title);
+          : isFrench ? `${cardText(CARD_STRINGS.fit.local, locale)}. ${button.title}` : button.title);
         button.dataset.fit = all ? "all" : "local";
         leaflet().DomEvent.on(button, "click", (e: Event) => {
           leaflet().DomEvent.preventDefault(e);
@@ -266,7 +273,7 @@ export class BoundsManager {
       button.title = button.disabled
         ? cardText(CARD_STRINGS.fit.noGeometry, this._locale)
         : cardFormat(CARD_STRINGS.fit.localExplanation, this._locale, { eventTypes: excluded });
-      button.setAttribute("aria-label", button.title);
+      button.setAttribute("aria-label", french(this._locale) ? `${cardText(CARD_STRINGS.fit.local, this._locale)}. ${button.title}` : button.title);
       const status = this._map.getContainer().querySelector<HTMLElement>(".fit-control-status");
       if (status) {
         status.textContent = cardText(CARD_STRINGS.fit.localGeometryUnavailable, this._locale);

@@ -1228,6 +1228,57 @@ describe("browser contract: a fit never hides an incident (#336)", () => {
   });
   const settle = () => new Promise((resolve) => setTimeout(resolve, 1500));
 
+  // Replay the 35 projected warnings from the narrow-card review at zoom 8.
+  it.each([360, 390])("keeps the overlapping emergency reachable across locale changes at %i px", async width => {
+    const states: Record<string, unknown> = {};
+    const scale = 256 * 2 ** 8;
+    const add = (name: string, level: string, x: number, y: number, picture = false) => {
+      const id = `geo_location.fixture_${name}`;
+      const lat = Math.atan(Math.sinh(Math.asinh(Math.tan(-33 * Math.PI / 180)) - y * 2 * Math.PI / scale)) * 180 / Math.PI;
+      states[id] = entityState(id, name, lat, 150 + x * 360 / scale, {
+        alert_level: level, ...(picture ? { entity_picture: "/camera/front.png" } : {}),
+      });
+    };
+    ["extreme", "severe", "moderate", "minor", "other"].forEach((level, i) => {
+      add(`iso_${level}`, level, -70 + i * 50, -70);
+      add(`ovl_${level}`, level, -40 + i * 14, -10 + i * 6);
+      add(`pic_${level}`, level, 62 + i * 21, 0, true);
+      for (let k = 0; k < 4; k++) add(`clu_${level}${k}`, level, -60 + ((i * 37 + k * 53) % 130), 62 + ((i * 29 + k * 17) % 44));
+    });
+    const { page } = await openCard({
+      type: "custom:abc-emergency-map-card", entities: Object.keys(states), auto_fit: false, default_zoom: 8,
+      fit_excluded_event_types: ["rain", "bushfire"], tile_provider: "none", marker_min_zoom: 0, show_incident_list: true,
+    }, 35, { width, height: 950, hasTouch: true }, states);
+    try {
+      await page.evaluate(() => {
+        const card = document.querySelector("abc-emergency-map-card") as unknown as { _map: { setView(center: number[], zoom: number, options: object): void } };
+        card._map.setView([-33, 150], 8, { animate: false });
+      });
+      for (const language of ["en", "fr", "en"]) {
+        await page.evaluate(lang => {
+          const card = document.querySelector("abc-emergency-map-card") as unknown as { hass: { locale: { language: string }; language: string } };
+          card.hass = { ...card.hass, language: lang, locale: { language: lang } };
+        }, language);
+        await settle();
+        const hit = await page.evaluate(() => {
+          const root = document.querySelector("abc-emergency-map-card")!.shadowRoot!;
+          const emergency = root.querySelector<HTMLElement>('.entity-marker[aria-label*="ovl_extreme"]')!;
+          const rect = emergency.getBoundingClientRect();
+          const x = rect.left + rect.width / 2;
+          const y = rect.top + rect.height / 2;
+          // The later pins overlap the centre. The upper left of the warning is exposed.
+          const marker = root.elementFromPoint(x - 8, y - 14)?.closest(".entity-marker");
+          return { clearance: rect.left - root.querySelector(".fit-control")!.getBoundingClientRect().right, marker: marker?.getAttribute("aria-label"), label: root.querySelector<HTMLButtonElement>('[data-fit="local"]')!.innerText };
+        });
+        expect(hit.label).toBe(language === "fr" ? "Local" : "Fit local");
+        expect(hit.marker).toContain("ovl_extreme");
+        if (language === "fr") expect(hit.clearance).toBeGreaterThanOrEqual(0);
+      }
+    } finally {
+      await page.close();
+    }
+  });
+
   it.each([[360, true], [390, true], [360, false], [390, false]] as const)("keeps the French fit control clear of both markers at %i px (touch: %s)", async (width, hasTouch) => {
     const incidentId = "geo_location.fire";
     const incident = entityState(incidentId, "Fire", -33.5, 150.5, { alert_level: "extreme", event_type: "Bushfire" });
@@ -1265,7 +1316,7 @@ describe("browser contract: a fit never hides an incident (#336)", () => {
           contained: Array.from(fit.querySelectorAll("button"), control => control.scrollWidth <= control.clientWidth && control.scrollHeight <= control.clientHeight),
           map: { left: map.left, right: map.right },
           fit: { left: fitRect.left, right: fitRect.right, width: fitRect.width },
-          button: { width: buttonRect.width, height: buttonRect.height, text: button.textContent, title: button.title, aria: button.getAttribute("aria-label") },
+          button: { width: buttonRect.width, height: buttonRect.height, text: button.innerText, title: button.title, aria: button.getAttribute("aria-label") },
         };
       });
       await settle();
@@ -1292,9 +1343,9 @@ describe("browser contract: a fit never hides an incident (#336)", () => {
       expect(french.hits).toEqual([true, true]);
       expect(french.button.width).toBeLessThanOrEqual(176);
       expect(french.button.height).toBeGreaterThanOrEqual(44);
-      expect(french.button.text).toBe("Cadrer la vue locale");
+      expect(french.button.text).toBe("Local");
       expect(french.button.title).toBe("Types exclus du cadrage local\u00a0: pluie, feu de forêt. Ce réglage ne masque pas les incidents.");
-      expect(french.button.aria).toBe(french.button.title);
+      expect(french.button.aria).toBe(`Cadrer la vue locale. ${french.button.title}`);
       expect(external).toEqual([]);
     } finally {
       await page.close();

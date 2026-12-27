@@ -1134,8 +1134,13 @@ export const styles = css`
     color: var(--primary-text-color, #333);
   }
 
+  .fit-local-short { display: none; }
+
   /* Keep localized controls inside the map when a narrow card leaves little room. */
   @container (max-width: 420px) {
+    .fit-local-full { display: none; }
+    .fit-local-short { display: inline; }
+
     .fit-control {
       max-width: min(44cqw, 176px);
     }
