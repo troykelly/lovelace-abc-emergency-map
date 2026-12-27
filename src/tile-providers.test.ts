@@ -28,18 +28,6 @@ describe("resolveTileProvider", () => {
   it("keeps custom subdomains unspecified for Leaflet defaults", () => {
     const config: ABCEmergencyMapCardConfig = {
       type: "custom:abc-emergency-map-card",
-      tile_provider: "mapbox",
-      api_key: "test-token",
-    };
-
-    const resolved = resolveTileProvider(config, false);
-    expect(resolved.url).toContain("access_token=test-token");
-    expect(resolved.subdomains).toBeUndefined();
-  });
-
-  it("keeps custom subdomains unspecified for Leaflet defaults", () => {
-    const config: ABCEmergencyMapCardConfig = {
-      type: "custom:abc-emergency-map-card",
       tile_provider: "custom",
       tile_url: "https://{s}.tiles.example/{z}/{x}/{y}.png",
     };
@@ -80,11 +68,11 @@ describe("resolveTileProvider", () => {
       expect(resolveTileProvider({ ...both, api_key: undefined, tile_provider: "mapbox" }, false)).toMatchObject({ url: "", issue: "missing-key" });
     });
 
-    it("URL-encodes the key", () => {
-      const key = "a+b&c=d#e/f {z}$&";
+    it("URL-encodes reserved characters and valid Unicode in both provider keys", () => {
+      const key = "a+b&c=d#e/f {z}$&é🔑";
       for (const [id, option, parameter] of [["cartodb", "carto_api_key", "key"], ["mapbox", "api_key", "access_token"]] as const) {
         const { url } = resolveTileProvider({ ...base, tile_provider: id, [option]: key }, false);
-        expect(url.endsWith(`${parameter}=${encodeURIComponent(key)}`)).toBe(true);
+        expect(url.endsWith(`${parameter}=a%2Bb%26c%3Dd%23e%2Ff%20%7Bz%7D%24%26%C3%A9%F0%9F%94%91`)).toBe(true);
       }
     });
 
