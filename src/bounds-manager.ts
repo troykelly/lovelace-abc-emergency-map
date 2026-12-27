@@ -94,6 +94,8 @@ export const FRENCH_EVENT_TYPES: Readonly<Record<string, string>> = {
   Fire: "incendie",
   Flood: "inondation",
   Heat: "chaleur",
+  Rain: "pluie",
+  Bushfire: "feu de forêt",
   Storm: "tempête",
 };
 

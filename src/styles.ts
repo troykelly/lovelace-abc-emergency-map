@@ -1101,6 +1101,33 @@ export const styles = css`
     margin-top: 10px;
   }
 
+  /* Keep localized controls inside the map when a narrow card leaves little room. */
+  @media (max-width: 420px) {
+    .fit-control {
+      max-width: min(44vw, 176px);
+    }
+
+    .fit-control-button {
+      box-sizing: border-box;
+      max-width: 100%;
+      min-width: 0;
+      white-space: normal;
+      text-align: center;
+      overflow-wrap: anywhere;
+    }
+
+    .fit-control-button.fit-control-compact {
+      min-width: 44px;
+      white-space: nowrap;
+    }
+
+    .fit-control-status:not([hidden]) {
+      box-sizing: border-box;
+      max-width: 100%;
+      overflow-wrap: anywhere;
+    }
+  }
+
   .fit-control-button {
     display: flex;
     align-items: center;

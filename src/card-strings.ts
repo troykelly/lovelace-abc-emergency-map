@@ -37,7 +37,7 @@ export const CARD_STRINGS = {
   fit: {
     localExplanation: {
       en: "Types excluded from local fit: {eventTypes}. This setting does not hide incidents.",
-      fr: "Centrer les entités locales\u00a0: exclut {eventTypes}. Ce réglage ne masque pas les incidents.",
+      fr: "Types exclus du cadrage local\u00a0: {eventTypes}. Ce réglage ne masque pas les incidents.",
     },
     local: { en: "Fit local", fr: "Cadrer la vue locale" },
     allCompact: { en: "Fit all", fr: "Cadrer toutes les entités" },

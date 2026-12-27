@@ -170,24 +170,24 @@ describe("ABCEmergencyMapCard config deltas on an existing card (#124)", () => {
     (internals as unknown as { updated(changed: Map<PropertyKey, unknown>): void }).updated(new Map([["hass", { ...hass, locale: { language: "en" } }]]));
     const local = card.shadowRoot!.querySelector<HTMLButtonElement>('[data-fit="local"]')!;
     expect(local.textContent).toBe("Cadrer la vue locale");
-    expect(local.title).toBe("Centrer les entités locales\u00a0: exclut chaleur. Ce réglage ne masque pas les incidents.");
+    expect(local.title).toBe("Types exclus du cadrage local\u00a0: chaleur. Ce réglage ne masque pas les incidents.");
     expect(local.getAttribute("aria-label")).toBe(local.title);
   });
 
   it("localizes known configured event types but preserves unknown identifiers", async () => {
-    await mountCard({ fit_excluded_event_types: ["Heat", "Flood", "ABC-42"] });
+    await mountCard({ fit_excluded_event_types: ["Rain", "Bushfire", "ABC-42"] });
     (internals as unknown as { hass: ReturnType<typeof fixedHass> }).hass = { ...hass, locale: { language: "fr" } } as ReturnType<typeof fixedHass>;
     (internals as unknown as { _updateMapData(): void })._updateMapData();
     card.requestUpdate("hass");
     await card.updateComplete;
     (internals as unknown as { updated(changed: Map<PropertyKey, unknown>): void }).updated(new Map([["hass", { ...hass, locale: { language: "en" } }]]));
     const local = card.shadowRoot!.querySelector<HTMLButtonElement>('[data-fit="local"]')!;
-    expect(local.title).toContain("exclut chaleur, inondation, ABC-42");
+    expect(local.title).toBe("Types exclus du cadrage local\u00a0: pluie, feu de forêt, ABC-42. Ce réglage ne masque pas les incidents.");
     expect(local.title).toContain("\u00a0:");
     expect(local.getAttribute("aria-label")).toBe(local.title);
     // The exact same helper used by the visible explanation formats the ARIA copy.
     const visible = card.shadowRoot!.querySelector(".fit-control-explanation")!.textContent!;
-    expect(visible).toContain("chaleur, inondation, ABC-42");
+    expect(visible).toContain("pluie, feu de forêt, ABC-42");
   });
 
   it("uses the new HA locale for the next marker-count announcement", async () => {

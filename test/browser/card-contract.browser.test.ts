@@ -1228,6 +1228,76 @@ describe("browser contract: a fit never hides an incident (#336)", () => {
   });
   const settle = () => new Promise((resolve) => setTimeout(resolve, 1500));
 
+  it("keeps the French fit control inside the map and clear of its marker before and after locale change", async () => {
+    const incidentId = "geo_location.fire";
+    const incident = entityState(incidentId, "Fire", -33.5, 150.5, { alert_level: "extreme", event_type: "Bushfire" });
+    const { page, external } = await openCard(
+      {
+        type: "custom:abc-emergency-map-card",
+        title: "Contract",
+        entities: [incidentId, "geo_location.flood_b"],
+        fit_excluded_event_types: ["Rain", "Bushfire"],
+        tile_provider: "none",
+        auto_fit: true,
+        default_zoom: 10,
+      },
+      2,
+      { width: 390, height: 800, hasTouch: true },
+      { [incidentId]: incident, "geo_location.flood_b": STATES["geo_location.flood_b"] },
+    );
+    try {
+      const inspect = () => page.evaluate(() => {
+        const card = document.querySelector("abc-emergency-map-card") as unknown as HTMLElement & { _map: { getCenter: () => { lat: number; lng: number }; getZoom: () => number } };
+        const root = card.shadowRoot!;
+        const map = root.querySelector(".map-container")!.getBoundingClientRect();
+        const fit = root.querySelector<HTMLElement>(".fit-control")!;
+        const button = root.querySelector<HTMLButtonElement>('[data-fit="local"]')!;
+        const fitRect = fit.getBoundingClientRect();
+        const buttonRect = button.getBoundingClientRect();
+        const hits = Array.from(root.querySelectorAll<HTMLElement>(".leaflet-marker-icon.entity-marker"), marker => {
+          const pin = marker.firstElementChild!.getBoundingClientRect();
+          const target = root.elementFromPoint(pin.left + pin.width / 2, pin.top + pin.height / 2);
+          return marker.contains(target) && pin.left >= map.left && pin.right <= map.right && pin.top >= map.top && pin.bottom <= map.bottom &&
+            (pin.right <= fitRect.left || pin.left >= fitRect.right || pin.bottom <= fitRect.top || pin.top >= fitRect.bottom);
+        });
+        return {
+          hits,
+          map: { left: map.left, right: map.right },
+          fit: { left: fitRect.left, right: fitRect.right, width: fitRect.width },
+          button: { width: buttonRect.width, height: buttonRect.height, text: button.textContent, title: button.title, aria: button.getAttribute("aria-label") },
+        };
+      });
+      await settle();
+      const english = await inspect();
+      expect(english.fit.left).toBeGreaterThanOrEqual(english.map.left);
+      expect(english.fit.right).toBeLessThanOrEqual(english.map.right);
+      expect(english.hits).toEqual([true, true]);
+      expect(english.button.title).toBe("Types excluded from local fit: Rain, Bushfire. This setting does not hide incidents.");
+
+      await page.evaluate(() => {
+        const card = document.querySelector("abc-emergency-map-card") as unknown as { hass: { locale: { language: string }; [key: string]: unknown } };
+        card.hass = { ...card.hass, locale: { ...card.hass.locale, language: "fr" } };
+      });
+      await page.waitForFunction(() => {
+        const root = document.querySelector("abc-emergency-map-card")!.shadowRoot!;
+        return root.querySelector<HTMLButtonElement>('[data-fit="local"]')?.title.includes("pluie, feu de forêt") ?? false;
+      });
+      await settle();
+      const french = await inspect();
+      expect(french.fit.left).toBeGreaterThanOrEqual(french.map.left);
+      expect(french.fit.right).toBeLessThanOrEqual(french.map.right);
+      expect(french.hits).toEqual([true, true]);
+      expect(french.button.width).toBeLessThanOrEqual(176);
+      expect(french.button.height).toBeGreaterThanOrEqual(44);
+      expect(french.button.text).toBe("Cadrer la vue locale");
+      expect(french.button.title).toBe("Types exclus du cadrage local\u00a0: pluie, feu de forêt. Ce réglage ne masque pas les incidents.");
+      expect(french.button.aria).toBe(french.button.title);
+      expect(external).toEqual([]);
+    } finally {
+      await page.close();
+    }
+  });
+
   for (const grouped of [false, true]) {
     it.each([[undefined, 9, 4], [0, 9, 4], [9, 9, 4], [9.5, 10, 4], [10, 10, 4], [10.5, 10, 0], [11, 10, 0]])(
       `shows what the plain fit shows, with marker_min_zoom %s (grouped: ${grouped})`, async (markerMinZoom, zoom, pins) => {
