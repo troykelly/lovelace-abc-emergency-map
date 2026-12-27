@@ -511,7 +511,7 @@ export class ABCEmergencyMapCardEditor extends LitElement {
     for (let node: Element | null = start; node;) {
       targets.push(node);
       const root = node.getRootNode();
-      node = root instanceof ShadowRoot ? root.host : node.parentElement;
+      node = node.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
     }
     const uniqueTargets = [...new Set(targets)];
     if (uniqueTargets.length === this._fieldThemeTargets.length && uniqueTargets.every((target, index) => target === this._fieldThemeTargets[index])) return;

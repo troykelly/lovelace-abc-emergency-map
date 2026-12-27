@@ -196,7 +196,12 @@ async function nestEditorUnderHome(page: Page): Promise<void> {
   await page.evaluate(async () => {
     const editor = document.querySelector("abc-emergency-map-card-editor") as HTMLElement & { updateComplete: Promise<boolean> };
     const home = document.createElement("home-assistant");
-    home.attachShadow({ mode: "open" }).append(editor);
+    const shadow = home.attachShadow({ mode: "open" });
+    const wrapper = document.createElement("div");
+    const section = document.createElement("section");
+    section.append(editor);
+    wrapper.append(section);
+    shadow.append(wrapper);
     document.body.append(home);
     await editor.updateComplete;
   });
@@ -284,15 +289,15 @@ describe("hex input text and fill contrast (#348)", () => {
     }
   });
 
-  it("tracks a fill-only theme change on an enclosing HA shadow host without an editor update", async () => {
+  it("tracks a fill-only theme change on an intermediate HA shadow ancestor without an editor update", async () => {
     const page = await openColours(DARK);
     try {
       await nestEditorUnderHome(page);
       const before = await readNestedHexInk(page);
       expect(before.ink).toBe("rgba(255, 255, 255, 0.87)");
       await page.evaluate(() => {
-        // Change only the outer HA theme host to translucent dark fields.
-        const outer = document.querySelector("home-assistant") as HTMLElement;
+        // Change only the intermediate div in HA's shadow tree to translucent dark fields.
+        const outer = document.querySelector("home-assistant")!.shadowRoot!.querySelector("div") as HTMLElement;
         outer.style.setProperty("--dialog", "#1c1c1c");
         outer.style.setProperty("--card-background-color", "#1c1c1c");
         outer.style.setProperty("--mdc-text-field-fill-color", "rgba(255,255,255,0.05)");
@@ -303,12 +308,12 @@ describe("hex input text and fill contrast (#348)", () => {
         return input.style.color === "" && getComputedStyle(input).backgroundColor === "rgba(255, 255, 255, 0.05)";
       });
       await page.evaluate(() => {
-        const home = document.querySelector("home-assistant") as HTMLElement;
-        home.style.setProperty("--dialog", "#fff3d6");
-        home.style.setProperty("--card-background-color", "#fff3d6");
-        home.style.setProperty("--primary-text-color", "#3b2a00");
-        home.style.setProperty("--mdc-text-field-fill-color", "#ffe9b0");
-        home.style.removeProperty("--mdc-text-field-ink-color");
+        const outer = document.querySelector("home-assistant")!.shadowRoot!.querySelector("div") as HTMLElement;
+        outer.style.setProperty("--dialog", "#fff3d6");
+        outer.style.setProperty("--card-background-color", "#fff3d6");
+        outer.style.setProperty("--primary-text-color", "#3b2a00");
+        outer.style.setProperty("--mdc-text-field-fill-color", "#ffe9b0");
+        outer.style.removeProperty("--mdc-text-field-ink-color");
       });
       await page.waitForFunction(() => {
         const input = document.querySelector("home-assistant")!.shadowRoot!.querySelector("abc-emergency-map-card-editor")!.shadowRoot!.querySelector<HTMLInputElement>(".color-input")!;
