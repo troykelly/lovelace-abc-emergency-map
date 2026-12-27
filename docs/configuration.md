@@ -197,14 +197,14 @@ The provider selector uses the browser's native select control rather than a Hom
 
 | Provider | Description | API Key Required | Dark Mode |
 |----------|-------------|------------------|-----------|
-| `none` | No background imagery (default); incident locations and polygons remain | No | Both |
+| `none` | No background imagery (default); incidents are drawn as configured | No | Both |
 | `osm` | OpenStreetMap (explicit legacy choice; OSMF policy applies) | No | No |
 | `cartodb` | CARTO Voyager, or Dark Matter in dark mode ([CARTO terms](https://carto.com/legal/basemap-terms/) apply) | Yes, `carto_api_key` | Yes |
 | `mapbox` | Mapbox Streets | Yes, `api_key` | Yes |
 | `homeassistant` | Experimental Home Assistant cached raster tiles | No | Light tiles in both themes |
 | `custom` | Your own tile server | Depends | Depends |
 
-**Migration and outages (#279):** Cards without `tile_provider` no longer contact an external tile server. They show a plain background with incident overlays and a small neutral, non-live label ("No basemap · incidents only"; French: "Aucun fond de carte · incidents seulement") at the bottom left. The label is not a warning, is not announced, ignores pointer input, and moves a bottom-left count badge up to avoid overlap. The warning notice appears only for a real fault: a provider that fails, an unknown provider, a missing CARTO or Mapbox key or a missing custom URL. The label and the warning never show together. Existing explicit `tile_provider: osm` stays OSM; the card does not silently switch a configured provider. Explicit OSM requests use the canonical `https://tile.openstreetmap.org/{z}/{x}/{y}.png` template without subdomain rotation. The card uses Leaflet image tile requests and configures no cache-bypass headers. OSMF's [tile policy](https://operations.osmfoundation.org/policies/tiles/) requires attribution, a browser Referer and normal HTTP caching, and permits a block without notice. Home Assistant serves `Referrer-Policy: no-referrer`, which would strip the Referer and make OSM return its "Access blocked" tile (#294). OSM tile images therefore set their own `referrerpolicy="strict-origin"`: OSM receives your Home Assistant origin only (scheme, host and port, for example `https://ha.example.com/`), never the dashboard path or query, and nothing when an HTTPS page would load HTTP tiles. CARTO tile images do the same, because a CARTO key with website restrictions needs it. Other providers keep Home Assistant's policy. OSM can still block heavy or non-compliant use; for a dependable emergency map choose a provider whose terms cover your use. If a configured tile layer fails, the card removes it, keeps incidents visible and shows a notice; change provider settings or reload the card after service recovery. Choose and configure a tile service only when its terms permit your use. The card does not prefetch or cache tiles for offline use; browser HTTP caching and each provider's rules apply. External tile services receive map tile coordinates and browser request details, including the Referer per browser policy; `none` sends no basemap requests. Invalid provider names, absent CARTO or Mapbox keys and missing custom URLs do not fall back to OSM. Home Assistant's [map_tiles integration](https://www.home-assistant.io/integrations/map_tiles/) serves HA's own maps on HA 2026.9+, but its internal API is not assumed to be a supported custom-card raster endpoint.
+**Migration and outages (#279):** Cards without `tile_provider` no longer contact an external tile server. They show a plain background and a small neutral label ("No basemap"; French: "Aucun fond de carte") at the bottom left. The label is not a warning, is not announced, ignores pointer input, and moves a bottom-left count badge up to avoid overlap. The warning notice appears only for a real fault: a provider that fails, an unknown provider, a missing CARTO or Mapbox key or a missing custom URL. The label and the warning never show together. Existing explicit `tile_provider: osm` stays OSM; the card does not silently switch a configured provider. Explicit OSM requests use the canonical `https://tile.openstreetmap.org/{z}/{x}/{y}.png` template without subdomain rotation. The card uses Leaflet image tile requests and configures no cache-bypass headers. OSMF's [tile policy](https://operations.osmfoundation.org/policies/tiles/) requires attribution, a browser Referer and normal HTTP caching, and permits a block without notice. Home Assistant serves `Referrer-Policy: no-referrer`, which would strip the Referer and make OSM return its "Access blocked" tile (#294). OSM tile images therefore set their own `referrerpolicy="strict-origin"`: OSM receives your Home Assistant origin only (scheme, host and port, for example `https://ha.example.com/`), never the dashboard path or query, and nothing when an HTTPS page would load HTTP tiles. CARTO tile images do the same, because a CARTO key with website restrictions needs it. Other providers keep Home Assistant's policy. OSM can still block heavy or non-compliant use; for a dependable emergency map choose a provider whose terms cover your use. If a configured tile layer fails, the card removes it, still draws incidents as configured and shows a notice; change provider settings or reload the card after service recovery. Choose and configure a tile service only when its terms permit your use. The card does not prefetch or cache tiles for offline use; browser HTTP caching and each provider's rules apply. External tile services receive map tile coordinates and browser request details, including the Referer per browser policy; `none` sends no basemap requests. Invalid provider names, absent CARTO or Mapbox keys and missing custom URLs do not fall back to OSM. Home Assistant's [map_tiles integration](https://www.home-assistant.io/integrations/map_tiles/) serves HA's own maps on HA 2026.9+, but its internal API is not assumed to be a supported custom-card raster endpoint.
 
 ### Experimental Home Assistant tiles
 
@@ -212,11 +212,11 @@ The provider selector uses the browser's native select control rather than a Hom
 tile_provider: homeassistant
 ```
 
-This is an explicit opt-in. The provider uses the internal `map_tiles` integration introduced in Home Assistant 2026.9. It is not a supported public custom-card API and may change or disappear. The card detects capability at runtime; an older or incompatible server leaves the incidents visible without a basemap. It does not silently contact another tile host.
+This is an explicit opt-in. The provider uses the internal `map_tiles` integration introduced in Home Assistant 2026.9. It is not a supported public custom-card API and may change or disappear. The card detects capability at runtime; an older or incompatible server leaves the map without a basemap, and incidents are drawn as configured. It does not silently contact another tile host.
 
 The card uses the Home Assistant dashboard's own origin, sends a scoped short-lived tile token only in the `X-Map-Tiles-Token` request header, rejects redirects, and does not put credentials in card configuration or image URLs. Home Assistant supplies the cached OpenStreetMap raster tiles; they remain light in both themes. The card retains warning colours and attribution, and overzooms raster tiles above zoom 19 rather than requesting unsupported levels.
 
-The loading chip remains until all tiles for the current view load or the card reports a tile failure. The warning is outside the map, so the controls and incidents remain accessible. One automatic retry is attempted; if an error remains, select **Retry tiles**. A partial failure retains usable tiles. Home Assistant's bounded in-memory cache is not an offline map or an availability guarantee. Choose an alternative provider explicitly if needed.
+The loading chip remains until all tiles for the current view load or the card reports a tile failure. The warning is outside the map, so it does not cover the controls or the map. One automatic retry is attempted; if an error remains, select **Retry tiles**. A partial failure retains usable tiles. Home Assistant's bounded in-memory cache is not an offline map or an availability guarantee. Choose an alternative provider explicitly if needed.
 
 ### Example: Mapbox Tiles
 
@@ -254,6 +254,7 @@ Control what elements are shown on the map.
 |--------|------|---------|-------------|
 | `show_zones` | boolean | `true` | Show Home Assistant zones |
 | `show_warning_levels` | boolean | `true` | Show ABC Emergency incident polygons ("Show Warning Areas" in the editor) |
+| `show_legend` | boolean | `true` | Show the collapsed warning level key below the map |
 | `show_history` | boolean | `false` | Show entity movement trails |
 | `show_badge` | boolean | `true` | Show incident count badge ("Show Incident Count" in the editor) |
 | `show_new_indicator` | boolean | `true` | Show "new" count in badge |
@@ -269,6 +270,14 @@ show_badge: true
 show_new_indicator: true
 ```
 
+### Warning levels and symbols
+
+Select **Warning levels** (**Niveaux d’alerte** in French) below the map to see all five pins, their names and what they mean. The key starts closed and uses your configured incident colors. Set `show_legend: false` in YAML to hide the key. This leaves the symbols on the map and does not affect warning areas. `show_warning_levels` controls polygons, not the key.
+
+Emergency Warning uses a triangle with an exclamation mark, Watch and Act a diamond with an exclamation mark, and Advice an exclamation mark alone. A circled **i** means Information. A **?** means the level is unknown, not Information. Picture pins carry a small level symbol. On pictures, in incident popups and in the optional incident list, the triangle and diamond are solid so they stay legible at small sizes.
+
+In a Sections dashboard, allow at least six rows with the key, or nine with both the key and the incident list. Without the key the minimums are five and eight respectively.
+
 ### Incident list and update time
 
 Set `show_incident_list: true` to show an optional list of incidents below the map (default `false`).
@@ -280,6 +289,8 @@ If `updated` is missing, has no explicit zone or is not valid, the row shows `Up
 ### Grouped markers
 
 Set `group_markers: true` to keep warnings and people reachable when they share a point (default `false`).
+
+Grouped warning targets use the same warning colours and level symbols as ordinary pins. If symbols directly overlap, the highest known warning level takes priority. Each place keeps its 24px hit area, and activating any hit area in a group opens the full list of places and levels. Dark and light themes use a contrasting edge; grouped mode does not remove the keyboard controls or the warning-level key.
 
 - A control above the map names each warning location. It shows the number of warnings and the highest known level as text. An unknown level never counts as a level.
 - Each person or device has its own control below the map. It is not counted as a warning.
@@ -330,14 +341,13 @@ By default, when an incident has polygon data, only the polygon is shown (the ma
 
 ### Configuration Priority
 
-Marker rules apply in this order:
+`marker_min_zoom` always hides all incident markers below its configured zoom, whether or not an incident has polygon geometry. At or above that zoom, marker eligibility is also controlled by polygon rendering and `hide_markers_for_polygons`:
 
-1. **`show_warning_levels`** - If `false`, polygons do not render (only markers show).
-2. **`hide_markers_for_polygons`** - If `false`, polygon entities keep their markers. If `true`, apply the remaining filters.
-3. **`marker_min_zoom`** - If set, hide polygon markers below this zoom level; non-polygon markers are unaffected.
-4. **`marker_polygon_threshold`** - If set, hide polygon markers whose largest bounding-box extent is less than this value in meters. At the threshold and above, show the marker. Polygon rendering is unchanged.
+- When `hide_markers_for_polygons` is `true` and a polygon is actually drawn, its pin is suppressed unless `marker_polygon_threshold` is set and the polygon's largest bounding-box extent is at least that many metres. Equality meets the threshold. Without a size threshold, the pin stays suppressed.
+- When `hide_markers_for_polygons` is `false`, or the incident has no drawn polygon, the size threshold does not apply. Point-only incidents are not suppressed by the polygon rule.
+- `show_warning_levels: false` disables polygon rendering, so polygon-based pin suppression does not apply.
 
-When both filters are set, a polygon marker appears only when the current zoom is at least `marker_min_zoom` and the polygon extent is at least `marker_polygon_threshold`. Equality counts as meeting each threshold. The size extent is the largest width or height of the polygon's bounding box, not its area or perimeter.
+The size extent is the largest width or height of the polygon's bounding box, not its area or perimeter. These settings affect marker visibility only; neither `marker_min_zoom` nor `marker_polygon_threshold` guarantees that any pin will be visible.
 
 ### Example: Show Markers for All Incidents
 
@@ -374,7 +384,7 @@ hide_markers_for_polygons: false
 
 ### Example: Show Markers Only When Zoomed In
 
-Show markers when zoom level exceeds 12 (closer view):
+Allow markers at zoom 12 and above (polygon pins still follow the polygon visibility rules):
 
 ```yaml
 type: custom:abc-emergency-map-card
@@ -386,7 +396,7 @@ marker_min_zoom: 12
 
 ### Example: Show Markers for Larger Incidents
 
-Hide markers for polygons smaller than 10km; show markers at exactly 10km and above. A polygon marker also must pass `marker_min_zoom` when that option is set. Polygons remain visible regardless of marker filters.
+For drawn polygons, suppress pins unless their largest bounding-box extent is at least 10km. This does not guarantee a pin is visible: `marker_min_zoom` still applies, and polygon rendering must be enabled. Polygons remain visible regardless of marker filters.
 
 ```yaml
 type: custom:abc-emergency-map-card
@@ -398,7 +408,7 @@ marker_polygon_threshold: 10000
 
 ### Example: Combine Zoom and Size Thresholds
 
-Show polygon markers only when zoom is 10 or higher AND extent is at least 5km; smaller polygons stay visible without markers:
+Allow polygon pins only at zoom 10 or higher and for drawn polygons with extent at least 5km. Smaller polygons stay visible without pins; the settings do not guarantee pins for other incidents:
 
 ```yaml
 type: custom:abc-emergency-map-card
@@ -555,7 +565,7 @@ animations_enabled: false
 geometry_transitions: false
 ```
 
-> **Note:** The card also respects the `prefers-reduced-motion` CSS media query automatically.
+> **Note:** The card also follows the `prefers-reduced-motion` setting without any option: incident animations, boundary transitions, map pans and zooms, the pin hover scale and fades all stop, and the change applies without a reload.
 
 ---
 
@@ -616,7 +626,7 @@ dark_mode: auto
 1. Request a free key at [carto.com/basemaps/apikey](https://carto.com/basemaps/apikey/). You need an e-mail address, not a CARTO account. Personal use is free up to 5 million tiles a month, commercial use up to 1 million.
 2. Put the key in the **CARTO API Key** field of the visual editor, or in `carto_api_key`. A Mapbox key in `api_key` is not used for CARTO.
 
-Without a key the card requests nothing from CARTO. It keeps the incidents on the map and says "Incidents are still shown. CARTO needs an API key. Add it in card settings."
+Without a key the card requests nothing from CARTO. It still draws incidents as configured and says "This affects only the background map. CARTO needs an API key. Add it in card settings."
 
 **Who can see the key:** anyone who can open the dashboard, because the browser needs it to load the tiles. Any signed-in Home Assistant user can also read it through the API, even if the dashboard is limited to administrators. This is also true with `!secret`, and for a Mapbox key.
 

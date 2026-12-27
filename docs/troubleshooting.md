@@ -552,7 +552,7 @@ With no public network, a card that is configured with a local tile URL starts a
 
 ### Map tiles (the map background)
 
-The default card sends no tile requests and shows incidents and polygons over a blank background. An explicitly configured tile provider can fetch network tiles. If a configured provider refuses access or fails, the card removes its tiles and shows a basemap notice; it does not switch to OSM. The card does not serve tiles itself.
+The default card sends no tile requests and draws incidents and polygons, as configured, over a blank background. An explicitly configured tile provider can fetch network tiles. If a configured provider refuses access or fails, the card removes its tiles and shows a basemap notice; it does not switch to OSM. The card does not serve tiles itself.
 
 To keep a basemap offline, run a local tile server and configure the card's tile provider to point at it. The card does not ship tiles.
 

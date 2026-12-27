@@ -209,7 +209,7 @@ describe("French editor (#336)", () => {
     "Fournisseur du fond de carte",
     "Aucun fond de carte n’est chargé tant que vous n’en choisissez pas un.",
     "L’utilisation d’OpenStreetMap est soumise à sa politique d’usage.",
-    "Expérimental\u00a0: utilise une API interne de Home Assistant (2026.9 ou version ultérieure). Les tuiles restent claires en mode sombre. Si elles ne sont pas disponibles, seuls les incidents sont affichés.",
+    "Expérimental\u00a0: utilise une API interne de Home Assistant (2026.9 ou version ultérieure). Les tuiles restent claires en mode sombre. Un problème de tuiles ne concerne que le fond de carte.",
     "Clé d’API Mapbox",
     "Utilisez comme clé un jeton public (commençant par «\u00a0pk.\u00a0») obtenu sur",
     "Toute personne ayant accès à ce tableau de bord peut voir la clé.",
@@ -278,7 +278,7 @@ describe("French editor (#336)", () => {
     "Conseils\u00a0: couleur",
     "Conseils\u00a0: code hexadécimal",
     "L’option «\u00a0Masquer les repères si un périmètre est tracé\u00a0» n’a aucun effet quand l’option «\u00a0Afficher les périmètres d’alerte\u00a0» est désactivée.",
-    "Tous les incidents s’affichent sous forme de repères. Désactivez la première option ou activez la seconde.",
+    "Sans périmètres, les incidents ne peuvent s’afficher que sous forme de repères. Désactivez la première option ou activez la seconde.",
     "Sources de géolocalisation\u00a0: valeurs de l’attribut «\u00a0source\u00a0» des entités geo_location. Si deux intégrations utilisent la même valeur, toutes leurs entités s’affichent.",
     "Aucune source de géolocalisation disponible pour le moment.",
   ];
@@ -370,8 +370,8 @@ describe("tile provider help (#336)", () => {
   const NONE = { en: "No basemap is loaded until you choose one.", fr: "Aucun fond de carte n’est chargé tant que vous n’en choisissez pas un." };
   const OSM = { en: "OpenStreetMap use is subject to its usage policy.", fr: "L’utilisation d’OpenStreetMap est soumise à sa politique d’usage." };
   const HA = {
-    en: "Experimental: uses an internal Home Assistant API (2026.9 or later). Tiles stay light in dark mode. Incidents remain visible if tiles are unavailable.",
-    fr: "Expérimental\u00a0: utilise une API interne de Home Assistant (2026.9 ou version ultérieure). Les tuiles restent claires en mode sombre. Si elles ne sont pas disponibles, seuls les incidents sont affichés.",
+    en: "Experimental: uses an internal Home Assistant API (2026.9 or later). Tiles stay light in dark mode. Tile problems affect only the background map.",
+    fr: "Expérimental\u00a0: utilise une API interne de Home Assistant (2026.9 ou version ultérieure). Les tuiles restent claires en mode sombre. Un problème de tuiles ne concerne que le fond de carte.",
   };
   for (const language of ["en", "fr"] as const) {
     it.each([
@@ -449,5 +449,32 @@ describe("editor accessible names (#336)", () => {
     expect(names(".color-input")).toEqual(levels.map((level) => `${level}: hex code`));
     expect(names('.color-preview-swatch[role="img"]')).toEqual(levels);
     el.remove();
+  });
+
+  it("turns off spelling marks and autofill on the hex fields (#348)", async () => {
+    const el = await mountIn("en", { alert_colors: { extreme: "#cc0000" } });
+    const fields = [...el.shadowRoot!.querySelectorAll<HTMLInputElement>(".color-input")];
+    expect(fields.map((f) => [f.getAttribute("spellcheck"), f.getAttribute("autocomplete")])).toEqual(Array(4).fill(["false", "off"]));
+    expect(fields.every((f) => f.classList.contains("native-control") && f.parentElement!.classList.contains("native-field"))).toBe(true);
+    el.remove();
+  });
+
+  it.each([".color-input", ".color-picker"])("saves a colour from %s with the same payload", async (selector) => {
+    const el = await mountIn("en", { alert_colors: { extreme: "#cc0000" } });
+    const before = { ...(el as unknown as { _config: Record<string, unknown> })._config };
+    const changed = vi.fn();
+    el.addEventListener("config-changed", changed);
+    const field = el.shadowRoot!.querySelectorAll<HTMLInputElement>(selector)[1]!;
+    field.value = "#123456";
+    field.dispatchEvent(new Event("input"));
+    expect(changed).toHaveBeenCalledTimes(1);
+    expect(changed.mock.calls[0]![0].detail).toEqual({ config: { ...before, alert_colors: { extreme: "#cc0000", severe: "#123456" } } });
+    el.remove();
+  });
+
+  it("balances the level names and rounds the help link ring (#348)", () => {
+    const css = (customElements.get("abc-emergency-map-card-editor") as unknown as { styles: { cssText: string } }).styles.cssText;
+    expect(css).toMatch(/\.color-label\s*\{[^}]*text-wrap:\s*balance/);
+    expect(css).toMatch(/\.native-control-help a:focus-visible\s*\{[^}]*border-radius:\s*2px/);
   });
 });

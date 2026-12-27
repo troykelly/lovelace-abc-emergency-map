@@ -66,8 +66,8 @@ const WARNING_TEXT: Record<string, { message: { en: string; fr: string }; sugges
       fr: "L’option «\u00a0Masquer les repères si un périmètre est tracé\u00a0» n’a aucun effet quand l’option «\u00a0Afficher les périmètres d’alerte\u00a0» est désactivée.",
     },
     suggestion: {
-      en: "All incidents appear as markers. Turn off the first option or turn on the second.",
-      fr: "Tous les incidents s’affichent sous forme de repères. Désactivez la première option ou activez la seconde.",
+      en: "Without warning areas, incidents can only appear as markers. Turn off the first option or turn on the second.",
+      fr: "Sans périmètres, les incidents ne peuvent s’afficher que sous forme de repères. Désactivez la première option ou activez la seconde.",
     },
   },
 };
@@ -113,12 +113,26 @@ export class ABCEmergencyMapCardEditor extends LitElement {
       width: 100%;
     }
 
-    /* Filled, with one line at the bottom, like the Home Assistant fields beside them.
-       The line and the focus ring have the dialog's text colour, because the outline,
-       divider and field line colours of a theme can be too faint (#351). When the text
-       colour is not a colour, is empty or is currentColor, they get this element's own
-       colour instead: a grey that is at least 3:1 on light and on dark dialogs. For
-       that, a var() must not be in a shorthand with the width and the style. */
+    /* One colour for the field lines and all focus rings (#351, #348): the dialog's
+       text colour, because the outline, divider and field line colours of a theme can
+       be too faint. A text colour with an alpha of 0.5 or less is replaced by
+       #767676 (118), which is at least 3:1 on light and on dark dialogs. When the
+       text colour is not a colour, is empty or is currentColor, each user gets its
+       own colour instead. For that, a var() of --field-ring must not be in a
+       shorthand with the width and the style. */
+    :host {
+      --field-ring: var(--primary-text-color);
+    }
+
+    @supports (color: rgb(from red calc(r * clamp(0, (alpha - 0.5) * 1000000, 1)) g b / alpha)) {
+      :host {
+        --field-ring-on: clamp(0, (alpha - 0.5) * 1000000, 1);
+        --field-ring: rgb(from var(--primary-text-color) calc(118 + (r - 118) * var(--field-ring-on))
+          calc(118 + (g - 118) * var(--field-ring-on)) calc(118 + (b - 118) * var(--field-ring-on)) / max(alpha, 1 - var(--field-ring-on)));
+      }
+    }
+
+    /* Filled, with one line at the bottom, like the Home Assistant fields beside them. */
     .native-field {
       position: relative;
       width: 100%;
@@ -131,19 +145,19 @@ export class ABCEmergencyMapCardEditor extends LitElement {
       pointer-events: none;
       color: #767676;
       border-bottom: 1px solid;
-      border-bottom-color: color-mix(in srgb, var(--primary-text-color) 70%, currentColor);
+      border-bottom-color: color-mix(in srgb, var(--field-ring) 70%, currentColor);
     }
 
     .native-field:hover::after,
     .native-field:focus-within::after {
       border-bottom-width: 2px;
-      border-bottom-color: var(--primary-text-color);
+      border-bottom-color: var(--field-ring);
     }
 
     .native-field:focus-within::after {
       border-radius: 4px 4px 0 0;
       outline: 2px solid;
-      outline-color: var(--primary-text-color);
+      outline-color: var(--field-ring);
       outline-offset: 2px;
     }
 
@@ -164,6 +178,14 @@ export class ABCEmergencyMapCardEditor extends LitElement {
       color: var(--mdc-text-field-ink-color, var(--primary-text-color));
       background: var(--mdc-text-field-fill-color, var(--secondary-background-color, #f5f5f5));
       font: inherit;
+    }
+
+    @media (forced-colors: active) {
+      .color-row .color-input {
+        color: FieldText;
+        caret-color: FieldText;
+        background: Field;
+      }
     }
 
     /* Chromium indents the text of a list by 4px. */
@@ -215,9 +237,13 @@ export class ABCEmergencyMapCardEditor extends LitElement {
       color: inherit;
     }
 
+    /* Without a usable text colour the ring takes the link's own colour, which is
+       that of the help text. */
     .native-control-help a:focus-visible {
-      outline: 2px solid var(--primary-color, #03a9f4);
+      outline: 2px solid;
+      outline-color: var(--field-ring);
       outline-offset: 2px;
+      border-radius: 2px;
     }
 
     ha-entity-picker {
@@ -344,22 +370,20 @@ export class ABCEmergencyMapCardEditor extends LitElement {
     .color-label {
       flex: 1;
       font-size: 14px;
+      text-wrap: balance;
     }
 
-    .color-input {
-      width: 80px;
-      padding: 4px 8px;
-      border: 1px solid var(--divider-color);
-      border-radius: 4px;
+    /* The hex fields are the filled fields above, in a compact size (#348). */
+    .color-row .native-field {
+      width: 88px;
+      flex: none;
+    }
+
+    .color-row .native-control {
+      height: 32px;
+      padding: 0 8px;
       font-family: monospace;
       font-size: 12px;
-      background: var(--card-background-color);
-      color: var(--primary-text-color);
-    }
-
-    .color-input:focus {
-      outline: none;
-      border-color: var(--primary-color);
     }
 
     .color-picker-wrapper {
@@ -373,6 +397,15 @@ export class ABCEmergencyMapCardEditor extends LitElement {
       border: none;
       border-radius: 4px;
       cursor: pointer;
+    }
+
+    /* The ring of the fields (#348). The colour of the picker shows nothing but
+       the ring when the text colour is unusable. */
+    .color-picker:focus-visible {
+      color: #767676;
+      outline: 2px solid;
+      outline-color: var(--field-ring);
+      outline-offset: 2px;
     }
 
     .color-preview-row {
@@ -449,16 +482,74 @@ export class ABCEmergencyMapCardEditor extends LitElement {
 
   private _nativeSourceIndex?: NativeGeoLocationSourceIndex;
   private _nativeSourceSubscription = new NativeSourceSubscription();
-
-  public disconnectedCallback(): void {
-    super.disconnectedCallback();
-    this._nativeSourceSubscription.stop();
-    this._nativeSourceIndex = undefined;
-  }
+  private _fieldThemeObserver?: MutationObserver;
+  private _fieldThemeTargets: Element[] = [];
 
   public connectedCallback(): void {
     super.connectedCallback();
     this._ensureNativeSourceSubscription();
+    this._bindFieldThemeObserver();
+  }
+
+  public disconnectedCallback(): void {
+    super.disconnectedCallback();
+    this._fieldThemeObserver?.disconnect();
+    this._fieldThemeObserver = undefined;
+    this._fieldThemeTargets = [];
+    this._nativeSourceSubscription.stop();
+    this._nativeSourceIndex = undefined;
+  }
+
+  protected updated(): void {
+    this._bindFieldThemeObserver();
+    this._updateColorInputInk();
+  }
+
+  private _bindFieldThemeObserver(): void {
+    const targets: Element[] = [];
+    const start = this.parentElement ?? this;
+    for (let node: Element | null = start; node;) {
+      targets.push(node);
+      const root = node.getRootNode();
+      node = node.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
+    }
+    const uniqueTargets = [...new Set(targets)];
+    if (uniqueTargets.length === this._fieldThemeTargets.length && uniqueTargets.every((target, index) => target === this._fieldThemeTargets[index])) return;
+    this._fieldThemeObserver?.disconnect();
+    this._fieldThemeObserver ??= new MutationObserver(() => this._updateColorInputInk());
+    this._fieldThemeTargets = uniqueTargets;
+    for (const target of uniqueTargets) {
+      this._fieldThemeObserver.observe(target, { attributes: true, attributeFilter: ["style", "class"] });
+    }
+  }
+
+  private _updateColorInputInk(): void {
+    for (const input of this.shadowRoot?.querySelectorAll<HTMLInputElement>(".color-input") ?? []) {
+      const fill = getComputedStyle(input).backgroundColor;
+      const match = /^rgba?\(\s*([\d.]+)[, ]+([\d.]+)[, ]+([\d.]+)(?:\s*[,/]\s*([\d.]+%?))?\s*\)$/.exec(fill);
+      if (!match) {
+        input.style.removeProperty("color");
+        input.style.removeProperty("caret-color");
+        continue;
+      }
+      const alphaText = match[4];
+      const alpha = alphaText?.endsWith("%") ? Number(alphaText.slice(0, -1)) / 100 : alphaText === undefined ? 1 : Number(alphaText);
+      if (alpha !== 1) {
+        input.style.removeProperty("color");
+        input.style.removeProperty("caret-color");
+        continue;
+      }
+      const luminance = (value: number) => {
+        const channel = value / 255;
+        return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+      };
+      const light = 0.2126 * luminance(Number(match[1])) + 0.7152 * luminance(Number(match[2])) + 0.0722 * luminance(Number(match[3]));
+      const blackContrast = (light + 0.05) / 0.05;
+      const whiteContrast = 1.05 / (light + 0.05);
+      const ink = blackContrast >= whiteContrast ? "#000" : "#fff";
+      input.style.color = ink;
+      input.style.caretColor = ink;
+    }
   }
 
   protected render(): TemplateResult {
@@ -794,8 +885,8 @@ export class ABCEmergencyMapCardEditor extends LitElement {
       case "osm":
         return this._t("OpenStreetMap use is subject to its usage policy.", "L’utilisation d’OpenStreetMap est soumise à sa politique d’usage.");
       case "homeassistant":
-        return this._t("Experimental: uses an internal Home Assistant API (2026.9 or later). Tiles stay light in dark mode. Incidents remain visible if tiles are unavailable.",
-          "Expérimental\u00a0: utilise une API interne de Home Assistant (2026.9 ou version ultérieure). Les tuiles restent claires en mode sombre. Si elles ne sont pas disponibles, seuls les incidents sont affichés.");
+        return this._t("Experimental: uses an internal Home Assistant API (2026.9 or later). Tiles stay light in dark mode. Tile problems affect only the background map.",
+          "Expérimental\u00a0: utilise une API interne de Home Assistant (2026.9 ou version ultérieure). Les tuiles restent claires en mode sombre. Un problème de tuiles ne concerne que le fond de carte.");
       default:
         return undefined;
     }
@@ -1228,14 +1319,16 @@ export class ABCEmergencyMapCardEditor extends LitElement {
                 @input=${(e: Event) => this._customColorChanged(e, level)}
               />
               <span class="color-label">${label}</span>
-              <input
+              <div class="native-field"><input
                 type="text"
-                class="color-input"
+                class="native-control color-input"
                 aria-label=${this._t(`${label}: hex code`, `${label}\u00a0: code hexadécimal`)}
                 .value=${color}
                 @input=${(e: Event) => this._customColorTextChanged(e, level)}
                 placeholder="#000000"
-              />
+                spellcheck="false"
+                autocomplete="off"
+              /></div>
             </div>
           `;
         })}

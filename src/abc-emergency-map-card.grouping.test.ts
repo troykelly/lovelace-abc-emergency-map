@@ -53,6 +53,8 @@ const push = async (states: Record<string, unknown>) => { card.hass = hassFor(st
 const rows = () => $$(".group-panel .group-row").map((r) => r.dataset.f);
 const camera = () => [card._map.getCenter().lat, card._map.getCenter().lng, card._map.getZoom()];
 
+const warningGlyphs = () => $$(".group-spot.group-warning").map((spot) => [spot.dataset.level, spot.querySelector("svg")?.dataset.level]);
+
 async function mount(config: Record<string, unknown>, states: Record<string, unknown> = ALL()) {
   await import("./abc-emergency-map-card");
   card = document.createElement("abc-emergency-map-card") as unknown as TestCard;
@@ -122,6 +124,78 @@ describe("#134 group_markers on", () => {
     expect(group.textContent).toContain("Highest known: Emergency Warning");
     expect($(".group-rail-bottom button")!.textContent).toContain("alex");
     expect($$(".entity-marker")).toHaveLength(0);
+  });
+
+  it("shows only the highest glyph at a shared point (#340 #347 review)", async () => {
+    const dense = Object.fromEntries(["extreme", "severe", "moderate", "minor", "unknown"].map((level) => {
+      const id = `geo_location.${level}`;
+      return [id, entity(id, -33.5, 150.5, { alert_level: level === "unknown" ? "unset" : level })];
+    }));
+    await mount({ group_markers: true }, dense);
+    card._map.setView([-33.5, 150.5], 10, { animate: false });
+    await settle();
+    await push(dense);
+    expect($$("button.group-target")).toHaveLength(1);
+    expect($$(".group-spot.group-warning")).toHaveLength(1);
+    expect(warningGlyphs().filter(([, glyph]) => glyph !== undefined)).toEqual([["extreme", "extreme"]]);
+    expect($("button.group-target")!.getAttribute("aria-label")).toContain("5 warnings");
+    expect($("button.group-target")!.getAttribute("aria-label")).toContain("Emergency Warning");
+    expect($(".group-rail-top button")!.textContent).toContain("5 warnings");
+    expect($(".group-rail-top button")!.textContent).toContain("Emergency Warning");
+    $("button.group-target")!.click();
+    expect(rows()).toHaveLength(5);
+    const rowsText = $$(".group-panel .group-row").map((row) => row.textContent).join(" ");
+    expect(rowsText).toContain("Emergency Warning");
+    expect(rowsText).toContain("Watch and Act");
+    expect(rowsText).toContain("Advice");
+    expect(rowsText).toContain("Information");
+    expect(rowsText).toContain("Unknown");
+  });
+
+  it("keeps every target interactive in a transitive glyph overlap chain", async () => {
+    const offsets = [0, 19, 39, 59, 78];
+    const chain = Object.fromEntries(["extreme", "severe", "moderate", "minor", "unknown"].map((level, index) => {
+      const id = `geo_location.${level}`;
+      return [id, entity(id, -33.5, 150 + offsets[index] * 360 / (256 * 2 ** 10), { alert_level: level === "unknown" ? "critical" : level, friendly_name: `Chain ${level}` })];
+    }));
+    await mount({ group_markers: true, default_zoom: 10 }, chain);
+    card._map.setView([-33.5, 150], 10, { animate: false });
+    await settle();
+    expect($$("button.group-target")).toHaveLength(1);
+    const spots = $$(".group-spot.group-warning");
+    expect(spots).toHaveLength(5);
+    expect(spots.filter((spot) => !!spot.querySelector("svg")).map((spot) => spot.dataset.level)).toEqual(["extreme", "moderate", "unknown"]);
+    spots[4].click();
+    expect(rows()).toHaveLength(5);
+    expect($$(".group-panel .group-row").map((row) => row.textContent).join(" ")).toContain("Chain unknown");
+    expect($("button.group-target")!.getAttribute("aria-label")).toContain("Chain extreme");
+    expect($("button.group-target")!.getAttribute("aria-label")).toContain("Chain unknown");
+  });
+
+  it("keeps isolated level glyphs beside close targets and matches the key in both locales", async () => {
+    const separate = Object.fromEntries(["extreme", "severe", "moderate", "minor", "unknown"].map((level, index) => {
+      const id = `geo_location.${level}`;
+      return [id, entity(id, -33.5, 149.9 + index * 0.05, { alert_level: level === "unknown" ? "unset" : level, friendly_name: `Fixture ${level}` })];
+    }));
+    for (const language of ["en", "fr"] as const) {
+      await mount({ group_markers: true, show_legend: true, default_zoom: 10 }, separate);
+      if (language === "fr") {
+        card.remove();
+        card = document.createElement("abc-emergency-map-card") as unknown as TestCard;
+        card.setConfig({ type: "custom:abc-emergency-map-card", entities: Object.keys(separate), group_markers: true, show_legend: true, default_zoom: 10 } as never);
+        card.hass = { ...hassFor(separate), locale: { language } } as never;
+        document.body.appendChild(card);
+        await vi.waitFor(() => expect(card._map).toBeTruthy());
+        await settle();
+      }
+      card._map.setView([-33.5, 150], 10, { animate: false });
+      await settle();
+      expect($$("button.group-target")).toHaveLength(5);
+      expect(warningGlyphs()).toEqual(["extreme", "severe", "moderate", "minor", "unknown"].map((level) => [level, level]));
+      expect($$(".group-rail-top button > svg").map((svg) => svg.dataset.level)).toEqual(["extreme", "severe", "moderate", "minor", "unknown"]);
+      expect($$(".level-legend svg").map((svg) => svg.dataset.level)).toEqual(["extreme", "severe", "moderate", "minor", "unknown"]);
+      card.remove();
+    }
   });
 
   it("merges the shared point into one target that offers the group and the person, without moving the camera", async () => {

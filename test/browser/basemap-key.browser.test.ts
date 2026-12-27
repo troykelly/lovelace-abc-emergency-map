@@ -130,7 +130,7 @@ describe("basemap key request rules (#351)", () => {
   it("stops after a refused key, names CARTO and keeps the incident, without the key in the page text", async () => {
     const { page, external } = await open({ tile_provider: "cartodb", carto_api_key: CARTO }, { status: 403 });
     try {
-      expect(await notice(page)).toBe("Incidents are still shown. CARTO tiles could not be loaded. Check the API key in card settings.");
+      expect(await notice(page)).toBe("This affects only the background map. CARTO tiles could not be loaded. Check the API key in card settings.");
       expect(await markers(page)).toBe(1);
       const before = external.length;
       await page.evaluate(() => { const card = document.querySelector("abc-emergency-map-card") as HTMLElement & { hass: object }; card.hass = { ...card.hass }; });
@@ -140,13 +140,39 @@ describe("basemap key request rules (#351)", () => {
   });
 
   it.each([
-    ["grid", 312, 320, "en", "cartodb"], ["grid", 312, 360, "en", "cartodb"], ["grid", 376, 500, "en", "cartodb"],
+    ["en", "This affects only the background map. CARTO needs an API key. Add it in card settings."],
+    ["fr", "Cela ne concerne que le fond de carte. CARTO nécessite une clé d’API. Ajoutez-la dans la configuration de la\u00a0carte."],
+  ])("does not say that incidents are shown while marker_min_zoom hides every pin (%s)", async (language, text) => {
+    const { page } = await open({ tile_provider: "cartodb", marker_min_zoom: 20 }, { language });
+    try {
+      const seen = await page.evaluate(() => {
+        const card = document.querySelector("abc-emergency-map-card") as unknown as HTMLElement & { _map: { getZoom(): number } };
+        const elements = [...card.shadowRoot!.querySelectorAll("*:not(style)")];
+        return {
+          zoom: card._map.getZoom(),
+          pins: elements.filter((e) => e.matches(".entity-marker")).map((e) => getComputedStyle(e).pointerEvents),
+          texts: elements.flatMap((e) => [e.getAttribute("aria-label"), e.getAttribute("title"), ...[...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent)]).map((t) => t?.trim()).filter(Boolean),
+        };
+      });
+      expect(seen.zoom).toBeLessThan(20);
+      expect(seen.pins).toEqual(["none"]);
+      expect(await notice(page)).toBe(text);
+      // Includes the live region for screen readers, which announces marker changes.
+      expect(seen.texts.filter((t) => /shown|visible|displayed|incidents only|affiché|incidents seulement/i.test(t!))).toEqual([]);
+    } finally { await page.close(); }
+  });
+
+  it.each([
+    // Six rows with the closed legend of the levels (#340), five rows without it.
+    ["grid", 376, 320, "en", "cartodb"], ["grid", 376, 360, "en", "cartodb"], ["grid", 376, 500, "en", "cartodb"],
     // The longest texts: four lines on a phone, three on a desktop section.
-    ["grid", 312, 304, "fr", "custom"], ["grid", 312, 344, "fr", "custom"], ["grid", 312, 500, "fr", "custom"], ["grid", 312, 304, "fr", "nope"],
+    ["grid", 376, 304, "fr", "custom"], ["grid", 376, 344, "fr", "custom"], ["grid", 376, 500, "fr", "custom"], ["grid", 376, 304, "fr", "nope"],
+    ["grid", 312, 320, "en", "cartodb", false], ["grid", 312, 360, "en", "cartodb", false], ["grid", 312, 304, "fr", "custom", false],
+    ["grid", 312, 344, "fr", "custom", false], ["grid", 312, 500, "fr", "custom", false], ["grid", 312, 304, "fr", "nope", false],
     ["panel", 584, 320, "fr", "custom"], ["panel", 844, 1224, "en", "cartodb"],
-  ])(
-    "fits the notice in a fixed %s card of %ipx height and %ipx width (%s, %s)", async (layout, height, width, language, tile_provider) => {
-      const { page } = await open({ tile_provider, native_geo_location_sources: ["ABC Emergency"] }, { layout, height, width, language });
+  ] as Array<[string, number, number, string, string, boolean?]>)(
+    "fits the notice in a fixed %s card of %ipx height and %ipx width (%s, %s)", async (layout, height, width, language, tile_provider, show_legend = true) => {
+      const { page } = await open({ tile_provider, show_legend, native_geo_location_sources: ["ABC Emergency"] }, { layout, height, width, language });
       try {
         const box = await page.evaluate(() => {
           const shadow = document.querySelector("abc-emergency-map-card")!.shadowRoot!;

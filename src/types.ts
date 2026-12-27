@@ -6,7 +6,7 @@ import type { LovelaceCardConfig } from "custom-card-helpers";
 
 /**
  * Supported tile provider identifiers.
- * - none: No remote basemap (default; incident overlays remain visible)
+ * - none: No remote basemap (default; incidents are drawn as configured)
  * - osm: OpenStreetMap (explicit legacy choice; subject to OSMF usage policy)
  * - cartodb: CARTO tiles (requires API key, light/dark variants available)
  * - mapbox: Mapbox tiles (requires API key)
@@ -179,6 +179,11 @@ export interface ABCEmergencyMapCardConfig extends LovelaceCardConfig {
    * @default false
    */
   show_incident_list?: boolean;
+  /**
+   * Show the collapsed legend of the warning levels below the map (#340).
+   * @default true
+   */
+  show_legend?: boolean;
   /**
    * Replace point markers with grouped, linked controls so warnings at the same
    * coordinates stay reachable (#134). Default false.

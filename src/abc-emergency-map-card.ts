@@ -35,12 +35,14 @@ import { IncidentPolygonManager } from "./incident-polygons";
 import { IncidentBadgeTracker, badgeLabel, resolveBadgePosition, type IncidentBadgeState } from "./incident-badge";
 import { DEFAULT_SHOW_BADGE, DEFAULT_SHOW_NEW_INDICATOR } from "./types";
 import { clearControlColumn, POPUP_OPEN_CLASS, fitControlCrowdsPopup, isNarrowMap } from "./control-clearance";
+import { followReducedMotion, reducedMotion } from "./reduced-motion";
 import { refreshPopupCue } from "./incident-popup";
 import { revealFocusedMarker } from "./focus-reveal";
 import { MarkerGrouping } from "./marker-grouping";
 import { composing } from "./map-handoff";
 import { pointInGeometry } from "./marker-groups";
 import { buildIncidentRows, isIncidentListEnabled, renderIncidentList, type IncidentListRow } from "./incident-list";
+import { isLegendEnabled, renderLevelLegend } from "./level-legend";
 import { cardNumber, french, localizeLeafletZoom } from "./ha-locale";
 import { StateUpdateTracker, type StateChangedEventLike } from "./state-update-tracker";
 import { StateEventSubscription } from "./state-event-subscription";
@@ -161,6 +163,9 @@ export class ABCEmergencyMapCard extends LitElement {
 
   /** Last container size passed to invalidateSize, as "WxH" (#129) */
   private _lastInvalidatedSize?: string;
+
+  /** Card width when an open legend started to hold the map height (#340) */
+  private _heldWidth = 0;
 
   /** Bound theme change handler for cleanup */
   private _boundThemeHandler?: () => void;
@@ -328,10 +333,11 @@ export class ABCEmergencyMapCard extends LitElement {
             ? html`<div class="ha-tile-loading" role="status">${french(this.hass?.locale) ? "Chargement du fond de carte…" : "Loading base map…"}</div>`
             : ""}
           ${this._basemapNeutral && !this._basemapMessage && this._loadingState === "ready"
-            ? html`<div class="basemap-neutral ${this._popupOpen ? "is-visually-hidden" : ""}" data-testid="basemap-neutral">${french(this.hass?.locale) ? "Aucun fond de carte · incidents seulement" : "No basemap · incidents only"}</div>`
+            ? html`<div class="basemap-neutral ${this._popupOpen ? "is-visually-hidden" : ""}" data-testid="basemap-neutral">${french(this.hass?.locale) ? "Aucun fond de carte" : "No basemap"}</div>`
             : ""}
           ${this._renderBadge()}
         </div>
+        ${this._loadingState === "error" ? "" : renderLevelLegend(this._config, this.hass?.locale, (e) => this._holdMapHeight(e), (e) => this._afterLegendToggle(e))}
         ${this._config.group_markers
           ? html`<div class="group-rail group-rail-bottom" role="group" aria-label=${french(this.hass?.locale) ? "Personnes et appareils" : "People and devices"}></div>
               <svg class="group-connectors" aria-hidden="true" fill="none"></svg>
@@ -356,6 +362,23 @@ export class ABCEmergencyMapCard extends LitElement {
     `;
   }
 
+  /**
+   * In Sections and panel views the map takes the spare height. Keep its height while
+   * the legend is open (#340), so no incident leaves the view; the card scrolls instead.
+   */
+  private _holdMapHeight(e: Event): void {
+    const map = this.shadowRoot?.querySelector<HTMLElement>(".map-wrapper");
+    const opening = !(e.currentTarget as HTMLElement).closest("details")!.open;
+    if (map && opening && this.layout) map.style.setProperty("--map-held-flex", `0 0 ${map.offsetHeight}px`);
+    this._heldWidth = this.offsetWidth;
+  }
+
+  private _afterLegendToggle(e: Event): void {
+    const legend = e.currentTarget as HTMLDetailsElement;
+    if (legend.open && this.layout) legend.scrollIntoView?.({ block: "nearest" });
+    this._grouping?.refreshConnectors();
+  }
+
   private _renderHaBasemapWarning(): TemplateResult | undefined {
     if ((this._haBasemap !== "partial" && this._haBasemap !== "unavailable") || this._loadingState !== "ready") return;
     const fr = french(this.hass?.locale);
@@ -363,7 +386,7 @@ export class ABCEmergencyMapCard extends LitElement {
     return html`<div class="ha-tile-error">
       <span role="status">${partial
         ? fr ? "Certaines tuiles du fond de carte n’ont pas pu être chargées." : "Some map tiles could not load."
-        : fr ? "Aucun fond de carte · incidents seulement. Les tuiles Home Assistant ne sont pas disponibles." : "No basemap · incidents only. Home Assistant tiles are unavailable."}</span>
+        : fr ? "Aucun fond de carte. Les tuiles Home Assistant ne sont pas disponibles." : "No basemap. Home Assistant tiles are unavailable."}</span>
       ${this._haBasemapRetry ? html`<button type="button" @click=${this._haBasemapRetry}>${fr ? "Réessayer" : "Retry tiles"}</button>` : ""}
     </div>`;
   }
@@ -693,6 +716,11 @@ export class ABCEmergencyMapCard extends LitElement {
 
     const panAmount = 100; // pixels
     const zoomAmount = 1;
+
+    // Leaflet's own key handler on the document skips a move that is still
+    // animating. With reduced motion the move below has already ended, so the
+    // key stops here or the map moves twice (#348).
+    if (reducedMotion() && /^(Arrow(Up|Down|Left|Right)|[+=_-])$/.test(e.key)) e.stopPropagation();
 
     switch (e.key) {
       case 'ArrowUp':
@@ -1093,6 +1121,7 @@ export class ABCEmergencyMapCard extends LitElement {
         zoomControl: true,
         attributionControl: true,
       });
+      followReducedMotion(this._map);
 
       // Add the tile layer using the configured provider
       this._updateTileLayer();
@@ -1323,11 +1352,14 @@ export class ABCEmergencyMapCard extends LitElement {
     this._currentTileConfig = tileConfig;
   }
 
-  /** Text for a basemap that is not shown. It never contains a URL or a key. */
+  /**
+   * Text for a basemap that is not shown. It never contains a URL or a key. It says
+   * nothing about incidents: settings, zoom or a failed source can hide them (#351).
+   */
   private _basemapProblem(issue?: TileProviderConfig["issue"]): string {
     return french(this.hass?.locale)
-      ? `Les incidents restent affichés. ${this._basemapCause(true, issue)} la configuration de la\u00a0carte.`
-      : `Incidents are still shown. ${this._basemapCause(false, issue)} card settings.`;
+      ? `Cela ne concerne que le fond de carte. ${this._basemapCause(true, issue)} la configuration de la\u00a0carte.`
+      : `This affects only the background map. ${this._basemapCause(false, issue)} card settings.`;
   }
 
   /** What is wrong and what to do, up to the name of the place to do it. */
@@ -1455,6 +1487,11 @@ export class ABCEmergencyMapCard extends LitElement {
 
     const key = `${width}x${height}`;
     if (key === this._lastInvalidatedSize) return;
+
+    // A new card width ends the height that an open legend holds (#340). A scrollbar
+    // in the card narrows the map, but not the card.
+    const wrapper = this._resizeContainer.parentElement;
+    if (this._heldWidth !== this.offsetWidth) wrapper?.style.removeProperty("--map-held-flex");
 
     // invalidateSize tells Leaflet to recalculate its size
     this._map.invalidateSize({ animate: false });
@@ -1725,7 +1762,8 @@ export class ABCEmergencyMapCard extends LitElement {
       const newCount = this._markerManager.markerCount;
       if (newCount !== this._previousMarkerCount) {
         this._previousMarkerCount = newCount;
-        if (newCount > 0) {
+        // Markers hidden by marker_min_zoom are not displayed (#351).
+        if (newCount > 0 && this._previousMarkersVisible) {
           const isFrench = french(this.hass.locale);
           const plural = newCount === 1 ? "marker" : "markers";
           this._announceChange(isFrench
@@ -1787,21 +1825,23 @@ export class ABCEmergencyMapCard extends LitElement {
 
 
   /**
-   * Masonry estimate in HA units of about 50px: a 300px map, plus the title and
-   * the incident list when configured (#129).
+   * Masonry estimate in HA units of about 50px: a 300px map, plus the title, the
+   * closed legend and the incident list when configured (#129).
    */
   public getCardSize(): number {
-    return 6 + (this._config?.title ? 1 : 0) + (this._config && isIncidentListEnabled(this._config) ? 4 : 0);
+    if (!this._config) return 6;
+    return 6 + (this._config.title ? 1 : 0) + (isLegendEnabled(this._config) ? 1 : 0) + (isIncidentListEnabled(this._config) ? 4 : 0);
   }
 
   /**
    * Sections view defaults (#129). Rows are 56px with 8px gaps: 5 rows hold the
    * title, source status and a 200px map at narrow
-   * width; 8 rows also hold the incident list.
+   * width; 8 rows also hold the incident list. The closed legend needs one more row (#340).
    */
   public getGridOptions(): { columns: number; rows: "auto"; min_columns: number; min_rows: number } {
     const list = this._config && isIncidentListEnabled(this._config);
-    return { columns: 12, rows: "auto", min_columns: 9, min_rows: list ? 8 : 5 };
+    const legend = this._config && isLegendEnabled(this._config) ? 1 : 0;
+    return { columns: 12, rows: "auto", min_columns: 9, min_rows: (list ? 8 : 5) + legend };
   }
 
   /**
