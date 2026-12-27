@@ -395,8 +395,9 @@ describe("ABCEmergencyMapCard tile config applies on setConfig (#124)", () => {
     });
 
     it("keeps incidents and reports unsupported HA without installing a fallback layer", async () => {
-      await mountCard({ ...haProvider, show_incident_list: true });
-      await vi.waitFor(() => expect(errorBanner()?.textContent).toContain("No basemap"));
+      await mountCard({ ...haProvider, show_incident_list: true, hide_markers_for_polygons: true });
+      await vi.waitFor(() => expect(errorBanner()?.textContent).toContain("No basemap. Home Assistant tiles are unavailable."));
+      expect(errorBanner()?.textContent).not.toContain("incidents only");
       expect(card.shadowRoot?.textContent).toContain("geo_location.fire_a");
       expect(tileLayerCount(internals._map)).toBe(0);
       expect(fetch).not.toHaveBeenCalled();
@@ -420,7 +421,8 @@ describe("ABCEmergencyMapCard tile config applies on setConfig (#124)", () => {
 
       const unsupported = { ...hassFor(), locale: { language: "fr-FR" } };
       internals.hass = unsupported;
-      await vi.waitFor(() => expect(errorBanner()?.textContent).toContain("Aucun fond de carte"));
+      await vi.waitFor(() => expect(errorBanner()?.textContent).toContain("Aucun fond de carte. Les tuiles Home Assistant ne sont pas disponibles."));
+      expect(errorBanner()?.textContent).not.toContain("incidents seulement");
       expect(errorBanner()?.closest(".map-wrapper")).toBeNull();
       expect(tileLayerCount(internals._map)).toBe(0);
     });

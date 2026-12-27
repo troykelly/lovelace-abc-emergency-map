@@ -328,7 +328,7 @@ export class ABCEmergencyMapCard extends LitElement {
             ? html`<div class="ha-tile-loading" role="status">${french(this.hass?.locale) ? "Chargement du fond de carte…" : "Loading base map…"}</div>`
             : ""}
           ${this._basemapNeutral && !this._basemapMessage && this._loadingState === "ready"
-            ? html`<div class="basemap-neutral ${this._popupOpen ? "is-visually-hidden" : ""}" data-testid="basemap-neutral">${french(this.hass?.locale) ? "Aucun fond de carte · incidents seulement" : "No basemap · incidents only"}</div>`
+            ? html`<div class="basemap-neutral ${this._popupOpen ? "is-visually-hidden" : ""}" data-testid="basemap-neutral">${french(this.hass?.locale) ? "Aucun fond de carte" : "No basemap"}</div>`
             : ""}
           ${this._renderBadge()}
         </div>
@@ -363,7 +363,7 @@ export class ABCEmergencyMapCard extends LitElement {
     return html`<div class="ha-tile-error">
       <span role="status">${partial
         ? fr ? "Certaines tuiles du fond de carte n’ont pas pu être chargées." : "Some map tiles could not load."
-        : fr ? "Aucun fond de carte · incidents seulement. Les tuiles Home Assistant ne sont pas disponibles." : "No basemap · incidents only. Home Assistant tiles are unavailable."}</span>
+        : fr ? "Aucun fond de carte. Les tuiles Home Assistant ne sont pas disponibles." : "No basemap. Home Assistant tiles are unavailable."}</span>
       ${this._haBasemapRetry ? html`<button type="button" @click=${this._haBasemapRetry}>${fr ? "Réessayer" : "Retry tiles"}</button>` : ""}
     </div>`;
   }

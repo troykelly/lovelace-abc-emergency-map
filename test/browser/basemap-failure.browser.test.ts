@@ -109,14 +109,14 @@ const openers = (page: Page) => page.evaluate(() =>
 const hiddenOpener = [{ label: "Fire, Emergency Warning, show warning details", role: "button", popup: "dialog", expanded: "false", tabIndex: 0, opacity: "0", pointerEvents: "none" }];
 
 describe("basemap access failure (#279)", () => {
-  it("shows incidents with zero external or tile requests by default", async () => {
+  it("shows a no-basemap notice with zero external or tile requests by default", async () => {
     requests = 0;
     const { page, external } = await cardPage();
     try {
       expect(await state(page)).toMatchObject({ markers: 1, polygons: 1, tiles: 0 });
       expect(await openers(page)).toEqual(hiddenOpener);
       expect((await state(page)).notice).toBe("");
-      expect(await page.evaluate(() => document.querySelector("abc-emergency-map-card")?.shadowRoot?.querySelector("[data-testid=basemap-neutral]")?.textContent?.trim())).toBe("No basemap · incidents only");
+      expect(await page.evaluate(() => document.querySelector("abc-emergency-map-card")?.shadowRoot?.querySelector("[data-testid=basemap-neutral]")?.textContent?.trim())).toBe("No basemap");
       expect(external).toEqual([]);
       expect(requests).toBe(0);
       if (captureDir) {
