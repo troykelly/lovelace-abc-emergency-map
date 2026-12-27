@@ -7,9 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-27
+
 ### Added
 
-- Incident pins, popups and list rows now use distinct symbols for each warning level, including a question mark for unknown levels. Expand **Warning levels** below the map to see the pins and their meanings, or set `show_legend: false` to hide the key (#340, #347).
+- Incident pins, grouped warnings, popups and list rows now use distinct symbols for each warning level, including a question mark for unknown levels. Expand **Warning levels** below the map to see the pins and their meanings, or set `show_legend: false` to hide the key (#340, #347, #366).
+
+### Fixed
+
+- Respect reduced-motion preferences for keyboard map movement and pin hover, and make custom colour field focus easier to see (#348, #365).
+- Translate remaining card messages in French (#352, #367).
+- Treat malformed Unicode in CARTO and Mapbox keys as a missing key. The card keeps incidents visible and does not request tiles with the malformed key (#360, #368).
 
 ## [1.4.0]
 
