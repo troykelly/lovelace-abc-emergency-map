@@ -42,6 +42,7 @@ import { MarkerGrouping } from "./marker-grouping";
 import { composing } from "./map-handoff";
 import { pointInGeometry } from "./marker-groups";
 import { buildIncidentRows, isIncidentListEnabled, renderIncidentList, type IncidentListRow } from "./incident-list";
+import { isLegendEnabled, renderLevelLegend } from "./level-legend";
 import { cardNumber, french, localizeLeafletZoom } from "./ha-locale";
 import { CARD_STRINGS, cardFormat, cardText } from "./card-strings";
 import { StateUpdateTracker, type StateChangedEventLike } from "./state-update-tracker";
@@ -165,6 +166,9 @@ export class ABCEmergencyMapCard extends LitElement {
 
   /** Last container size passed to invalidateSize, as "WxH" (#129) */
   private _lastInvalidatedSize?: string;
+
+  /** Card width when an open legend started to hold the map height (#340) */
+  private _heldWidth = 0;
 
   /** Bound theme change handler for cleanup */
   private _boundThemeHandler?: () => void;
@@ -336,6 +340,7 @@ export class ABCEmergencyMapCard extends LitElement {
             : ""}
           ${this._renderBadge()}
         </div>
+        ${this._loadingState === "error" ? "" : renderLevelLegend(this._config, this.hass?.locale, (e) => this._holdMapHeight(e), (e) => this._afterLegendToggle(e))}
         ${this._config.group_markers
           ? html`<div class="group-rail group-rail-bottom" role="group" aria-label=${cardText(CARD_STRINGS.map.peopleDevices, this.hass?.locale)}></div>
               <svg class="group-connectors" aria-hidden="true" fill="none"></svg>
@@ -358,6 +363,23 @@ export class ABCEmergencyMapCard extends LitElement {
         <div id="map-content-end" tabindex="-1"></div>
       </ha-card>
     `;
+  }
+
+  /**
+   * In Sections and panel views the map takes the spare height. Keep its height while
+   * the legend is open (#340), so no incident leaves the view; the card scrolls instead.
+   */
+  private _holdMapHeight(e: Event): void {
+    const map = this.shadowRoot?.querySelector<HTMLElement>(".map-wrapper");
+    const opening = !(e.currentTarget as HTMLElement).closest("details")!.open;
+    if (map && opening && this.layout) map.style.setProperty("--map-held-flex", `0 0 ${map.offsetHeight}px`);
+    this._heldWidth = this.offsetWidth;
+  }
+
+  private _afterLegendToggle(e: Event): void {
+    const legend = e.currentTarget as HTMLDetailsElement;
+    if (legend.open && this.layout) legend.scrollIntoView?.({ block: "nearest" });
+    this._grouping?.refreshConnectors();
   }
 
   private _renderHaBasemapWarning(): TemplateResult | undefined {
@@ -1457,6 +1479,11 @@ export class ABCEmergencyMapCard extends LitElement {
     const key = `${width}x${height}`;
     if (key === this._lastInvalidatedSize) return;
 
+    // A new card width ends the height that an open legend holds (#340). A scrollbar
+    // in the card narrows the map, but not the card.
+    const wrapper = this._resizeContainer.parentElement;
+    if (this._heldWidth !== this.offsetWidth) wrapper?.style.removeProperty("--map-held-flex");
+
     // invalidateSize tells Leaflet to recalculate its size
     this._map.invalidateSize({ animate: false });
     this._lastInvalidatedSize = key;
@@ -1789,21 +1816,23 @@ export class ABCEmergencyMapCard extends LitElement {
 
 
   /**
-   * Masonry estimate in HA units of about 50px: a 300px map, plus the title and
-   * the incident list when configured (#129).
+   * Masonry estimate in HA units of about 50px: a 300px map, plus the title, the
+   * closed legend and the incident list when configured (#129).
    */
   public getCardSize(): number {
-    return 6 + (this._config?.title ? 1 : 0) + (this._config && isIncidentListEnabled(this._config) ? 4 : 0);
+    if (!this._config) return 6;
+    return 6 + (this._config.title ? 1 : 0) + (isLegendEnabled(this._config) ? 1 : 0) + (isIncidentListEnabled(this._config) ? 4 : 0);
   }
 
   /**
    * Sections view defaults (#129). Rows are 56px with 8px gaps: 5 rows hold the
    * title, source status and a 200px map at narrow
-   * width; 8 rows also hold the incident list.
+   * width; 8 rows also hold the incident list. The closed legend needs one more row (#340).
    */
   public getGridOptions(): { columns: number; rows: "auto"; min_columns: number; min_rows: number } {
     const list = this._config && isIncidentListEnabled(this._config);
-    return { columns: 12, rows: "auto", min_columns: 9, min_rows: list ? 8 : 5 };
+    const legend = this._config && isLegendEnabled(this._config) ? 1 : 0;
+    return { columns: 12, rows: "auto", min_columns: 9, min_rows: (list ? 8 : 5) + legend };
   }
 
   /**

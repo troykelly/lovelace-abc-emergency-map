@@ -7,10 +7,12 @@
  */
 
 import { html, nothing, type TemplateResult } from "lit";
+import { guard } from "lit/directives/guard.js";
 import { repeat } from "lit/directives/repeat.js";
 import type { HassEntity } from "home-assistant-js-websocket";
 import type { HomeAssistant } from "custom-card-helpers";
 import type { ABCEmergencyMapCardConfig, EmergencyIncident } from "./types";
+import { createLevelSymbol } from "./level-symbol";
 import { cardDate, french, type CardLocale } from "./ha-locale";
 
 /** One row in the incident list. */
@@ -160,7 +162,7 @@ export function renderIncidentList(
               @click=${() => onSelect(row.id)}
               @keydown=${(e: KeyboardEvent) => onRowKeydown?.(e, row.id)}
             >
-              <span class="incident-row-severity">${isFrench ? ({ unknown: "Inconnu", minor: "Mineur", moderate: "Modéré", severe: "Grave", extreme: "Extrême" }[row.severity]) : row.severityText}</span>
+              <span class="incident-row-severity">${guard([row.severity], () => createLevelSymbol(row.severity, 14))}${isFrench ? ({ unknown: "Inconnu", minor: "Mineur", moderate: "Modéré", severe: "Grave", extreme: "Extrême" }[row.severity]) : row.severityText}</span>
               <span class="incident-row-headline" lang=${isFrench ? "en" : ""}>${row.headline}</span>
               ${row.updated && !Number.isNaN(Date.parse(row.updated))
                 ? html`<time class="incident-row-time" datetime=${row.updated}>${isFrench ? "Mis à jour " : "Updated "}${locale ? cardDate(new Date(row.updated), locale, serverTimeZone) : formatIncidentTime(row.updated)}</time>`

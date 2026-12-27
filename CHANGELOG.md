@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Incident pins, popups and list rows now use distinct symbols for each warning level, including a question mark for unknown levels. Expand **Warning levels** below the map to see the pins and their meanings, or set `show_legend: false` to hide the key (#340, #347).
+
 ## [1.4.0]
 
 **Before you update:** if you use `tile_provider: cartodb`, get a [free CARTO key](https://carto.com/basemaps/apikey/) or choose another provider; without a key there is no CARTO basemap.

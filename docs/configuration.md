@@ -254,6 +254,7 @@ Control what elements are shown on the map.
 |--------|------|---------|-------------|
 | `show_zones` | boolean | `true` | Show Home Assistant zones |
 | `show_warning_levels` | boolean | `true` | Show ABC Emergency incident polygons ("Show Warning Areas" in the editor) |
+| `show_legend` | boolean | `true` | Show the collapsed warning level key below the map |
 | `show_history` | boolean | `false` | Show entity movement trails |
 | `show_badge` | boolean | `true` | Show incident count badge ("Show Incident Count" in the editor) |
 | `show_new_indicator` | boolean | `true` | Show "new" count in badge |
@@ -269,6 +270,14 @@ show_badge: true
 show_new_indicator: true
 ```
 
+### Warning levels and symbols
+
+Select **Warning levels** (**Niveaux d’alerte** in French) below the map to see all five pins, their names and what they mean. The key starts closed and uses your configured incident colors. Set `show_legend: false` in YAML to hide the key. This leaves the symbols on the map and does not affect warning areas. `show_warning_levels` controls polygons, not the key.
+
+Emergency Warning uses a triangle with an exclamation mark, Watch and Act a diamond with an exclamation mark, and Advice an exclamation mark alone. A circled **i** means Information. A **?** means the level is unknown, not Information. Picture pins carry a small level symbol. On pictures, in incident popups and in the optional incident list, the triangle and diamond are solid so they stay legible at small sizes.
+
+In a Sections dashboard, allow at least six rows with the key, or nine with both the key and the incident list. Without the key the minimums are five and eight respectively.
+
 ### Incident list and update time
 
 Set `show_incident_list: true` to show an optional list of incidents below the map (default `false`).
@@ -280,6 +289,8 @@ If `updated` is missing, has no explicit zone or is not valid, the row shows `Up
 ### Grouped markers
 
 Set `group_markers: true` to keep warnings and people reachable when they share a point (default `false`).
+
+Grouped warning targets use the same warning colours and level symbols as ordinary pins. If symbols directly overlap, the highest known warning level takes priority. Each place keeps its 24px hit area, and activating any hit area in a group opens the full list of places and levels. Dark and light themes use a contrasting edge; grouped mode does not remove the keyboard controls or the warning-level key.
 
 - A control above the map names each warning location. It shows the number of warnings and the highest known level as text. An unknown level never counts as a level.
 - Each person or device has its own control below the map. It is not counted as a warning.

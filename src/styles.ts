@@ -210,6 +210,12 @@ export const styles = css`
     border-left-style: double;
   }
 
+  /* Keep the grouped warning level visible beside text even when points sit apart. */
+  .group-control.group-warning-control > svg {
+    display: block;
+    margin: 0 auto;
+  }
+
   .group-control span,
   .group-row span {
     display: block;
@@ -316,6 +322,9 @@ export const styles = css`
     width: 24px;
     height: 24px;
     margin: -12px 0 0 -12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
     cursor: pointer;
     pointer-events: auto;
   }
@@ -323,15 +332,39 @@ export const styles = css`
   .group-spot::after {
     content: "";
     position: absolute;
-    inset: 5px;
-    border: 2px solid var(--primary-text-color, #111);
+    inset: 1px;
+    border: 1px solid var(--group-edge, var(--primary-text-color, #111));
     border-radius: 50%;
-    box-shadow: 0 0 0 1px var(--ha-card-background, #fff), inset 0 0 0 1px var(--ha-card-background, #fff);
+    background: var(--group-fill, transparent);
+    box-shadow: 0 0 0 1px var(--ha-card-background, #fff);
+    pointer-events: none;
+  }
+
+  /* Keep the warning disc and its glyph in the same paint layer, above
+     person squares, without changing the hit spots or their DOM order. */
+  .group-spot.group-warning:not(.group-glyph-suppressed) {
+    z-index: 1;
+  }
+
+  .group-spot.group-warning > svg {
+    position: relative;
+    z-index: 1;
+    width: 14px;
+    height: 14px;
+    color: var(--group-ink, #fff);
+    pointer-events: none;
+  }
+
+  .group-spot.group-glyph-suppressed::after {
+    display: none;
   }
 
   .group-spot.group-person::after {
-    inset: 2px;
+    inset: 3px;
     border-radius: 2px;
+    background: var(--ha-card-background, #fff);
+    border: 2px solid var(--primary-text-color, #111);
+    box-shadow: 0 0 0 1px var(--ha-card-background, #fff);
   }
 
   .map-wrapper {
@@ -520,28 +553,6 @@ export const styles = css`
     max-width: 280px;
   }
 
-  /* Australian Warning System legend */
-  .legend {
-    background: var(--card-background-color, white);
-    padding: 8px;
-    border-radius: 4px;
-    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
-  }
-
-  .legend-item {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin: 4px 0;
-    font-size: 12px;
-  }
-
-  .legend-color {
-    width: 16px;
-    height: 16px;
-    border-radius: 2px;
-  }
-
   /* Leaflet controls styling to match HA theme */
   .leaflet-control-zoom a {
     background: var(--card-background-color, white) !important;
@@ -625,6 +636,7 @@ export const styles = css`
   /* The level colour goes through color: a configured value that is not a colour
      must not remove the whole edge. */
   .incident-pin-picture {
+    position: relative;
     color: var(--pin-fill);
     box-shadow: inset var(--pin-ring), inset 0 0 0 4px currentColor, 0 2px 6px rgba(0, 0, 0, 0.3);
   }
@@ -636,6 +648,113 @@ export const styles = css`
 
   .map-container:has(.leaflet-tile-pane > .leaflet-layer) .incident-pin-picture {
     box-shadow: inset var(--pin-ring), inset 0 0 0 5px currentColor, 0 2px 6px rgba(0, 0, 0, 0.3);
+  }
+
+  /* A dark edge disappears on a plain dark map and the pin looks smaller. There it
+     sits outside the disc, so the level colour fills the whole 40px (#340). */
+  ha-card.theme-dark .map-container:not(:has(.leaflet-tile-pane > .leaflet-layer)) .incident-pin-dark-edge {
+    box-shadow: 0 0 0 1px var(--pin-symbol), 0 2px 6px rgba(0, 0, 0, 0.3);
+  }
+
+  ha-card.theme-dark .map-container:not(:has(.leaflet-tile-pane > .leaflet-layer)) .incident-pin-picture.incident-pin-dark-edge {
+    box-shadow: 0 0 0 1px var(--pin-symbol), inset 0 0 0 3px currentColor, 0 2px 6px rgba(0, 0, 0, 0.3);
+  }
+
+  .incident-pin > svg {
+    flex: none;
+  }
+
+  /* Level mark on a picture pin (#340): at the top right, because within a level the
+     southern pin covers the lower part of the northern one, and inside the disc, so
+     it stays on its own pin. */
+  .level-mark {
+    position: absolute;
+    top: 3px;
+    right: 3px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: var(--pin-fill);
+    color: var(--pin-symbol);
+    box-shadow: inset 0 0 0 1px var(--pin-symbol);
+  }
+
+  .map-container:has(.leaflet-tile-pane > .leaflet-layer) .level-mark {
+    box-shadow: inset 0 0 0 1px #212121, 0 0 0 1px #fff;
+  }
+
+  /* Legend of the warning levels (#340): its own row, with the left padding and the
+     icon column of the source status row. */
+  .level-legend {
+    padding: 0 16px;
+    font-size: 0.9em;
+    color: var(--primary-text-color, #212121);
+  }
+
+  .level-legend summary {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 44px;
+    list-style: none;
+    cursor: pointer;
+  }
+
+  .level-legend summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .level-legend summary ha-icon {
+    flex: none;
+    width: 24px;
+    height: 24px;
+  }
+
+  .level-legend[open] summary ha-icon {
+    transform: rotate(90deg);
+  }
+
+  .level-legend summary:focus-visible {
+    outline: 3px solid var(--primary-text-color, #212121);
+    outline-offset: -3px;
+    border-radius: 4px;
+  }
+
+  .level-legend ul {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+    gap: 8px 16px;
+    margin: 0;
+    padding: 0 0 12px;
+    list-style: none;
+  }
+
+  .level-legend li {
+    display: flex;
+    align-items: flex-start;
+    gap: 4px;
+    line-height: 1.35;
+  }
+
+  .level-legend .incident-pin {
+    flex: none;
+    box-shadow: inset var(--pin-ring);
+  }
+
+  .legend-name {
+    display: block;
+    font-weight: 600;
+  }
+
+  /* Connectors of grouped markers cross this row behind its text. */
+  .level-legend summary span,
+  .level-legend li {
+    position: relative;
+    z-index: 2;
+    background: var(--ha-card-background, var(--card-background-color, #fff));
   }
 
   /* The open pin stays above every warning level; the focused pin is above it. */
@@ -1072,6 +1191,12 @@ export const styles = css`
     margin-bottom: 8px;
   }
 
+  .incident-alert-badge > svg,
+  .incident-row-severity > svg {
+    margin-inline-end: 4px;
+    vertical-align: -2px;
+  }
+
   .incident-popup-details {
     display: grid;
     grid-template-columns: minmax(min-content, 40%) minmax(0, 1fr);
@@ -1422,6 +1547,14 @@ export const styles = css`
     min-height: 200px;
   }
 
+  /* An open legend scrolls in the card; the map keeps the height it had (#340).
+     A new card width clears the held flex, and the map takes the spare space
+     again, like the rule above. */
+  :host([layout="grid"]) ha-card:has(> .level-legend[open]) .map-wrapper,
+  :host([layout="panel"]) ha-card:has(> .level-legend[open]) .map-wrapper {
+    flex: var(--map-held-flex, 1 1 300px);
+  }
+
   /* Five assigned rows also hold the basemap notice, with up to four lines in
      French: its title runs in, the lines are closer, and the map keeps the height
      that its controls need (#351). */
@@ -1728,6 +1861,13 @@ export const styles = css`
     .incident-pin {
       box-sizing: border-box;
       border: 2px solid CanvasText;
+    }
+
+    .level-mark {
+      box-sizing: border-box;
+      border: 1px solid CanvasText;
+      background: Canvas;
+      color: CanvasText;
     }
   }
 

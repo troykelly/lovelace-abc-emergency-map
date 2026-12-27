@@ -16,7 +16,7 @@ import type {
 } from "leaflet";
 import type { ABCEmergencyMapCardConfig } from "./types";
 import { french, type CardLocale } from "./ha-locale";
-import { CARD_STRINGS, cardText } from "./card-strings";
+import { CARD_STRINGS, cardFormat, cardText } from "./card-strings";
 import {
   DEFAULT_AUTO_FIT,
   DEFAULT_FIT_PADDING,
@@ -263,11 +263,10 @@ export class BoundsManager {
     const button = this._map.getContainer?.().querySelector<HTMLButtonElement>('[data-fit="local"]');
     if (button) {
       button.disabled = positions.length === 0 && !polygonBounds?.isValid();
-      const isFrench = french(this._locale);
       const excluded = eventTypesLabel(this._config.fit_excluded_event_types ?? [], this._locale);
       button.title = button.disabled
         ? cardText(CARD_STRINGS.fit.noGeometry, this._locale)
-        : isFrench ? `Centrer les entités locales\u00a0: exclut ${excluded}` : `${button.textContent}: excludes ${excluded}`;
+        : cardFormat(CARD_STRINGS.fit.localExplanation, this._locale, { eventTypes: excluded });
       button.setAttribute("aria-label", button.title);
       const status = this._map.getContainer().querySelector<HTMLElement>(".fit-control-status");
       if (status) {

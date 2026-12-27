@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { symbolPath } from "./level-symbol";
 import { createMarkerIconElement, EntityMarkerManager, extractEntityMarkerData, getAllEntities, getBadgeEntityIds, getEntityIdsFromNativeSources, NativeGeoLocationSourceIndex } from "./entity-markers";
 import { bundledLeaflet } from "./card-leaflet";
 import { ALERT_COLOR_PRESETS, UNKNOWN_ALERT_COLOR } from "./types";
@@ -545,7 +546,7 @@ describe("incident pin symbol and edge colour (#336)", () => {
 
   it("gives a picture pin the same size and edge, with its level colour as a band", () => {
     const element = createMarkerIconElement(pin("a", "moderate", { picture: "/local/a.png" }), 40);
-    expect([...element.classList]).toEqual(["incident-pin", "incident-pin-picture"]);
+    expect([...element.classList]).toEqual(["incident-pin", "incident-pin-dark-edge", "incident-pin-picture"]);
     expect(symbolOf(element)).toBe("#212121");
     expect(element.style.getPropertyValue("--pin-fill")).toBe("#ffcc00");
     // A border would add to the 40px box.
@@ -558,6 +559,34 @@ describe("incident pin symbol and edge colour (#336)", () => {
     expect(plain.style.color).toBe("white");
     expect(plain.style.boxShadow).not.toBe("");
     expect(createMarkerIconElement(pin("alex", undefined, { picture: "/local/a.png" }), 40).style.border).toContain("3px solid");
+  });
+});
+
+describe("incident pin level symbol (#340)", () => {
+  const symbol = (element: HTMLElement) => element.querySelector<SVGSVGElement>("svg[data-level]");
+
+  it.each(["extreme", "severe", "moderate", "minor", "unknown"])("draws the %s symbol, hidden from assistive technology", (level) => {
+    const svg = symbol(createMarkerIconElement(pin("a", level), 40))!;
+    expect(svg.dataset.level).toBe(level);
+    expect(svg.getAttribute("aria-hidden")).toBe("true");
+    expect(svg.querySelector("path")!.getAttribute("d")).toBe(symbolPath(level, "pin"));
+  });
+
+  it("puts one small mark with the simplified symbol on a picture pin", () => {
+    const element = createMarkerIconElement(pin("a", "extreme", { picture: "/local/a.png" }), 40);
+    expect(element.querySelectorAll("svg").length).toBe(1);
+    expect(element.querySelector(".level-mark > svg > path")?.getAttribute("d")).toBe(symbolPath("extreme", "small"));
+  });
+
+  it("does not depend on a colour preset", () => {
+    for (const alert_color_preset of ["us_nws", "eu_meteo", "high_contrast"] as const) {
+      expect(symbol(createMarkerIconElement(pin("a", "severe"), 40, { alert_color_preset }))?.dataset.level).toBe("severe");
+    }
+  });
+
+  it("gives people and devices no level symbol", () => {
+    expect(symbol(createMarkerIconElement(pin("alex"), 40))).toBeNull();
+    expect(symbol(createMarkerIconElement(pin("alex", undefined, { picture: "/local/a.png" }), 40))).toBeNull();
   });
 });
 

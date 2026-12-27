@@ -159,7 +159,7 @@ describe("ABCEmergencyMapCard French map loading announcement (#135)", () => {
     card.remove();
   });
 
-  it("updates the actual marker-count announcement when HA changes locale", async () => {
+  it("formats the marker-count announcement after a locale change", async () => {
     const cardText = await import("./card-strings");
     const { cardFormat } = cardText;
     expect(cardFormat(cardText.CARD_STRINGS.map.markerCountMany, { language: "fr" } as never, { count: "2" })).toBe("2 repères affichés");
