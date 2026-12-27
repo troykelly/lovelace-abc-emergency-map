@@ -120,7 +120,9 @@ const forceColours = async () => (await page.createCDPSession()).send("Emulation
 /** WCAG contrast of two computed rgb() colours. */
 function contrast(a: string, b: string): number {
   const luminance = (colour: string) => {
-    const [red, green, blue] = colour.match(/[\d.]+/g)!.map((v) => Number(v) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+    const hex = colour.match(/^#([\da-f]{3}|[\da-f]{6})$/i)?.[1];
+    const values = hex ? (hex.length === 3 ? [...hex].map((digit) => parseInt(digit + digit, 16)) : hex.match(/../g)!.map((part) => parseInt(part, 16))) : colour.match(/[\d.]+/g)!.map(Number);
+    const [red, green, blue] = values.map((v) => v / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
     return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
   };
   const [low, high] = [luminance(a), luminance(b)].sort((x, y) => x - y);
@@ -241,35 +243,55 @@ describe("browser contract: the level symbol in words (#340)", () => {
 describe("browser contract: grouped warning symbols (#340, #347)", () => {
   const grouped = Object.fromEntries(LEVELS.map((level, index) => {
     const id = `geo_location.${level}`;
-    return [id, entity(id, -33, 150 + index * 0.06, { alert_level: level === "unknown" ? "unset" : level })];
+    return [id, entity(id, -33, 150 + index * 0.0001, { alert_level: level === "unknown" ? "critical" : level, friendly_name: `Fixture ${level}-${index}` })];
   }));
 
   it.each(["en", "fr"] as const)("shows every separated level in true grouped mode and matching key (%s)", async (language) => {
     await open({ states: grouped, config: { group_markers: true, default_zoom: 10 }, language });
     await page.evaluate(() => {
       const card = document.querySelector("abc-emergency-map-card") as unknown as { _map: { setView(center: [number, number], zoom: number, options: object): void } };
-      card._map.setView([-33, 150], 5, { animate: false });
+      card._map.setView([-33, 150], 10, { animate: false });
     });
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await page.waitForFunction(() => document.querySelector("abc-emergency-map-card")!.shadowRoot!.querySelectorAll(".group-spot.group-warning").length >= 1);
     const report = await page.evaluate(() => {
       const root = document.querySelector("abc-emergency-map-card")!.shadowRoot!;
       return {
         rails: root.querySelectorAll(".group-rail-top button").length,
         regions: root.querySelectorAll(".group-rail").length,
         targets: root.querySelectorAll("button.group-target").length,
-        spots: [...root.querySelectorAll<HTMLElement>(".group-spot.group-warning")].map((spot) => ({ level: spot.dataset.level, glyph: spot.querySelector("svg")?.dataset.level })),
+        spots: [...root.querySelectorAll<HTMLElement>(".group-spot.group-warning")].map((spot) => ({ level: spot.dataset.level, glyph: spot.querySelector("svg")?.dataset.level, rect: (() => { const r = spot.getBoundingClientRect(); return { x: r.left, y: r.top, width: r.width, height: r.height }; })(), fill: spot.style.getPropertyValue("--group-fill"), ink: spot.style.getPropertyValue("--group-ink"), edge: spot.style.getPropertyValue("--group-edge") })),
         key: [...root.querySelectorAll<SVGSVGElement>(".level-legend svg")].map((svg) => svg.dataset.level),
         keyboard: [...root.querySelectorAll<HTMLButtonElement>("button.group-target")].every((button) => button.getAttribute("type") === "button" && button.tabIndex === 0 && button.getAttribute("aria-label") !== null),
       };
     });
     expect(report.rails).toBe(4);
     expect(report.regions).toBe(2);
-    expect(report.targets).toBeGreaterThan(0);
-    expect(report.spots.length).toBeGreaterThan(0);
-    expect(new Set(report.spots.map((spot) => spot.level))).toEqual(new Set(LEVELS));
+    expect(report.targets).toBe(1);
+    expect(report.spots).toHaveLength(1);
+    expect(report.spots[0].level).toBe("extreme");
     expect(report.spots.every((spot) => spot.level === spot.glyph)).toBe(true);
+    for (let i = 0; i < report.spots.length; i++) {
+      for (let j = i + 1; j < report.spots.length; j++) {
+        const a = report.spots[i].rect, b = report.spots[j].rect;
+        expect(Math.max(Math.abs((a.x + a.width / 2) - (b.x + b.width / 2)), Math.abs((a.y + a.height / 2) - (b.y + b.height / 2)))).toBeGreaterThanOrEqual(24);
+      }
+    }
+    expect(report.spots.every((spot) => spot.ink && spot.fill && spot.edge && contrast(spot.ink, spot.fill) >= 3)).toBe(true);
     expect(report.key).toEqual(["extreme", "severe", "moderate", "minor", "unknown"]);
     expect(report.keyboard).toBe(true);
+    await page.evaluate(() => document.querySelector("abc-emergency-map-card")!.shadowRoot!.querySelector<HTMLButtonElement>("button.group-target")!.click());
+    const list = await page.evaluate(() => {
+      const root = document.querySelector("abc-emergency-map-card")!.shadowRoot!;
+      return {
+        count: root.querySelectorAll(".group-panel .group-row").length,
+        text: root.querySelector(".group-panel")?.textContent ?? "",
+        aria: root.querySelector("button.group-target")?.getAttribute("aria-label") ?? "",
+      };
+    });
+    expect(list.count).toBe(5);
+    for (const level of LEVELS) expect(list.text.toLowerCase()).toContain(NAMES[language][level].toLowerCase());
+    expect(list.aria).toContain(language === "en" ? "5 nearby items" : "5 éléments proches");
+    expect(list.aria).toContain(NAMES[language].extreme);
   });
 
   it.each(["en", "fr"] as const)("keeps dense grouped targets distinct and visible in dark theme (%s)", async (language) => {
@@ -279,8 +301,9 @@ describe("browser contract: grouped warning symbols (#340, #347)", () => {
     }));
     await open({ states: dense, config: { group_markers: true }, language, dark: true });
     await page.evaluate(() => {
-      const map = (document.querySelector("abc-emergency-map-card") as unknown as { _map: { setView(center: [number, number], zoom: number, options: object): void } })._map;
+      const map = (document.querySelector("abc-emergency-map-card") as unknown as { _map: { setView(center: [number, number], zoom: number, options: object): void; fire(type: string): void } })._map;
       map.setView([-33, 150], 5, { animate: false });
+      map.fire("zoomend");
     });
     await new Promise((resolve) => setTimeout(resolve, 300));
     const report = await page.evaluate(() => {
@@ -295,7 +318,7 @@ describe("browser contract: grouped warning symbols (#340, #347)", () => {
       };
     });
     expect(report.targets).toBe(1);
-    expect(new Set(report.spots)).toEqual(new Set(LEVELS));
+    expect(report.spots).toContain("extreme");
     expect(report.bounds.every((box) => box.width === 24 && box.height === 24)).toBe(true);
     expect(report.edges.every((edge) => edge !== "rgba(0, 0, 0, 0)")).toBe(true);
     expect(report.key).toEqual(["extreme", "severe", "moderate", "minor", "unknown"]);

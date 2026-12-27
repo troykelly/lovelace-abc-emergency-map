@@ -497,25 +497,40 @@ export class MarkerGrouping {
       entry.marker.setLatLng(centre);
       const icon = entry.button.parentElement?.parentElement;
       if (icon) Object.assign(icon.style, { width: `${width}px`, height: `${height}px`, marginLeft: `${-width / 2}px`, marginTop: `${-height / 2}px` });
-      // One 24px hit spot and glyph at each true position, so a long chain of
-      // merged targets does not cover the map between its points.
-      entry.button.replaceChildren(...places.map((place) => {
-        const point = map.latLngToContainerPoint([place.lat, place.lng]);
+      // One 24px hit spot at each true position, so merged targets do not cover
+      // the map between their points. Overlapping warning glyphs share the
+      // highest-known level glyph; the button still names every item.
+      const visiblePlaces = places.map((place) => ({ place, point: map.latLngToContainerPoint([place.lat, place.lng]) }));
+      const glyphClusters = clusterTargets(visiblePlaces.filter(({ place }) => place.warning).map(({ place, point }) => ({ key: place.key, x: point.x, y: point.y })));
+      const glyphWinners = new Map<string, string>();
+      for (const glyphCluster of glyphClusters) {
+        const members = glyphCluster.keys.map((key) => places.find((place) => place.key === key)!);
+        const winner = [...members].sort((a, b) => {
+          const highestA = highestKnownLevel(a.items);
+          const highestB = highestKnownLevel(b.items);
+          return levelRank(highestB ?? "unknown") - levelRank(highestA ?? "unknown") || a.key.localeCompare(b.key);
+        })[0];
+        for (const member of members) glyphWinners.set(member.key, winner.key);
+      }
+      entry.button.replaceChildren(...visiblePlaces.flatMap(({ place, point }) => {
+        const winner = glyphWinners.get(place.key);
+        if (place.warning && winner !== place.key) return [];
         const spot = document.createElement("span");
         spot.className = `group-spot ${place.warning ? "group-warning" : "group-person"}`;
         spot.dataset.glyph = place.key;
         spot.style.left = `${point.x - cluster.left}px`;
         spot.style.top = `${point.y - cluster.top}px`;
         if (place.warning) {
-          const fill = getSeverityColor(place.items[0].level, this._context.config);
+           const level = highestKnownLevel(place.items) ?? place.items[0].level;
+           const fill = getSeverityColor(level, this._context.config);
           const ink = this._symbolInk(fill);
           spot.style.setProperty("--group-fill", fill);
           spot.style.setProperty("--group-ink", ink);
           spot.style.setProperty("--group-edge", ink);
-          spot.dataset.level = this._symbolLevel(place.items[0].level);
-          spot.appendChild(createLevelSymbol(place.items[0].level, 14));
+           spot.dataset.level = this._symbolLevel(level);
+           spot.appendChild(createLevelSymbol(level, 14));
         }
-        return spot;
+        return [spot];
       }));
       const identical = places.every((p) => p.lat === places[0].lat && p.lng === places[0].lng);
       const what = places.length === 1 ? "" : identical

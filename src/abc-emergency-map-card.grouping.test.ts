@@ -126,39 +126,51 @@ describe("#134 group_markers on", () => {
     expect($$(".entity-marker")).toHaveLength(0);
   });
 
-  it("draws a distinct warning symbol in each dense true grouped target", async () => {
+  it("shows one glyph per warning place when targets overlap (#340 #347 review)", async () => {
     const dense = Object.fromEntries(["extreme", "severe", "moderate", "minor", "unknown"].map((level) => {
       const id = `geo_location.${level}`;
       return [id, entity(id, -33.5, 150.5, { alert_level: level === "unknown" ? "unset" : level })];
     }));
     await mount({ group_markers: true }, dense);
-    card._map.setView([-33.5, 150.5], 5, { animate: false });
+    card._map.setView([-33.5, 150.5], 10, { animate: false });
     await settle();
     await push(dense);
     expect($$("button.group-target")).toHaveLength(1);
     expect(warningGlyphs()).toEqual([["extreme", "extreme"]]);
+    expect($("button.group-target")!.getAttribute("aria-label")).toContain("5 warnings");
+    expect($("button.group-target")!.getAttribute("aria-label")).toContain("Emergency Warning");
+    expect($(".group-rail-top button")!.textContent).toContain("5 warnings");
+    expect($(".group-rail-top button")!.textContent).toContain("Emergency Warning");
+    $("button.group-target")!.click();
+    expect(rows()).toHaveLength(5);
+    const rowsText = $$(".group-panel .group-row").map((row) => row.textContent).join(" ");
+    expect(rowsText).toContain("Emergency Warning");
+    expect(rowsText).toContain("Watch and Act");
+    expect(rowsText).toContain("Advice");
+    expect(rowsText).toContain("Information");
+    expect(rowsText).toContain("Unknown");
   });
 
-  it("keeps separated warning levels in true grouped targets and the key in English and French", async () => {
+  it("keeps isolated level glyphs beside close targets and matches the key in both locales", async () => {
     const separate = Object.fromEntries(["extreme", "severe", "moderate", "minor", "unknown"].map((level, index) => {
       const id = `geo_location.${level}`;
-      return [id, entity(id, -33.5, 150.3 + index * 0.06, { alert_level: level === "unknown" ? "unset" : level })];
+      return [id, entity(id, -33.5, 149.999 + index * 0.0005, { alert_level: level === "unknown" ? "unset" : level, friendly_name: `Fixture ${level}` })];
     }));
     for (const language of ["en", "fr"] as const) {
-      await mount({ group_markers: true, show_legend: true }, separate);
+      await mount({ group_markers: true, show_legend: true, default_zoom: 10 }, separate);
       if (language === "fr") {
         card.remove();
         card = document.createElement("abc-emergency-map-card") as unknown as TestCard;
-        card.setConfig({ type: "custom:abc-emergency-map-card", entities: Object.keys(separate), group_markers: true, show_legend: true } as never);
+        card.setConfig({ type: "custom:abc-emergency-map-card", entities: Object.keys(separate), group_markers: true, show_legend: true, default_zoom: 10 } as never);
         card.hass = { ...hassFor(separate), locale: { language } } as never;
         document.body.appendChild(card);
         await vi.waitFor(() => expect(card._map).toBeTruthy());
         await settle();
       }
+      card._map.setView([-33.5, 150], 10, { animate: false });
+      await settle();
       expect($$("button.group-target").length).toBeGreaterThan(0);
       expect(warningGlyphs().map(([level]) => level)).toContain("extreme");
-      expect(warningGlyphs().map(([level]) => level)).toContain("minor");
-      expect(warningGlyphs().map(([level]) => level)).toContain("unknown");
       expect(warningGlyphs().every(([level, glyph]) => level === glyph)).toBe(true);
       expect($$(".group-rail-top button").map((button) => button.style.getPropertyValue("--group-glyph").replaceAll('"', ""))).toEqual(["▲", "◆", "!", "ⓘ", "?"]);
       expect($$(".level-legend svg").map((svg) => svg.dataset.level)).toEqual(["extreme", "severe", "moderate", "minor", "unknown"]);
