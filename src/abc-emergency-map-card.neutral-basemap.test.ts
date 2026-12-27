@@ -23,13 +23,13 @@ describe("ABCEmergencyMapCard neutral no-basemap label (#133)", () => {
     return { card, internals };
   }
 
-  it("shows a non-live neutral label, not the warning, for deliberate none", async () => {
+  it("shows a visibility-neutral label, not the warning, for deliberate none", async () => {
     const { card, internals } = await render({});
     internals._basemapNeutral = true;
     await card.requestUpdate();
     await card.updateComplete;
     const note = card.shadowRoot?.querySelector('[data-testid="basemap-neutral"]');
-    expect(note?.textContent?.trim()).toBe("No basemap · incidents only");
+    expect(note?.textContent?.trim()).toBe("No basemap");
     expect(note?.getAttribute("role")).toBeNull();
     expect(note?.getAttribute("aria-live")).toBeNull();
     expect(card.shadowRoot?.querySelector('[data-testid="basemap-status"]')).toBeNull();
@@ -42,7 +42,27 @@ describe("ABCEmergencyMapCard neutral no-basemap label (#133)", () => {
     internals._basemapNeutral = true;
     await card.requestUpdate();
     await card.updateComplete;
-    expect(card.shadowRoot?.querySelector('[data-testid="basemap-neutral"]')?.textContent).toContain("Aucun fond de carte");
+    expect(card.shadowRoot?.querySelector('[data-testid="basemap-neutral"]')?.textContent?.trim()).toBe("Aucun fond de carte");
+    (card as unknown as { _map?: unknown })._map = undefined;
+    card.remove();
+  });
+
+  it("does not claim that incidents remain visible when pins are hidden", async () => {
+    const { card, internals } = await render({ hide_markers_for_polygons: true });
+    internals._basemapNeutral = true;
+    await card.requestUpdate();
+    await card.updateComplete;
+    expect(card.shadowRoot?.querySelector('[data-testid="basemap-neutral"]')?.textContent?.trim()).toBe("No basemap");
+    (card as unknown as { _map?: unknown })._map = undefined;
+    card.remove();
+  });
+
+  it("localises the hidden-pins neutral label without a visibility claim", async () => {
+    const { card, internals } = await render({ hide_markers_for_polygons: true }, { language: "fr" });
+    internals._basemapNeutral = true;
+    await card.requestUpdate();
+    await card.updateComplete;
+    expect(card.shadowRoot?.querySelector('[data-testid="basemap-neutral"]')?.textContent?.trim()).toBe("Aucun fond de carte");
     (card as unknown as { _map?: unknown })._map = undefined;
     card.remove();
   });
