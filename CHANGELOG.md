@@ -7,14 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [1.4.0] - 2026-12-24
+## [1.4.0]
 
 **Before you update:** if you use `tile_provider: cartodb`, get a [free CARTO key](https://carto.com/basemaps/apikey/) or choose another provider; without a key there is no CARTO basemap.
 
 ### Changed
 
-- **CARTO needs a key.** Put it in the new option `carto_api_key`, or in **CARTO API Key** in the visual editor. A key in `api_key` is not sent to CARTO. Without a key the card requests nothing from CARTO, so no more tiles stamped "API KEY REQUIRED"; it says that a key is needed. A wrong key still gives those tiles, because the card cannot detect it. With each tile request, CARTO now receives the address of your Home Assistant (scheme, host and port, not the dashboard path), because keys with website restrictions need it (#351).
-- **Incidents move out from under the zoom and fit buttons.** Automatic fit and **Fit all** shift the map a little when a marker would be under them, and zoom out one level only when there is no room. The move never hides an incident that the normal fit shows; for example, it does not zoom out below `marker_min_zoom`. Incidents spread very widely across a narrow map can still overlap **Fit all** (#336).
+- **CARTO needs a key.** Put it in the new option `carto_api_key`, or in **CARTO API Key** in the visual editor. A key in `api_key` is not sent to CARTO. Without a key the card requests nothing from CARTO, so the usual CARTO "API KEY REQUIRED" tile response is not requested and the card says that a key is needed. A wrong key may still show stamped CARTO tiles if CARTO returns them as successful image responses; the card cannot reliably detect that. With each tile request, CARTO now receives the address of your Home Assistant (scheme, host and port, not the dashboard path), because keys with website restrictions need it (#351).
+- **Incidents move out from under the zoom and fit buttons.** Automatic fit and **Fit all** shift the map a little when a marker would be under them, and zoom out one level only when there is no room. Fit uses measured polygon bounds and minimum-zoom safeguards, but cannot guarantee that every incident remains visible in every layout. Incidents spread very widely across a narrow map can still overlap **Fit all** (#336).
 - **Overlapping markers stack by warning level:** Emergency Warning on top, then Watch and Act, Advice, Information and unknown. Warnings of Advice level or higher also cover people and devices. The open marker is above all levels, and the marker with keyboard focus above that. Tab order is unchanged (#336).
 - **The incident count stands out:** a dark pill in light themes and a light pill in dark themes, with a thin outline over map tiles. Its text keeps a contrast of at least 4.5:1, also with an invalid theme text colour or transparent card backgrounds (#336).
 - **The visual editor is fully in French** for French users (#336).
