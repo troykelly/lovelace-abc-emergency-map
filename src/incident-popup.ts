@@ -109,7 +109,7 @@ export function createIncidentPopup(
   badge.style.color = readableOn(color, "#000000");
   badge.prepend(createLevelSymbol(details.alert_level, 14));
   badge.setAttribute("role", "status");
-  badge.setAttribute("aria-label", `${isFrench ? "Niveau d’alerte :" : "Alert level:"} ${label}`);
+  badge.setAttribute("aria-label", `${isFrench ? "Niveau d’alerte\u00a0:" : "Alert level:"} ${label}`);
   if (isFrench) badge.setAttribute("lang", "fr");
   body.appendChild(badge);
   const list = createElement("dl", "incident-popup-details");
@@ -121,9 +121,9 @@ export function createIncidentPopup(
     else dd.appendChild(value);
     list.append(dt, dd);
   };
-  row(isFrench ? "Agence :" : "Agency:", details.agency);
-  row(isFrench ? "Type :" : "Type:", details.event_type === "unknown" ? undefined : details.event_type);
-  row(isFrench ? "Statut :" : "Status:", details.status);
+  row(isFrench ? "Agence\u00a0:" : "Agency:", details.agency);
+  row(isFrench ? "Type\u00a0:" : "Type:", details.event_type === "unknown" ? undefined : details.event_type);
+  row(isFrench ? "Statut\u00a0:" : "Status:", details.status);
   const timestamp = sourceTime(details.updated);
   const time = timestamp ? createElement("time", undefined,
     locale ? cardDate(new Date(timestamp), locale, serverTimeZone, new Date(timestamp).getUTCSeconds() !== 0) : displaySourceTime(timestamp)) : undefined;
@@ -131,12 +131,12 @@ export function createIncidentPopup(
     time.dateTime = timestamp;
     time.title = timestamp;
   }
-  row(isFrench ? "Source mise à jour :" : "Source updated:", time ?? (isFrench ? "Inconnu" : "Unknown"));
+  row(isFrench ? "Source mise à jour\u00a0:" : "Source updated:", time ?? (isFrench ? "Inconnu" : "Unknown"));
   const distance = details.distance
     ? details.distance.replace(/^([0-9]+(?:\.[0-9]+)?)\s+(.+)$/, (_match, number: string, unit: string) =>
       `${cardNumber(Number(number), locale)}${isFrench ? "\u00a0" : " "}${unit}`)
     : details.distance;
-  row(isFrench ? "Distance :" : "Distance:", distance);
+  row(isFrench ? "Distance\u00a0:" : "Distance:", distance);
   body.appendChild(list);
   if (details.alert_text) {
     const advice = createElement("div", "incident-popup-advice", details.alert_text);
@@ -179,7 +179,7 @@ function createScrollCue(region: HTMLElement, isFrench: boolean): HTMLElement {
     cue.hidden = false;
     cue.dataset.state = more ? "more" : "end";
     cue.textContent = more
-      ? `▼ ${isFrench ? "Suite ci-dessous : faites défiler" : "More below: scroll for details"}`
+      ? `▼ ${isFrench ? "Suite ci-dessous\u00a0: faites défiler" : "More below: scroll for details"}`
       : `■ ${isFrench ? "Fin des détails" : "End of details"}`;
   };
   region.addEventListener("scroll", update, { passive: true });

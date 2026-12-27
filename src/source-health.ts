@@ -11,10 +11,10 @@ import { extractEntityMarkerData } from "./entity-markers";
 import { cardNumber, french, type CardLocale } from "./ha-locale";
 
 export const CARD_STRING_PREFIX_TRANSLATIONS: Array<[RegExp, (match: RegExpMatchArray, locale?: CardLocale) => string]> = [
-  [/^Not an incident entity: (.*)$/u, (m) => `Entité non liée à un incident :\u00a0${m[1]}`],
-  [/^Source not found: (.*)$/u, (m) => `Source introuvable :\u00a0${m[1]}`],
-  [/^Source unavailable: (.*)$/u, (m) => `Source indisponible :\u00a0${m[1]}`],
-  [/^Source has no incident list: (.*)$/u, (m) => `La source ne contient aucune liste d’incidents :\u00a0${m[1]}`],
+  [/^Not an incident entity: (.*)$/u, (m) => `Entité non liée à un incident\u00a0: ${m[1]}`],
+  [/^Source not found: (.*)$/u, (m) => `Source introuvable\u00a0: ${m[1]}`],
+  [/^Source unavailable: (.*)$/u, (m) => `Source indisponible\u00a0: ${m[1]}`],
+  [/^Source has no incident list: (.*)$/u, (m) => `La source ne contient aucune liste d’incidents\u00a0: ${m[1]}`],
   [/^No incidents reported by (.*); source may be unavailable$/u, (m) => `Aucun incident signalé par ${m[1]}\u00a0; la source peut être indisponible`],
   [/^(\d+) incidents? unresolved$/u, (m, locale) => `${cardNumber(Number(m[1]), locale)} incident${m[1] === "1" ? "" : "s"} non résolu${m[1] === "1" ? "" : "s"}`],
   [/^(\d+) of (\d+) listed incidents unresolved$/u, (m, locale) => `${cardNumber(Number(m[1]), locale)} incident${m[1] === "1" ? "" : "s"} non résolu${m[1] === "1" ? "" : "s"} sur ${cardNumber(Number(m[2]), locale)} répertoriés`],

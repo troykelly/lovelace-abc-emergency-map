@@ -645,7 +645,7 @@ export class MarkerGrouping {
     if (view.kind === "place") {
       const place = this._places.find((p) => p.key === view.key);
       if (!place) return [];
-      return [...place.items.map((i) => this._itemRow(i)), ...this._nearby(place).map((i) => this._itemRow(i, this._t("Nearby: ", "À proximité : ")))];
+      return [...place.items.map((i) => this._itemRow(i)), ...this._nearby(place).map((i) => this._itemRow(i, this._t("Nearby: ", "À proximité\u00a0: ")))];
     }
     return [];
   }
@@ -679,12 +679,12 @@ export class MarkerGrouping {
     }
     if (view.kind === "place") {
       const place = this._places.find((p) => p.key === view.key)!;
-      return `${this._letter(place)}: ${place.items.length === 1
+      return `${this._letter(place)}${this._fr ? "\u00a0:" : ":"} ${place.items.length === 1
         ? this._t("1 warning at this location", "1 alerte à cet endroit")
         : this._t(`${place.items.length} warnings at this location`, `${place.items.length} alertes à cet endroit`)}`;
     }
     const item = this._items.find((i) => i.id === view.id)!;
-    return item.warning ? `${this._level(item.level)}: ${item.name}` : item.name;
+    return item.warning ? `${this._level(item.level)}${this._fr ? "\u00a0:" : ":"} ${item.name}` : item.name;
   }
 
   private _open(view: View, origin: Origin): void {

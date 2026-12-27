@@ -377,7 +377,7 @@ export class IncidentPolygonManager {
         el.setAttribute("aria-haspopup", "dialog");
         el.setAttribute("aria-expanded", "false");
       }
-      el.setAttribute(FOCUS_LABEL_ATTR, `${isFrench ? "Sélection au clavier : " : "Keyboard selection: "}${incident.headline}`);
+      el.setAttribute(FOCUS_LABEL_ATTR, `${isFrench ? "Sélection au clavier\u00a0: " : "Keyboard selection: "}${incident.headline}`);
       el.addEventListener("focus", () => this.onOpenerFocus?.(id));
       el.addEventListener("blur", () => this.onOpenerFocus?.(undefined));
       const activate = () => {

@@ -17,6 +17,25 @@ function pairs(value: unknown, path = ""): { path: string; en: string; fr: strin
 function frenchTextInventory(): Array<{ path: string; fr: string }> {
   const entries = pairs(CARD_STRINGS).map(({ path, fr }) => ({ path: `CARD_STRINGS.${path}`, fr }));
   for (const [level, , fr] of LEVEL_MEANINGS) entries.push({ path: `LEVEL_MEANINGS.${level}`, fr });
+  for (const [path, fr] of [
+    ["marker-selection", "Sélection au clavier\u00a0:"],
+    ["group-off-map", "Hors carte\u00a0:"],
+    ["group-removed", "Retiré\u00a0:"],
+    ["group-nearby", "À proximité\u00a0:"],
+    ["group-here-count", "éléments ici\u00a0:"],
+    ["group-nearby-count", "éléments proches\u00a0:"],
+    ["group-highest-known", "Plus élevé connu\u00a0:"],
+    ["handoff-coordinates", "Coordonnées\u00a0:"],
+    ["zone-radius", "Rayon\u00a0:"],
+    ["popup-agency", "Agence\u00a0:"],
+    ["popup-type", "Type\u00a0:"],
+    ["popup-status", "Statut\u00a0:"],
+    ["popup-updated", "Source mise à jour\u00a0:"],
+    ["popup-distance", "Distance\u00a0:"],
+    ["popup-level", "Niveau d’alerte\u00a0:"],
+    ["popup-scroll", "Suite ci-dessous\u00a0:"],
+    ["map-handoff-error", "Aucun lien de carte\u00a0:"],
+  ]) entries.push({ path: `runtime.inlineFrench.${path}`, fr });
   const examples = ["Not an incident entity: sensor.probe", "Source not found: sensor.probe", "Source unavailable: sensor.probe", "Source has no incident list: sensor.probe", "No incidents reported by probe; source may be unavailable", "2 incidents unresolved", "2 of 3 listed incidents unresolved"];
   for (const example of examples) {
     const index = CARD_STRING_PREFIX_TRANSLATIONS.findIndex(([pattern]) => pattern.test(example));
@@ -61,13 +80,7 @@ describe("French card string inventory (#352)", () => {
         const before = entry.fr.slice(0, match.index);
         expect(before.endsWith("\u00a0"), `${entry.path}: ${entry.fr}`).toBe(true);
       }
-      if (entry.path.startsWith("CARD_STRING_PREFIX_TRANSLATIONS.")) {
-        const colon = entry.fr.indexOf(":");
-        if (colon >= 0) expect(entry.fr.slice(0, colon), entry.path).toMatch(/ $/u);
-        if (entry.fr.includes(";")) expect(entry.fr, entry.path).toMatch(/\u00a0;/u);
-      } else {
-        expect(entry.fr, entry.path).not.toMatch(/[^\u00a0]:/u);
-      }
+      expect(entry.fr, entry.path).not.toMatch(/[^\u00a0]:/u);
     }
   });
 

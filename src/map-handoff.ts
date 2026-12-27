@@ -232,7 +232,7 @@ export function createMapHandoff(
 
   if (!validHandoffCoordinates(latitude, longitude)) {
     root.appendChild(createElement("p", "map-handoff-reason",
-      isFrench ? "Aucun lien de carte : les coordonnées ne sont pas valides." : "No map link: coordinates are not valid."));
+      isFrench ? "Aucun lien de carte\u00a0: les coordonnées ne sont pas valides." : "No map link: coordinates are not valid."));
     return root;
   }
   let lat = latitude as number;
@@ -289,7 +289,7 @@ export function createMapHandoff(
     trigger.focus({ preventScroll: true });
   };
 
-  const coordinates = () => `${isFrench ? "Coordonnées :" : "Coordinates:"} ${coordinate(lat)}, ${coordinate(lon)}`;
+  const coordinates = () => `${isFrench ? "Coordonnées\u00a0:" : "Coordinates:"} ${coordinate(lat)}, ${coordinate(lon)}`;
 
   handoffUpdaters.set(root, (newLat, newLon) => {
     lat = newLat;

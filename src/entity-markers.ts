@@ -749,7 +749,7 @@ export class EntityMarkerManager {
     const action = isFrench ? "afficher les détails" : "show details";
     el.setAttribute("aria-label", [data.name, kind, action].filter(Boolean).join(", "));
     el.setAttribute("aria-haspopup", "dialog");
-    el.setAttribute(FOCUS_LABEL_ATTR, `${isFrench ? "Sélection au clavier : " : "Keyboard selection: "}${data.name}`);
+    el.setAttribute(FOCUS_LABEL_ATTR, `${isFrench ? "Sélection au clavier\u00a0: " : "Keyboard selection: "}${data.name}`);
     if (!el.hasAttribute("aria-expanded")) el.setAttribute("aria-expanded", "false");
     if (el.dataset.keyboardOpener === "1") return;
     el.dataset.keyboardOpener = "1";
