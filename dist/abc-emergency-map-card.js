@@ -339,6 +339,12 @@ function t(t,e,i,n){var o,s=arguments.length,r=s<3?e:null===n?n=Object.getOwnPro
     pointer-events: none;
   }
 
+  /* Keep the warning disc and its glyph in the same paint layer, above
+     person squares, without changing the hit spots or their DOM order. */
+  .group-spot.group-warning:not(.group-glyph-suppressed) {
+    z-index: 1;
+  }
+
   .group-spot.group-warning > svg {
     position: relative;
     z-index: 1;

@@ -107,7 +107,7 @@ async function open({ states = ROW, config = {}, language = "en", dark = false, 
   const settlePositions = (fixedView: boolean) => page.waitForFunction((count, grouped, fixedView) => {
     const root = document.querySelector("abc-emergency-map-card")!.shadowRoot!;
     const w = window as unknown as { __at?: { key: string; since: number } };
-    const icons = [...root.querySelectorAll(grouped ? ".group-spot.group-warning" : ".leaflet-marker-icon.entity-marker")];
+    const icons = [...root.querySelectorAll(grouped ? ".group-spot" : ".leaflet-marker-icon.entity-marker")];
     const key = icons.map((icon) => { const r = icon.getBoundingClientRect(); return `${Math.round(r.x)},${Math.round(r.y)}`; }).join();
     if (((!grouped || fixedView) && icons.length !== count) || w.__at?.key !== key) {
       w.__at = { key, since: performance.now() };
@@ -395,6 +395,44 @@ describe("browser contract: grouped warning symbols (#340, #347)", () => {
     expect(await page.evaluate(() => document.querySelector("abc-emergency-map-card")!.shadowRoot!.activeElement?.matches("button.group-target"))).toBe(true);
     await page.keyboard.press("Enter");
     await assertDetails();
+  });
+
+  it("paints the warning disc under its glyph when a person shares the projected point", async () => {
+    const warning = entity("geo_location.fire", -33, 150, { alert_level: "extreme", friendly_name: "Fixture fire" });
+    const person = entity("person.alex", -33, 150, { friendly_name: "Fixture Alex" });
+    await open({ states: { [warning.entity_id]: warning, [person.entity_id]: person },
+      config: { group_markers: true, auto_fit: false, default_zoom: 10 }, view: [-33, 150, 10] });
+    const [spot] = await getSpots();
+    const personBox = await page.evaluate(() => {
+      const root = document.querySelector("abc-emergency-map-card")!.shadowRoot!;
+      const person = root.querySelector(".group-spot.group-person")!;
+      const box = person.getBoundingClientRect();
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2, width: box.width, height: box.height,
+        groups: root.querySelectorAll("button.group-target").length, rail: root.querySelector(".group-rail-bottom button")?.getAttribute("aria-label") };
+    });
+    expect(spot).toMatchObject({ glyph: "extreme", ink: "rgb(255, 255, 255)", fill: "rgb(204, 0, 0)" });
+    expect(personBox).toMatchObject({ x: spot.x, y: spot.y, width: 24, height: 24, groups: 1 });
+    expect(personBox.rail).toContain("Fixture Alex");
+    const png = await page.screenshot({ encoding: "base64", clip: { x: spot.x - 8, y: spot.y - 8, width: 16, height: 16 } });
+    const paintedBacking = await page.evaluate(async (png) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${png}`;
+      await image.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 16;
+      const ctx = canvas.getContext("2d")!;
+      ctx.drawImage(image, 0, 0);
+      return [...ctx.getImageData(14, 8, 1, 1).data];
+    }, png);
+    expect(paintedBacking).toEqual([204, 0, 0, 255]);
+    expect(contrast(spot.ink!, `rgb(${paintedBacking.slice(0, 3).join(",")})`)).toBeGreaterThanOrEqual(3);
+    await page.mouse.click(spot.x, spot.y);
+    const details = await page.evaluate(() => {
+      const root = document.querySelector("abc-emergency-map-card")!.shadowRoot!;
+      return [...root.querySelectorAll(".group-panel .group-row")].map((row) => row.textContent).join(" ");
+    });
+    expect(details).toContain("Fixture fire");
+    expect(details).toContain("Fixture Alex");
   });
 });
 
