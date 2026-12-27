@@ -221,7 +221,7 @@ describe("ABCEmergencyMapCard moved or removed while its map is loading (#337)",
     await runs[0];
     await card.updateComplete;
     expect(internals._loadingState).toBe("error");
-    expect(card.shadowRoot?.querySelector(".error-text")?.textContent).toContain("offline");
+    expect(card.shadowRoot?.querySelector(".error-text")?.textContent).toContain("unknown error occurred");
     card.shadowRoot?.querySelector<HTMLElement>("mwc-button")?.click();
     expect(runs).toHaveLength(2);
     await finishAll();

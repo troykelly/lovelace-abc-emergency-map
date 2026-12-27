@@ -90,6 +90,21 @@ function fitOptionsKey(config: ABCEmergencyMapCardConfig): string {
   ]);
 }
 
+const FRENCH_EVENT_TYPES: Readonly<Record<string, string>> = {
+  Fire: "incendie",
+  Flood: "inondation",
+  Heat: "chaleur",
+  Storm: "tempête",
+};
+
+function eventTypeLabel(type: string, locale?: CardLocale): string {
+  return french(locale) ? FRENCH_EVENT_TYPES[type] ?? type : type;
+}
+
+function eventTypesLabel(types: readonly string[], locale?: CardLocale): string {
+  return types.map((type) => eventTypeLabel(type, locale)).join(", ");
+}
+
 /**
  * Creates a custom Leaflet control for the "Fit to Entities" button.
  */
@@ -128,8 +143,10 @@ function createFitControl(onClick: (all: boolean) => void, config: ABCEmergencyM
             : cardText(CARD_STRINGS.fit.local, locale);
         if (compact) button.classList.add("fit-control-compact");
         button.title = all ? cardText(CARD_STRINGS.fit.all, locale) :
-          `${verb} ${localEntitiesLabel}; ${excludesLabel} ${config.fit_excluded_event_types?.join(", ")}`;
-        button.setAttribute("aria-label", compact ? `Tout : ${button.title}` : button.title);
+          `${verb} ${localEntitiesLabel}${isFrench ? "\u00a0:" : ":"} ${excludesLabel} ${eventTypesLabel(config.fit_excluded_event_types ?? [], locale)}`;
+        button.setAttribute("aria-label", compact
+          ? `Tout${isFrench ? "\u00a0:" : ":"} ${button.title}`
+          : button.title);
         button.dataset.fit = all ? "all" : "local";
         leaflet().DomEvent.on(button, "click", (e: Event) => {
           leaflet().DomEvent.preventDefault(e);
@@ -247,10 +264,10 @@ export class BoundsManager {
     if (button) {
       button.disabled = positions.length === 0 && !polygonBounds?.isValid();
       const isFrench = french(this._locale);
-      const excluded = this._config.fit_excluded_event_types?.join(", ");
+      const excluded = eventTypesLabel(this._config.fit_excluded_event_types ?? [], this._locale);
       button.title = button.disabled
         ? cardText(CARD_STRINGS.fit.noGeometry, this._locale)
-        : isFrench ? `${button.textContent}\u00a0: exclut ${excluded}` : `${button.textContent}: excludes ${excluded}`;
+        : isFrench ? `Centrer les entités locales\u00a0: exclut ${excluded}` : `${button.textContent}: excludes ${excluded}`;
       button.setAttribute("aria-label", button.title);
       const status = this._map.getContainer().querySelector<HTMLElement>(".fit-control-status");
       if (status) {

@@ -140,8 +140,8 @@ describe("basemap key request rules (#351)", () => {
   });
 
   it.each([
-    ["en", "CARTO needs an API key. Add it in the card settings."],
-    ["fr", "CARTO nécessite une clé d’API. Ajoutez-la dans la configuration de la\u00a0carte."],
+    ["en", "This affects only the background map. CARTO needs an API key. Add it in the card settings."],
+    ["fr", "Cela ne concerne que le fond de carte. CARTO nécessite une clé d’API. Ajoutez-la dans la configuration de la\u00a0carte."],
   ])("does not say that incidents are shown while marker_min_zoom hides every pin (%s)", async (language, text) => {
     const { page } = await open({ tile_provider: "cartodb", marker_min_zoom: 20 }, { language });
     try {

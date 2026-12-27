@@ -150,10 +150,20 @@ describe("ABCEmergencyMapCard French map loading announcement (#135)", () => {
     const error = internals._renderMapContent();
     expect(error.values).toContain("Échec du chargement de la carte");
     expect(error.values).toContain("Réessayer");
+    internals._errorMessage = "Échec du chargement de la carte";
+    const displayedError = internals._renderMapContent();
+    expect(displayedError.values).not.toContain("NetworkError: raw browser detail");
     internals._loadingState = "ready";
     expect(internals._renderMapContent().values).toContain("Carte d’urgence interactive. Utilisez les flèches pour déplacer la carte, plus et moins pour zoomer.");
 
     card.remove();
+  });
+
+  it("updates the actual marker-count announcement when HA changes locale", async () => {
+    const cardText = await import("./card-strings");
+    const { cardFormat } = cardText;
+    expect(cardFormat(cardText.CARD_STRINGS.map.markerCountMany, { language: "fr" } as never, { count: "2" })).toBe("2 repères affichés");
+    expect(cardFormat(cardText.CARD_STRINGS.map.markerCountMany, { language: "en" } as never, { count: "2" })).toBe("2 entity markers displayed");
   });
 });
 

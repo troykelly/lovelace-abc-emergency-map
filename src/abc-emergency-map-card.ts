@@ -78,6 +78,8 @@ export class ABCEmergencyMapCard extends LitElement {
   @state() private _config?: ABCEmergencyMapCardConfig;
   @state() private _loadingState: LoadingState = "loading";
   @state() private _errorMessage?: string;
+  private _lastErrorType?: ReturnType<typeof classifyCastError>;
+  private _lastErrorWasCast = false;
   /** Visible plain-text source status (#121). Stored as a string so equal text does not re-render. */
   @state() private _sourceStatusMessage?: string;
   /** Source health state behind the status line, for its icon (#121). */
@@ -856,6 +858,9 @@ export class ABCEmergencyMapCard extends LitElement {
         localizeLeafletZoom(this.shadowRoot, this.hass.locale);
         this._boundsManager?.updateLocale(this.hass.locale);
       }
+      if (localeChanged && this._loadingState === "error" && this._lastErrorType !== undefined && this._lastErrorWasCast) {
+        this._errorMessage = getCastErrorMessage(this._lastErrorType, this.hass.locale);
+      }
       if (stateChanged || localeChanged) {
         // Skip the redraw while hidden; a deferred refresh runs on show (#93).
         if (this._visibilityGate.request()) {
@@ -1165,14 +1170,17 @@ export class ABCEmergencyMapCard extends LitElement {
       // Provide specific error messages for Cast environments
       if (inCast) {
         const errorType = classifyCastError(error);
+        this._lastErrorWasCast = true;
+        this._lastErrorType = errorType;
         this._errorMessage = getCastErrorMessage(errorType, this.hass?.locale);
         console.error(
           `ABC Emergency Map: Cast error type: ${errorType}`,
           error
         );
       } else {
-        this._errorMessage =
-          error instanceof Error ? error.message : "Unknown error occurred";
+        this._lastErrorWasCast = false;
+        this._lastErrorType = classifyCastError(error);
+        this._errorMessage = cardText(CARD_STRINGS.errors.unknown, this.hass?.locale);
       }
     }
   }
@@ -1343,9 +1351,7 @@ export class ABCEmergencyMapCard extends LitElement {
     else if (issue === "unknown") cause = cardText(CARD_STRINGS.basemap.unknownProvider, this.hass?.locale);
     else if (preset?.apiKeyOption) cause = cardFormat(CARD_STRINGS.basemap.keyedTilesFailed, this.hass?.locale, { provider });
     else cause = cardText(CARD_STRINGS.basemap.noResponse, this.hass?.locale);
-    return issue === "missing-key" || issue === "missing-url" || issue === "unknown"
-      ? cause
-      : `${cardText(CARD_STRINGS.basemap.scope, this.hass?.locale)} ${cause}`;
+    return `${cardText(CARD_STRINGS.basemap.scope, this.hass?.locale)} ${cause}`;
   }
 
   private _startHaBasemap(map: LeafletMap): void {
@@ -1722,11 +1728,11 @@ export class ABCEmergencyMapCard extends LitElement {
         this._previousMarkerCount = newCount;
         // Markers hidden by marker_min_zoom are not displayed (#351).
         if (newCount > 0 && this._previousMarkersVisible) {
-          const isFrench = french(this.hass.locale);
-          const plural = newCount === 1 ? "marker" : "markers";
-          this._announceChange(isFrench
-            ? `${cardNumber(newCount, this.hass.locale)} repère${newCount === 1 ? "" : "s"} affiché${newCount === 1 ? "" : "s"}`
-            : `${newCount} entity ${plural} displayed`);
+          this._announceChange(cardFormat(
+            newCount === 1 ? CARD_STRINGS.map.markerCountOne : CARD_STRINGS.map.markerCountMany,
+            this.hass.locale,
+            { count: cardNumber(newCount, this.hass.locale) },
+          ));
         }
       }
     }

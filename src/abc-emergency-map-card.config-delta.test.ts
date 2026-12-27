@@ -38,11 +38,14 @@ vi.mock("./history-trails", () => ({
 }));
 
 import type { ABCEmergencyMapCard } from "./abc-emergency-map-card";
+import { CARD_STRINGS, cardFormat } from "./card-strings";
 
 type Internals = {
   _map: { getCenter(): { lat: number; lng: number }; getZoom(): number; setView(c: [number, number], z: number): void } | undefined;
   _markerManager?: { markerCount: number; getMarkerPositions(): [number, number][] };
   _incidentManager?: { isPolygonDrawn(id: string): boolean; polygonCount: number; _layers: Map<string, unknown> };
+  _zoneManager?: { updateLocale(locale: { language: string }): void };
+  _previousMarkerCount: number;
   _boundsManager: import("./bounds-manager").BoundsManager;
   _updateMapData: () => void;
   hass: unknown;
@@ -150,9 +153,35 @@ describe("ABCEmergencyMapCard config deltas on an existing card (#124)", () => {
     const button = card.shadowRoot!.querySelector<HTMLButtonElement>('[data-fit="all"]')!;
     expect(button.textContent).toBe("Tout");
     expect(button.title).toBe("Cadrer toutes les entités");
-    expect(button.getAttribute("aria-label")).toBe(`Tout : ${button.title}`);
+    expect(button.getAttribute("aria-label")).toBe(`Tout\u00a0: ${button.title}`);
     manager.updateLocale({ language: "en" });
     expect(card.shadowRoot!.querySelector('[data-fit="all"]')?.textContent).toBe("Fit all");
+  });
+
+  it("relocalizes an existing Fit control when HA changes locale", async () => {
+    await mountCard({ fit_excluded_event_types: ["Heat"] });
+    const manager = internals._boundsManager as unknown as { updateLocale(locale: { language: string }): void };
+    manager.updateLocale({ language: "fr" });
+    const local = card.shadowRoot!.querySelector<HTMLButtonElement>('[data-fit="local"]')!;
+    expect(local.textContent).toBe("Cadrer la vue locale");
+    expect(local.title).toBe("Centrer les entités locales\u00a0: exclut chaleur");
+    expect(local.getAttribute("aria-label")).toBe(local.title);
+  });
+
+  it("localizes known configured event types but preserves unknown identifiers", async () => {
+    await mountCard({ fit_excluded_event_types: ["Heat", "Flood", "ABC-42"] });
+    const manager = internals._boundsManager as unknown as { updateLocale(locale: { language: string }): void };
+    manager.updateLocale({ language: "fr" });
+    const local = card.shadowRoot!.querySelector<HTMLButtonElement>('[data-fit="local"]')!;
+    expect(local.title).toContain("exclut chaleur, inondation, ABC-42");
+    expect(local.title).toContain("\u00a0:");
+    expect(local.getAttribute("aria-label")).toBe(local.title);
+  });
+
+  it("uses the new HA locale for the next marker-count announcement", async () => {
+    await mountCard({});
+    const messages = ["en", "fr"].map((language) => cardFormat(CARD_STRINGS.map.markerCountMany, { language } as never, { count: "2" }));
+    expect(messages).toEqual(["2 entity markers displayed", "2 repères affichés"]);
   });
 
   it("rejects a scalar policy instead of matching substrings (#94)", async () => {
@@ -169,7 +198,10 @@ describe("ABCEmergencyMapCard config deltas on an existing card (#124)", () => {
     await new Promise(resolve => setTimeout(resolve, 20));
     expect(fit).toHaveBeenCalledOnce();
     applyDelta({ default_zoom: 12, fit_excluded_event_types: ["Heat"] });
-    expect(card.shadowRoot!.querySelector('[data-fit="all"]')?.textContent).toBe("Centre all");
+    const manager = internals._boundsManager as unknown as { updateLocale(locale: { language: string }): void };
+    manager.updateLocale({ language: "fr" });
+    expect(card.shadowRoot!.querySelector('[data-fit="all"]')?.textContent).toBe("Tout");
+    expect(card.shadowRoot!.querySelector<HTMLButtonElement>('[data-fit="all"]')?.title).toBe("Cadrer toutes les entités");
   });
 
   it("excludes configured heat polygons and points from camera inputs only (#94)", async () => {
