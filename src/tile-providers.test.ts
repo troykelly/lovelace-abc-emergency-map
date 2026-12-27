@@ -15,6 +15,28 @@ describe("resolveTileProvider", () => {
     expect(resolved.subdomains).toBeUndefined();
   });
 
+  it("treats malformed Unicode API keys as missing-keys", () => {
+    // Lone high surrogate
+    const config1: ABCEmergencyMapCardConfig = { type: "custom:abc-emergency-map-card", tile_provider: "mapbox", api_key: "key\uD800" };
+    expect(resolveTileProvider(config1, false)).toMatchObject({ url: "", issue: "missing-key" });
+
+    // Lone low surrogate
+    const config2: ABCEmergencyMapCardConfig = { type: "custom:abc-emergency-map-card", tile_provider: "cartodb", carto_api_key: "key\uDC00" };
+    expect(resolveTileProvider(config2, false)).toMatchObject({ url: "", issue: "missing-key" });
+  });
+
+  it("keeps custom subdomains unspecified for Leaflet defaults", () => {
+    const config: ABCEmergencyMapCardConfig = {
+      type: "custom:abc-emergency-map-card",
+      tile_provider: "mapbox",
+      api_key: "test-token",
+    };
+
+    const resolved = resolveTileProvider(config, false);
+    expect(resolved.url).toContain("access_token=test-token");
+    expect(resolved.subdomains).toBeUndefined();
+  });
+
   it("keeps custom subdomains unspecified for Leaflet defaults", () => {
     const config: ABCEmergencyMapCardConfig = {
       type: "custom:abc-emergency-map-card",

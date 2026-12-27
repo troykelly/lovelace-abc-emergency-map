@@ -154,9 +154,22 @@ export function resolveTileProvider(
   // Select light or dark variant
   const variant = darkMode && preset.dark ? preset.dark : preset.light;
 
-  return key
-    ? { ...variant, url: variant.url.replace("{accessToken}", encodeURIComponent(key)) }
-    : variant;
+  // Encode API key, handling malformed Unicode gracefully
+  if (key) {
+    let encodedKey: string;
+    try {
+      encodedKey = encodeURIComponent(key);
+    } catch (e) {
+      // Malformed Unicode in API key - treat as missing key
+      if (e instanceof URIError) {
+        return unavailable("missing-key");
+      }
+      throw e;
+    }
+    return { ...variant, url: variant.url.replace("{accessToken}", encodedKey) };
+  }
+
+  return variant;
 }
 
 /**
