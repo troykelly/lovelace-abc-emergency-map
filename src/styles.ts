@@ -1134,6 +1134,38 @@ export const styles = css`
     color: var(--primary-text-color, #333);
   }
 
+  .fit-local-short { display: none; }
+
+  /* Keep localized controls inside the map when a narrow card leaves little room. */
+  @container (max-width: 420px) {
+    .fit-local-full { display: none; }
+    .fit-local-short { display: inline; }
+
+    .fit-control {
+      max-width: min(44cqw, 176px);
+    }
+
+    .fit-control-button {
+      box-sizing: border-box;
+      max-width: 100%;
+      min-width: 0;
+      white-space: normal;
+      text-align: center;
+      overflow-wrap: anywhere;
+    }
+
+    .fit-control-button.fit-control-compact {
+      min-width: 44px;
+      white-space: nowrap;
+    }
+
+    .fit-control-status:not([hidden]) {
+      box-sizing: border-box;
+      max-width: 100%;
+      overflow-wrap: anywhere;
+    }
+  }
+
   .fit-control-button:disabled {
     cursor: default;
     opacity: 0.6;
@@ -1670,8 +1702,10 @@ export const styles = css`
     }
 
     .fit-control-button {
-      width: 44px !important;
-      height: 44px !important;
+      width: auto;
+      height: auto;
+      min-width: 44px;
+      min-height: 44px;
     }
 
     .leaflet-popup-close-button {

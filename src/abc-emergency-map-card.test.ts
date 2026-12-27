@@ -144,16 +144,44 @@ describe("ABCEmergencyMapCard French map loading announcement (#135)", () => {
     internals._loadingState = "loading";
     const template = internals._renderMapContent();
     expect(template.strings?.join(" ")).toContain("loading-container");
-    expect(template.values).toContain("Chargement de la carte");
+    expect(template.values).toContain("Chargement de la carte…");
     expect(template.values).toContain("Chargement de la carte…");
     internals._loadingState = "error";
     const error = internals._renderMapContent();
     expect(error.values).toContain("Échec du chargement de la carte");
     expect(error.values).toContain("Réessayer");
+    internals._errorMessage = "Échec du chargement de la carte";
+    const displayedError = internals._renderMapContent();
+    expect(displayedError.values).not.toContain("NetworkError: raw browser detail");
     internals._loadingState = "ready";
     expect(internals._renderMapContent().values).toContain("Carte d’urgence interactive. Utilisez les flèches pour déplacer la carte, plus et moins pour zoomer.");
 
     card.remove();
+  });
+
+  it("updates the rendered generic error when HA changes locale", async () => {
+    await import("./abc-emergency-map-card");
+    const card = document.createElement("abc-emergency-map-card") as ABCEmergencyMapCard;
+    const internals = card as unknown as Internals & { _errorMessage: string; _lastErrorMessage: string };
+    const messages = await import("./card-strings");
+    (internals as unknown as { _errorMessage?: string })._errorMessage = messages.cardText(messages.CARD_STRINGS.errors.unknown, { language: "en" } as never);
+    (internals as unknown as { _lastErrorMessage: string })._lastErrorMessage = (internals as unknown as { _errorMessage: string })._errorMessage;
+    const updatedHass = { locale: { language: "fr" } };
+    const oldHass = { locale: { language: "en" } };
+    (card as unknown as { hass: unknown }).hass = updatedHass;
+    (internals as unknown as { _lastErrorMessage: string })._lastErrorMessage = (internals as unknown as { _errorMessage: string })._errorMessage;
+    (internals as unknown as { _loadingState: string })._loadingState = "error";
+    (internals as unknown as { updated(changed: Map<PropertyKey, unknown>): void }).updated(new Map([["hass", oldHass]]));
+    expect((internals as unknown as { _errorMessage: string })._errorMessage).toBe(messages.cardText(messages.CARD_STRINGS.errors.unknown, updatedHass.locale as never));
+    expect(internals._renderMapContent().values).toContain((internals as unknown as { _errorMessage: string })._errorMessage);
+    card.remove();
+  });
+
+  it("formats the marker-count announcement after a locale change", async () => {
+    const cardText = await import("./card-strings");
+    const { cardFormat } = cardText;
+    expect(cardFormat(cardText.CARD_STRINGS.map.markerCountMany, { language: "fr" } as never, { count: "2" })).toBe("2 repères affichés");
+    expect(cardFormat(cardText.CARD_STRINGS.map.markerCountMany, { language: "en" } as never, { count: "2" })).toBe("2 entity markers displayed");
   });
 });
 

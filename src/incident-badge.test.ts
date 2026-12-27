@@ -78,8 +78,10 @@ describe("IncidentBadgeTracker (#128)", () => {
 import { badgeLabel, resolveBadgePosition } from "./incident-badge";
 
 describe("badge view helpers (#128)", () => {
-  it("shows the count without a new suffix when nothing is new", () => {
+  it("shows the localized marker count without a new suffix when nothing is new", () => {
     expect(badgeLabel({ count: 3, newCount: 0 }, true)).toEqual({ count: "3", newText: null });
+    expect(badgeLabel({ count: 3, newCount: 0 }, true, { language: "fr" } as never)).toEqual({ count: "3 repères affichés", newText: null });
+    expect(badgeLabel({ count: 1, newCount: 0 }, true, { language: "fr" } as never).count).toBe("1 repère affiché");
   });
 
   it("shows the new suffix only when there are new incidents and it is enabled", () => {

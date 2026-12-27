@@ -10,6 +10,16 @@ import type { ABCEmergencyMapCardConfig } from "./types";
 import { extractEntityMarkerData } from "./entity-markers";
 import { cardNumber, french, type CardLocale } from "./ha-locale";
 
+export const CARD_STRING_PREFIX_TRANSLATIONS: Array<[RegExp, (match: RegExpMatchArray, locale?: CardLocale) => string]> = [
+  [/^Not an incident entity: (.*)$/u, (m) => `Entité non liée à un incident\u00a0: ${m[1]}`],
+  [/^Source not found: (.*)$/u, (m) => `Source introuvable\u00a0: ${m[1]}`],
+  [/^Source unavailable: (.*)$/u, (m) => `Source indisponible\u00a0: ${m[1]}`],
+  [/^Source has no incident list: (.*)$/u, (m) => `La source ne contient aucune liste d’incidents\u00a0: ${m[1]}`],
+  [/^No incidents reported by (.*); source may be unavailable$/u, (m) => `Aucun incident signalé par ${m[1]}\u00a0; la source peut être indisponible`],
+  [/^(\d+) incidents? unresolved$/u, (m, locale) => `${cardNumber(Number(m[1]), locale)} incident${m[1] === "1" ? "" : "s"} non résolu${m[1] === "1" ? "" : "s"}`],
+  [/^(\d+) of (\d+) listed incidents unresolved$/u, (m, locale) => `${cardNumber(Number(m[1]), locale)} incident${m[1] === "1" ? "" : "s"} non résolu${m[1] === "1" ? "" : "s"} sur ${cardNumber(Number(m[2]), locale)} répertoriés`],
+];
+
 export type SourceHealthState =
   | "not-configured"
   | "empty"
@@ -208,18 +218,9 @@ export function localizedSourceHealth(health: SourceHealth, locale?: CardLocale)
   if (health.state === "populated") return "Aucun problème de source détecté";
   if (health.problems.length === 0) return health.message;
   return health.problems.map((line) => {
-    const patterns: Array<[RegExp, (match: RegExpMatchArray) => string]> = [
-      [/^Not an incident entity: (.*)$/u, (m) => `Entité non liée à un incident :\u00a0${m[1]}`],
-      [/^Source not found: (.*)$/u, (m) => `Source introuvable :\u00a0${m[1]}`],
-      [/^Source unavailable: (.*)$/u, (m) => `Source indisponible :\u00a0${m[1]}`],
-      [/^Source has no incident list: (.*)$/u, (m) => `La source ne contient aucune liste d’incidents :\u00a0${m[1]}`],
-      [/^No incidents reported by (.*); source may be unavailable$/u, (m) => `Aucun incident signalé par ${m[1]} ; la source peut être indisponible`],
-      [/^(\d+) incidents? unresolved$/u, (m) => `${cardNumber(Number(m[1]), locale)} incident${m[1] === "1" ? "" : "s"} non résolu${m[1] === "1" ? "" : "s"}`],
-      [/^(\d+) of (\d+) listed incidents unresolved$/u, (m) => `${cardNumber(Number(m[1]), locale)} incident${m[1] === "1" ? "" : "s"} non résolu${m[1] === "1" ? "" : "s"} sur ${cardNumber(Number(m[2]), locale)} répertoriés`],
-    ];
-    for (const [pattern, format] of patterns) {
+    for (const [pattern, format] of CARD_STRING_PREFIX_TRANSLATIONS) {
       const match = line.match(pattern);
-      if (match) return format(match);
+      if (match) return format(match, locale);
     }
     return line;
   }).join(". ");

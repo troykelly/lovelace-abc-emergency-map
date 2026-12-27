@@ -76,9 +76,9 @@ describe("French user locale (#135)", () => {
     expect(popup.querySelector(".incident-popup-title")?.textContent).toBe("Feu de forêt");
     expect(popup.querySelector(".incident-popup-title")?.getAttribute("lang")).toBe("en");
     expect(popup.querySelector(".incident-alert-badge")?.textContent).toBe("Surveillez la situation et agissez");
-    expect(popup.querySelector(".incident-alert-badge")?.getAttribute("aria-label")).toBe("Niveau d’alerte : Surveillez la situation et agissez");
-    expect(popup.textContent).toContain("Distance :12,4\u00a0km");
-    expect(popup.textContent).toContain("Statut :Watch and Act");
+    expect(popup.querySelector(".incident-alert-badge")?.getAttribute("aria-label")).toBe("Niveau d’alerte\u00a0: Surveillez la situation et agissez");
+    expect(popup.textContent).toContain("Distance\u00a0:12,4\u00a0km");
+    expect(popup.textContent).toContain("Statut\u00a0:Watch and Act");
     expect(popup.querySelector(".incident-popup-advice")?.textContent).toBe("Leave now");
     expect(popup.querySelector(".incident-popup-advice")?.getAttribute("lang")).toBe("en");
     expect(popup.querySelector("time")?.textContent).toMatch(/8 déc\. 2026|7 déc\. 2026/);
@@ -177,7 +177,7 @@ describe("single native scroll region with accurate cue (#135 Gate 2 delta)", ()
   });
 
   it.each([
-    [fr, "Suite ci-dessous : faites défiler", "Fin des détails"],
+    [fr, "Suite ci-dessous\u00a0: faites défiler", "Fin des détails"],
     [undefined, "More below: scroll for details", "End of details"],
   ])("reports more/end state from real scroll metrics", (locale, more, end) => {
     const popup = build(locale);

@@ -1,3 +1,6 @@
+import type { CardLocale } from "./ha-locale";
+import { CARD_STRINGS, cardText } from "./card-strings";
+
 /**
  * Cast Compatibility Utilities
  *
@@ -176,21 +179,19 @@ export function classifyCastError(error: unknown): CastErrorType {
  * @param errorType The classified error type
  * @returns Human-readable error message
  */
-export function getCastErrorMessage(errorType: CastErrorType): string {
+export function getCastErrorMessage(errorType: CastErrorType, locale?: CardLocale): string {
   switch (errorType) {
     case CastErrorType.CORS_BLOCKED:
-      return "Unable to load map resources on Cast device due to CORS restrictions. " +
-        "Try using the built-in map card for Cast, or configure CORS headers.";
+      return cardText(CARD_STRINGS.cast.cors, locale);
     case CastErrorType.RESOURCE_LOAD_FAILED:
-      return "Failed to load map library. Cast devices may have restricted network access.";
+      return cardText(CARD_STRINGS.cast.resourceLoad, locale);
     case CastErrorType.LITELEMENT_UNAVAILABLE:
-      return "Unable to initialize card in Cast environment. " +
-        "Home Assistant Cast compatibility issue detected.";
+      return cardText(CARD_STRINGS.cast.litUnavailable, locale);
     case CastErrorType.NETWORK_RESTRICTED:
-      return "Network request blocked in Cast environment.";
+      return cardText(CARD_STRINGS.cast.networkRestricted, locale);
     case CastErrorType.UNKNOWN:
     default:
-      return "An error occurred loading the map on Cast device.";
+      return cardText(CARD_STRINGS.cast.unknown, locale);
   }
 }
 

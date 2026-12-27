@@ -1,4 +1,5 @@
 import type { HomeAssistant } from "custom-card-helpers";
+import { CARD_STRINGS, cardText } from "./card-strings";
 
 /** The user settings exposed by Home Assistant; absent on older hosts. */
 export type CardLocale = Pick<HomeAssistant["locale"], "language" | "time_format" | "time_zone"> & {
@@ -15,9 +16,10 @@ export function french(locale?: CardLocale): boolean {
 }
 
 export function localizeLeafletZoom(root: { querySelector?: <T extends Element>(selectors: string) => T | null } | null | undefined, locale?: CardLocale): void {
-  const labels = french(locale)
-    ? { in: "Zoom avant", out: "Zoom arrière" }
-    : { in: "Zoom in", out: "Zoom out" };
+  const labels = {
+    in: cardText(CARD_STRINGS.map.zoomIn, locale),
+    out: cardText(CARD_STRINGS.map.zoomOut, locale),
+  };
   const zoomIn = root?.querySelector?.<HTMLElement>(".leaflet-control-zoom-in");
   const zoomOut = root?.querySelector?.<HTMLElement>(".leaflet-control-zoom-out");
   if (zoomIn) {
@@ -104,5 +106,5 @@ export function cardDate(value: Date, locale?: CardLocale, serverTimeZone?: stri
 /** Localizes Leaflet's own popup close control, which Leaflet creates outside our popup content. */
 export function localizeLeafletPopupClose(root: { querySelector?: <T extends Element>(selectors: string) => T | null } | undefined, locale?: CardLocale): void {
   const button = root?.querySelector?.<HTMLAnchorElement>("a.leaflet-popup-close-button");
-  if (button) button.setAttribute("aria-label", french(locale) ? "Fermer la fenêtre contextuelle" : "Close popup");
+  if (button) button.setAttribute("aria-label", cardText(CARD_STRINGS.map.popupClose, locale));
 }

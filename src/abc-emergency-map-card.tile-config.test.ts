@@ -206,7 +206,7 @@ describe("ABCEmergencyMapCard tile config applies on setConfig (#124)", () => {
     const message = () => card.shadowRoot!.querySelector("[data-testid=basemap-status]")?.textContent?.replace(/\s+/g, " ").trim();
     expect(tileLayerCount(internals._map)).toBe(0);
     expect(card.shadowRoot!.querySelector(".map-wrapper [data-testid=basemap-status]")).toBeNull();
-    expect(message()).toBe("Basemap unavailable This affects only the background map. CARTO needs an API key. Add it in card settings.");
+    expect(message()).toBe("Basemap unavailable This affects only the background map. CARTO needs an API key. Add it in the card settings.");
 
     internals.hass = { ...hass, locale: { language: "fr" } };
     await card.updateComplete;
@@ -235,28 +235,28 @@ describe("ABCEmergencyMapCard tile config applies on setConfig (#124)", () => {
     await card.updateComplete;
     expect(tileLayerCount(internals._map)).toBe(0);
     const message = card.shadowRoot!.querySelector("[data-testid=basemap-status]")!.textContent!;
-    expect(message).toContain("CARTO tiles could not be loaded. Check the API key in card settings.");
+    expect(message).toContain("This affects only the background map. CARTO tiles could not be loaded. Check the API key in the card settings.");
     expect(message + JSON.stringify(output.flatMap((spy) => spy.mock.calls.map((call) => call.map(String))))).not.toContain("dummy-carto");
   });
 
   it.each([
     [{ tile_provider: "mapbox", carto_api_key: "dummy-carto" }, false,
-      "This affects only the background map. Mapbox needs an API key. Add it in card settings.",
+      "This affects only the background map. Mapbox needs an API key. Add it in the card settings.",
       "Cela ne concerne que le fond de carte. Mapbox nécessite une clé d’API. Ajoutez-la dans la configuration de la\u00a0carte."],
     [{ tile_provider: "mapbox", api_key: "pk.dummy-mapbox" }, true,
-      "This affects only the background map. Mapbox tiles could not be loaded. Check the API key in card settings.",
-      "Cela ne concerne que le fond de carte. Les tuiles Mapbox n’ont pas pu être chargées. Vérifiez la clé d’API dans la configuration de la\u00a0carte."],
+      "This affects only the background map. Mapbox tiles could not be loaded. Check the API key in the card settings.",
+      "Cela ne concerne que le fond de carte. Échec du chargement des tuiles Mapbox. Vérifiez la clé d’API dans la configuration de la\u00a0carte."],
     [{ tile_provider: "cartodb", carto_api_key: "dummy-carto" }, true,
-      "This affects only the background map. CARTO tiles could not be loaded. Check the API key in card settings.",
-      "Cela ne concerne que le fond de carte. Les tuiles CARTO n’ont pas pu être chargées. Vérifiez la clé d’API dans la configuration de la\u00a0carte."],
+      "This affects only the background map. CARTO tiles could not be loaded. Check the API key in the card settings.",
+      "Cela ne concerne que le fond de carte. Échec du chargement des tuiles CARTO. Vérifiez la clé d’API dans la configuration de la\u00a0carte."],
     [{ tile_provider: "osm" }, true,
-      "This affects only the background map. The selected tile provider did not respond. Check its access and card settings.",
+      "This affects only the background map. The selected tile provider did not respond. Check its access and the card settings.",
       "Cela ne concerne que le fond de carte. Le fournisseur de tuiles n’a pas répondu. Vérifiez votre accès à ce fournisseur et la configuration de la\u00a0carte."],
     [{ tile_provider: "custom" }, false,
-      "This affects only the background map. The custom provider needs a valid tile URL in card settings.",
+      "This affects only the background map. The custom provider needs a valid tile URL in the card settings.",
       "Cela ne concerne que le fond de carte. Le fournisseur personnalisé nécessite une URL de tuiles valide, à saisir dans la configuration de la\u00a0carte."],
     [{ tile_provider: "nope" }, false,
-      "This affects only the background map. The tile provider is not recognized. Choose a supported provider in card settings.",
+      "This affects only the background map. The tile provider is not recognized. Choose a supported provider in the card settings.",
       "Cela ne concerne que le fond de carte. Fournisseur non reconnu. Choisissez un fournisseur pris en charge dans la configuration de la\u00a0carte."],
   ])("explains the problem of %j in both languages (#351)", async (config, fails, english, french) => {
     const hass = { ...hassFor(), locale: { language: "en" } };
@@ -272,16 +272,17 @@ describe("ABCEmergencyMapCard tile config applies on setConfig (#124)", () => {
   });
 
   it.each([
-    ["en", "Basemap unavailable: This affects"],
-    ["fr", "Fond de carte indisponible\u00a0: Cela ne concerne"],
-  ])("separates the title from the text once in the one-line Sections notice (%s, #351)", async (language, start) => {
+    ["en", "Basemap unavailable:"],
+    ["fr", "Fond de carte indisponible\u00a0:"],
+  ])("separates the title from the text once in the one-line Sections notice (%s, #351)", async (language) => {
     await mountCard({ tile_provider: "cartodb" }, { ...hassFor(), locale: { language } } as never);
     const text = () => card.shadowRoot!.querySelector("[data-testid=basemap-live]")!.textContent!.replace(/[ \n]+/g, " ").trim();
+    const title = () => card.shadowRoot!.querySelector("[data-testid=basemap-status] strong")!.textContent!.replace(/[ \n]+/g, " ").trim();
     expect(text()).not.toContain(":");
     (card as unknown as { layout: string }).layout = "grid";
     await card.updateComplete;
-    expect(text().startsWith(start)).toBe(true);
-    expect(text().match(/:/g)).toHaveLength(1);
+    expect(title()).toBe(language === "fr" ? "Fond de carte indisponible\u00a0:" : "Basemap unavailable:");
+    expect(title().match(/:/g)).toHaveLength(1);
   });
 
   it("announces the notice once, in a live region that exists before it, and not on state updates (#351)", async () => {

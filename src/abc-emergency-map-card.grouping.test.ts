@@ -41,7 +41,7 @@ const hassFor = (states: Record<string, unknown>) => ({
 });
 
 type TestCard = HTMLElement & {
-  _map: import("leaflet").Map; _updateMapData: () => void; hass: unknown;
+  _map: import("leaflet").Map; _updateMapData: () => void; hass: { locale: { language: string }; states?: Record<string, unknown> }; requestUpdate: (name?: PropertyKey) => void;
   setConfig: ABCEmergencyMapCard["setConfig"]; updateComplete: Promise<boolean>;
 };
 let card: TestCard;
@@ -251,6 +251,46 @@ describe("#134 group_markers on", () => {
     expect($(".group-rail-top button")!.textContent).toContain("2 warnings");
     await push({ ...next });
     expect(said).toHaveLength(1);
+  });
+
+  it("uses a non-breaking space in French grouped-control accessible names", async () => {
+    await mount({ group_markers: true });
+    card.remove();
+    card = document.createElement("abc-emergency-map-card") as unknown as TestCard;
+    card.setConfig({ type: "custom:abc-emergency-map-card", entities: Object.keys(ALL()), group_markers: true } as never);
+    card.hass = { ...hassFor(ALL()), locale: { language: "fr" } } as never;
+    document.body.appendChild(card);
+    await vi.waitFor(() => expect(card._map).toBeTruthy());
+    await settle();
+    const target = $<HTMLButtonElement>(".group-target");
+    expect(target).toBeTruthy();
+    const label = target!.getAttribute("aria-label") ?? "";
+    expect(label).toContain("éléments ici\u00a0:");
+    expect(label).toContain("\u00a0;");
+    target!.click();
+    expect($(".group-panel h3")!.textContent).toContain("éléments ici");
+    const alertPlace = $<HTMLButtonElement>(".group-panel .group-row");
+    expect(alertPlace?.dataset.f).toMatch(/^k:/u);
+    alertPlace!.click();
+    expect($(".group-panel h3")!.textContent).toMatch(/\u00a0:/u);
+    expect($$(".group-panel .group-row").map((row) => row.textContent).join(" ")).toMatch(/À proximité\u00a0:/u);
+  });
+
+  it("refreshes the actual live region when HA changes locale without changing marker count", async () => {
+    await mount({ group_markers: false });
+    const live = $("#accessibility-live-region")!;
+    const messages: string[] = [];
+    const capture = () => { if (live.textContent) messages.push(live.textContent); };
+    const observer = new MutationObserver(capture);
+    observer.observe(live, { childList: true, characterData: true, subtree: true });
+    card.hass = { ...card.hass, locale: { language: "fr" } } as never;
+    card.requestUpdate("hass");
+    await settle();
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    capture();
+    observer.disconnect();
+    expect(messages).toContain("2 repères affichés");
+    expect($$(".entity-marker")).toHaveLength(2);
   });
 
   it("moves focus to the next row when the open warning is removed", async () => {

@@ -102,7 +102,7 @@ export function createZonePopup(zone: ZoneData, locale?: CardLocale): HTMLElemen
 
   root.appendChild(document.createElement("br"));
   const isFrench = french(locale);
-  root.appendChild(document.createTextNode(`${isFrench ? "Rayon :" : "Radius:"} ${cardNumber(zone.radius, locale)}${isFrench ? "\u00a0m" : "m"}`));
+  root.appendChild(document.createTextNode(`${isFrench ? "Rayon\u00a0:" : "Radius:"} ${cardNumber(zone.radius, locale)}${isFrench ? "\u00a0m" : "m"}`));
 
   if (zone.passive) {
     root.appendChild(document.createElement("br"));

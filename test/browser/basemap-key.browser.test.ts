@@ -130,7 +130,7 @@ describe("basemap key request rules (#351)", () => {
   it("stops after a refused key, names CARTO and keeps the incident, without the key in the page text", async () => {
     const { page, external } = await open({ tile_provider: "cartodb", carto_api_key: CARTO }, { status: 403 });
     try {
-      expect(await notice(page)).toBe("This affects only the background map. CARTO tiles could not be loaded. Check the API key in card settings.");
+      expect(await notice(page)).toBe("This affects only the background map. CARTO tiles could not be loaded. Check the API key in the card settings.");
       expect(await markers(page)).toBe(1);
       const before = external.length;
       await page.evaluate(() => { const card = document.querySelector("abc-emergency-map-card") as HTMLElement & { hass: object }; card.hass = { ...card.hass }; });
@@ -140,7 +140,7 @@ describe("basemap key request rules (#351)", () => {
   });
 
   it.each([
-    ["en", "This affects only the background map. CARTO needs an API key. Add it in card settings."],
+    ["en", "This affects only the background map. CARTO needs an API key. Add it in the card settings."],
     ["fr", "Cela ne concerne que le fond de carte. CARTO nécessite une clé d’API. Ajoutez-la dans la configuration de la\u00a0carte."],
   ])("does not say that incidents are shown while marker_min_zoom hides every pin (%s)", async (language, text) => {
     const { page } = await open({ tile_provider: "cartodb", marker_min_zoom: 20 }, { language });
