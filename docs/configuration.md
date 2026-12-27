@@ -554,7 +554,7 @@ animations_enabled: false
 geometry_transitions: false
 ```
 
-> **Note:** The card also respects the `prefers-reduced-motion` CSS media query automatically.
+> **Note:** The card also follows the `prefers-reduced-motion` setting without any option: incident animations, boundary transitions, map pans and zooms, the pin hover scale and fades all stop, and the change applies without a reload.
 
 ---
 
