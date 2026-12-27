@@ -24,20 +24,28 @@ function cardWith(config: Record<string, unknown> = {}): ABCEmergencyMapCard {
 describe("masonry estimate (#129)", () => {
   // One masonry unit is about 50px. The map is 300px.
   it("counts the 300px map and the default title", () => {
-    expect(cardWith().getCardSize()).toBe(7);
-    expect(cardWith({ title: "" }).getCardSize()).toBe(6);
+    expect(cardWith({ show_legend: false }).getCardSize()).toBe(7);
+    expect(cardWith({ title: "", show_legend: false }).getCardSize()).toBe(6);
   });
   it("adds the incident list", () => {
-    expect(cardWith({ show_incident_list: true }).getCardSize()).toBe(11);
+    expect(cardWith({ show_incident_list: true, show_legend: false }).getCardSize()).toBe(11);
+  });
+  it("adds the closed legend (#340)", () => {
+    expect(cardWith().getCardSize()).toBe(8);
+    expect(cardWith({ show_incident_list: true }).getCardSize()).toBe(12);
   });
 });
 
 describe("Sections grid options (#129)", () => {
   it("defaults to full section width and intrinsic height", () => {
-    expect(cardWith().getGridOptions()).toEqual({ columns: 12, rows: "auto", min_columns: 9, min_rows: 5 });
+    expect(cardWith().getGridOptions()).toEqual({ columns: 12, rows: "auto", min_columns: 9, min_rows: 6 });
   });
   it("requires more rows when the incident list is shown", () => {
-    expect(cardWith({ show_incident_list: true }).getGridOptions().min_rows).toBe(8);
+    expect(cardWith({ show_incident_list: true }).getGridOptions().min_rows).toBe(9);
+  });
+  it("needs no row for a legend that is turned off (#340)", () => {
+    expect(cardWith({ show_legend: false }).getGridOptions().min_rows).toBe(5);
+    expect(cardWith({ show_incident_list: true, show_legend: false }).getGridOptions().min_rows).toBe(8);
   });
   it("reflects the HA layout property so assigned rows can size the map", async () => {
     const card = cardWith();

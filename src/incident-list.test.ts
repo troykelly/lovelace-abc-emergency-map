@@ -348,3 +348,18 @@ describe("authority time in list rows (#122)", () => {
     expect(c.querySelector("time")?.textContent).toMatch(/9 Dec 2026.*(GMT\+11|AEDT)|2:30|01:30/);
   });
 });
+
+describe("list level symbol (#340)", () => {
+  it("shows the symbol of each level inside its row, hidden from assistive technology, and keeps it on a refresh", () => {
+    const host = document.createElement("div");
+    const levels = ["extreme", "severe", "moderate", "minor", "unknown"] as const;
+    const draw = () => render(renderIncidentList({ show_incident_list: true } as ABCEmergencyMapCardConfig, levels.map((level) => row(level, level)), vi.fn()), host);
+    draw();
+    const symbols = [...host.querySelectorAll<SVGSVGElement>(".incident-row-severity > svg")];
+    expect(symbols.map((svg) => svg.dataset.level)).toEqual([...levels]);
+    expect(symbols.every((svg) => svg.getAttribute("aria-hidden") === "true")).toBe(true);
+    expect(host.querySelector(".incident-row-severity")!.textContent).toBe("extreme");
+    draw();
+    expect(host.querySelector(".incident-row-severity > svg")).toBe(symbols[0]);
+  });
+});

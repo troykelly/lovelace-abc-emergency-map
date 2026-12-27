@@ -14,7 +14,9 @@ import { alertLevelLabel } from "./incident-popup";
 import { french, type CardLocale } from "./ha-locale";
 import { createPopupContent, popupKey } from "./entity-markers";
 import { buildPlaces, clusterTargets, highestKnownLevel, levelRank, sortItems, TARGET_SIZE, type GroupItem, type Place, type TargetCluster } from "./marker-groups";
-import { getAlertColor, type ABCEmergencyMapCardConfig, type EntityMarkerData } from "./types";
+import { readableOn } from "./contrast";
+import { createLevelSymbol } from "./level-symbol";
+import { getAlertColor, getSeverityColor, type ABCEmergencyMapCardConfig, type EntityMarkerData } from "./types";
 
 export type GroupedEntity = GroupItem & { data: EntityMarkerData };
 
@@ -159,6 +161,11 @@ export class MarkerGrouping {
     this._paint();
   }
 
+  /** The controls below the map moved without a change of the map: draw the connectors again. */
+  public refreshConnectors(): void {
+    this._paint();
+  }
+
   public get isOpen(): boolean {
     return !!this._view;
   }
@@ -215,6 +222,14 @@ export class MarkerGrouping {
   private _placeTitle(place: Place<GroupedEntity>): string {
     if (place.items.length > 1) return this._t(`${place.items.length} warnings`, `${place.items.length} alertes`);
     return place.warning ? this._level(place.items[0].level) : place.items[0].name;
+  }
+
+  private _symbolLevel(level: string): "extreme" | "severe" | "moderate" | "minor" | "unknown" {
+    return level === "extreme" || level === "severe" || level === "moderate" || level === "minor" ? level : "unknown";
+  }
+
+  private _symbolInk(fill: string): string {
+    return readableOn(fill, "#212121");
   }
 
   private _describe(place: Place<GroupedEntity>): string {
@@ -398,6 +413,10 @@ export class MarkerGrouping {
       const off = this._offMap(place);
       if (off) lines.push(off);
       this._fill(button, `${this._letter(place)} · ${this._placeTitle(place)}`, lines, place.items[0].level);
+      button.dataset.level = this._symbolLevel(place.items[0].level);
+      button.classList.add("group-warning-control");
+      // Use the same drawing as the map, independent of installed fonts.
+      if (!button.querySelector("svg")) button.prepend(createLevelSymbol(place.items[0].level, 14));
       button.setAttribute("aria-label", `${this._t("Location", "Lieu")} ${this._letter(place)}: ${this._describe(place)}${off ? `. ${off}` : ""}`);
       return button;
     });
@@ -418,6 +437,7 @@ export class MarkerGrouping {
       const off = this._offMap(place);
       if (off) lines.push(off);
       this._fill(button, `${this._letter(place)} · ${place.items[0].name}`, lines, "");
+      button.dataset.level = "person";
       button.classList.add("group-person");
       button.setAttribute("aria-label", [this._describe(place), ...lines].join(". "));
       return button;
@@ -474,15 +494,37 @@ export class MarkerGrouping {
       entry.marker.setLatLng(centre);
       const icon = entry.button.parentElement?.parentElement;
       if (icon) Object.assign(icon.style, { width: `${width}px`, height: `${height}px`, marginLeft: `${-width / 2}px`, marginTop: `${-height / 2}px` });
-      // One 24px hit spot and glyph at each true position, so a long chain of
-      // merged targets does not cover the map between its points.
-      entry.button.replaceChildren(...places.map((place) => {
-        const point = map.latLngToContainerPoint([place.lat, place.lng]);
+      // Keep every 24px hit spot at its true position. Suppress only glyphs
+      // with a direct overlap against a higher-ranked glyph, not whole clusters.
+      const visiblePlaces = places.map((place) => ({ place, point: map.latLngToContainerPoint([place.lat, place.lng]) }));
+      const warnings = visiblePlaces.filter(({ place }) => place.warning)
+        .map((candidate) => ({ ...candidate, rank: levelRank(candidate.place.items[0].level) }))
+        .sort((a, b) => b.rank - a.rank || a.place.key.localeCompare(b.place.key));
+      const suppressedGlyphs = new Set<string>();
+      const visibleGlyphs: typeof warnings = [];
+      for (const candidate of warnings) {
+        const overlapsWinner = visibleGlyphs.some(({ point }) =>
+          Math.abs(point.x - candidate.point.x) < TARGET_SIZE && Math.abs(point.y - candidate.point.y) < TARGET_SIZE);
+        if (overlapsWinner) suppressedGlyphs.add(candidate.place.key);
+        else visibleGlyphs.push(candidate);
+      }
+      entry.button.replaceChildren(...visiblePlaces.map(({ place, point }) => {
         const spot = document.createElement("span");
-        spot.className = `group-spot ${place.warning ? "" : "group-person"}`;
+        spot.className = `group-spot ${place.warning ? "group-warning" : "group-person"}`;
         spot.dataset.glyph = place.key;
         spot.style.left = `${point.x - cluster.left}px`;
         spot.style.top = `${point.y - cluster.top}px`;
+        if (place.warning) {
+          const level = highestKnownLevel(place.items) ?? place.items[0].level;
+          spot.dataset.level = this._symbolLevel(level);
+          const fill = getSeverityColor(level, this._context.config);
+          const ink = this._symbolInk(fill);
+          spot.style.setProperty("--group-fill", fill);
+          spot.style.setProperty("--group-ink", ink);
+          spot.style.setProperty("--group-edge", ink);
+          if (suppressedGlyphs.has(place.key)) spot.classList.add("group-glyph-suppressed");
+          else spot.appendChild(createLevelSymbol(level, 14));
+        }
         return spot;
       }));
       const identical = places.every((p) => p.lat === places[0].lat && p.lng === places[0].lng);

@@ -7,6 +7,7 @@
 
 import { readableOn } from "./contrast";
 import { leaflet } from "./card-leaflet";
+import { createLevelSymbol } from "./level-symbol";
 import type { HomeAssistant } from "custom-card-helpers";
 import type { HassEntity } from "home-assistant-js-websocket";
 import type { Map as LeafletMap, Marker, DivIcon, LatLngExpression } from "leaflet";
@@ -441,6 +442,9 @@ function stackOffset(data: EntityMarkerData): number {
 
 const DARK_PIN_SYMBOL = "#212121";
 
+/** Size of the level mark on a picture pin: 22px with a 16px symbol on a 40px pin. */
+const LEVEL_MARK_SYMBOL = 0.4;
+
 /**
  * Builds the DOM for a marker icon. The picture URL is validated and applied as
  * a DOM style property; it is never interpolated into CSS text (#127). An
@@ -467,6 +471,7 @@ export function createMarkerIconElement(
   if (data.incidentDetails) {
     // The stylesheet draws the edge, because it depends on the basemap.
     root.classList.add("incident-pin");
+    if (symbolColor === DARK_PIN_SYMBOL) root.classList.add("incident-pin-dark-edge");
     root.style.setProperty("--pin-fill", color);
     root.style.setProperty("--pin-symbol", symbolColor);
   } else {
@@ -484,6 +489,12 @@ export function createMarkerIconElement(
     // The URL passed safeUrl, which rejects quotes-adjacent control characters and
     // whitespace; it is set as a DOM style property, never spliced into markup.
     root.style.backgroundImage = `url("${picture}")`;
+    if (data.incidentDetails) {
+      const mark = document.createElement("span");
+      mark.className = "level-mark";
+      mark.appendChild(createLevelSymbol(data.incidentDetails.alert_level, size * LEVEL_MARK_SYMBOL));
+      root.appendChild(mark);
+    }
     return root;
   }
 
@@ -493,6 +504,11 @@ export function createMarkerIconElement(
   root.style.justifyContent = "center";
   root.style.color = symbolColor;
   root.style.fontSize = `${size * 0.5}px`;
+
+  if (data.incidentDetails) {
+    root.appendChild(createLevelSymbol(data.incidentDetails.alert_level, size, "pin"));
+    return root;
+  }
 
   // Fallback icon name comes from app-owned DOMAIN_ICONS, set as a DOM attribute.
   const icon = document.createElement("ha-icon");
