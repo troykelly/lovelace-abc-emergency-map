@@ -180,6 +180,14 @@ export class ABCEmergencyMapCardEditor extends LitElement {
       font: inherit;
     }
 
+    @media (forced-colors: active) {
+      .color-row .color-input {
+        color: FieldText;
+        caret-color: FieldText;
+        background: Field;
+      }
+    }
+
     /* Chromium indents the text of a list by 4px. */
     select.native-control {
       padding-inline: 12px;
@@ -484,6 +492,27 @@ export class ABCEmergencyMapCardEditor extends LitElement {
   public connectedCallback(): void {
     super.connectedCallback();
     this._ensureNativeSourceSubscription();
+  }
+
+  protected updated(): void {
+    for (const input of this.shadowRoot?.querySelectorAll<HTMLInputElement>(".color-input") ?? []) {
+      const fill = getComputedStyle(input).backgroundColor;
+      const match = /^rgba?\(\s*([\d.]+)[, ]+([\d.]+)[, ]+([\d.]+)(?:\s*[,/]\s*([\d.]+%?))?\s*\)$/.exec(fill);
+      if (!match) continue;
+      const alphaText = match[4];
+      const alpha = alphaText?.endsWith("%") ? Number(alphaText.slice(0, -1)) / 100 : alphaText === undefined ? 1 : Number(alphaText);
+      if (alpha !== 1) continue;
+      const luminance = (value: number) => {
+        const channel = value / 255;
+        return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+      };
+      const light = 0.2126 * luminance(Number(match[1])) + 0.7152 * luminance(Number(match[2])) + 0.0722 * luminance(Number(match[3]));
+      const blackContrast = (light + 0.05) / 0.05;
+      const whiteContrast = 1.05 / (light + 0.05);
+      const ink = blackContrast >= whiteContrast ? "#000" : "#fff";
+      input.style.color = ink;
+      input.style.caretColor = ink;
+    }
   }
 
   protected render(): TemplateResult {

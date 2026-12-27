@@ -174,6 +174,49 @@ const RING_THEMES = TEXT.flatMap(([name, value]) => [["light", LIGHT], ["dark", 
   `${base as string} with ${name} text colour`,
   { ...(theme as Theme), ...(value === undefined ? {} : { "--primary-text-color": value }) },
 ]));
+const COLOR_INK_THEMES: [string, Theme][] = [
+  ["light defaults", LIGHT],
+  ["dark defaults", DARK],
+  ["cream fill in a dark dialog", { ...DARK, "--dialog": "#fff3d6", "--card-background-color": "#fff3d6", "--primary-text-color": "#3b2a00", "--mdc-text-field-fill-color": "#ffe9b0", "--mdc-text-field-ink-color": "rgba(255,255,255,0.87)" }],
+  ["high contrast", { ...DARK, "--dialog": "#000000", "--card-background-color": "#000000", "--primary-text-color": "#ffffff", "--mdc-text-field-fill-color": "#000000", "--mdc-text-field-ink-color": "#ffffff" }],
+];
+
+describe("hex input text and fill contrast (#348)", () => {
+  beforeAll(start, 60000);
+  afterAll(stop);
+
+  it.each(COLOR_INK_THEMES)("keeps readable hex text and caret in %s", async (_name, theme) => {
+    const page = await openColours(theme);
+    try {
+      const seen = await page.evaluate(() => {
+        const input = document.querySelector("abc-emergency-map-card-editor")!.shadowRoot!.querySelector<HTMLInputElement>(".color-input")!;
+        const style = getComputedStyle(input);
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = 1;
+        const context = canvas.getContext("2d")!;
+        const luminance = (color: string) => {
+          context.clearRect(0, 0, 1, 1);
+          context.fillStyle = getComputedStyle(document.body).backgroundColor;
+          context.fillRect(0, 0, 1, 1);
+          context.fillStyle = color;
+          context.fillRect(0, 0, 1, 1);
+          const [r, g, b] = [...context.getImageData(0, 0, 1, 1).data].slice(0, 3).map((value) => value / 255).map((value) => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
+          return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+        };
+        const fill = luminance(style.backgroundColor);
+        const ink = luminance(style.color);
+        const contrast = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+        input.focus();
+        return { ink: contrast(fill, ink), fill: style.backgroundColor, color: style.color, caret: getComputedStyle(input).caretColor };
+      });
+      expect(seen.ink).toBeGreaterThanOrEqual(4.5);
+      expect(seen.caret).not.toBe("transparent");
+      if (_name === "cream fill in a dark dialog") expect(seen.fill).toBe("rgb(255, 233, 176)");
+    } finally {
+      await page.close();
+    }
+  });
+});
 
 /** Customised colours: the editor then shows the four pickers and hex fields. */
 async function openColours(theme: Theme): Promise<Page> {
