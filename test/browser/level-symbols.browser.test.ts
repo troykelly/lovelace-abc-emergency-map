@@ -102,17 +102,17 @@ async function open({ states = ROW, config = {}, language = "en", dark = false, 
     document.body.append(style, frame);
     card.hass = { states, language, locale: { language }, connection: { subscribeEvents: async () => () => {}, subscribeMessage: async () => () => {} } };
   }, states, config, language, dark, layout, height);
-  await page.waitForFunction((count) => {
+  await page.waitForFunction((count, grouped) => {
     const root = document.querySelector("abc-emergency-map-card")!.shadowRoot!;
     const w = window as unknown as { __at?: { key: string; since: number } };
-    const icons = [...root.querySelectorAll(".entity-marker, .group-spot")];
+    const icons = [...root.querySelectorAll(grouped ? ".group-spot.group-warning" : ".leaflet-marker-icon.entity-marker")];
     const key = icons.map((icon) => { const r = icon.getBoundingClientRect(); return `${Math.round(r.x)},${Math.round(r.y)}`; }).join();
-    if (icons.length !== count || w.__at?.key !== key) {
+    if (!grouped && icons.length !== count || w.__at?.key !== key) {
       w.__at = { key, since: performance.now() };
       return false;
     }
     return performance.now() - w.__at.since > 500;
-  }, { timeout: 20000, polling: 100 }, Object.keys(states).length);
+  }, { timeout: 20000, polling: 100 }, Object.keys(states).length, config.group_markers === true);
 }
 
 const forceColours = async () => (await page.createCDPSession()).send("Emulation.setEmulatedMedia", { features: [{ name: "forced-colors", value: "active" }] });
@@ -235,6 +235,70 @@ describe("browser contract: the level symbol in words (#340)", () => {
       expect(place).toMatchObject({ level, hidden: "true", width: 14, before: true });
       expect(place.ink).toBe(place.colour);
     }
+  });
+});
+
+describe("browser contract: grouped warning symbols (#340, #347)", () => {
+  const grouped = Object.fromEntries(LEVELS.map((level, index) => {
+    const id = `geo_location.${level}`;
+    return [id, entity(id, -33, 150 + index * 0.06, { alert_level: level === "unknown" ? "unset" : level })];
+  }));
+
+  it.each(["en", "fr"] as const)("shows every separated level in true grouped mode and matching key (%s)", async (language) => {
+    await open({ states: grouped, config: { group_markers: true, default_zoom: 10 }, language });
+    await page.evaluate(() => {
+      const card = document.querySelector("abc-emergency-map-card") as unknown as { _map: { setView(center: [number, number], zoom: number, options: object): void } };
+      card._map.setView([-33, 150], 5, { animate: false });
+    });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const report = await page.evaluate(() => {
+      const root = document.querySelector("abc-emergency-map-card")!.shadowRoot!;
+      return {
+        rails: root.querySelectorAll(".group-rail-top button").length,
+        regions: root.querySelectorAll(".group-rail").length,
+        targets: root.querySelectorAll("button.group-target").length,
+        spots: [...root.querySelectorAll<HTMLElement>(".group-spot.group-warning")].map((spot) => ({ level: spot.dataset.level, glyph: spot.querySelector("svg")?.dataset.level })),
+        key: [...root.querySelectorAll<SVGSVGElement>(".level-legend svg")].map((svg) => svg.dataset.level),
+        keyboard: [...root.querySelectorAll<HTMLButtonElement>("button.group-target")].every((button) => button.getAttribute("type") === "button" && button.tabIndex === 0 && button.getAttribute("aria-label") !== null),
+      };
+    });
+    expect(report.rails).toBe(4);
+    expect(report.regions).toBe(2);
+    expect(report.targets).toBeGreaterThan(0);
+    expect(report.spots.length).toBeGreaterThan(0);
+    expect(new Set(report.spots.map((spot) => spot.level))).toEqual(new Set(LEVELS));
+    expect(report.spots.every((spot) => spot.level === spot.glyph)).toBe(true);
+    expect(report.key).toEqual(["extreme", "severe", "moderate", "minor", "unknown"]);
+    expect(report.keyboard).toBe(true);
+  });
+
+  it.each(["en", "fr"] as const)("keeps dense grouped targets distinct and visible in dark theme (%s)", async (language) => {
+    const dense = Object.fromEntries(LEVELS.map((level) => {
+      const id = `geo_location.${level}`;
+      return [id, entity(id, -33 + LEVELS.indexOf(level) * 0.0002, 150, { alert_level: level === "unknown" ? "unset" : level })];
+    }));
+    await open({ states: dense, config: { group_markers: true }, language, dark: true });
+    await page.evaluate(() => {
+      const map = (document.querySelector("abc-emergency-map-card") as unknown as { _map: { setView(center: [number, number], zoom: number, options: object): void } })._map;
+      map.setView([-33, 150], 5, { animate: false });
+    });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const report = await page.evaluate(() => {
+      const root = document.querySelector("abc-emergency-map-card")!.shadowRoot!;
+      const spots = [...root.querySelectorAll<HTMLElement>(".group-spot.group-warning")];
+      return {
+        targets: root.querySelectorAll("button.group-target").length,
+        spots: spots.map((spot) => spot.dataset.level),
+        bounds: spots.map((spot) => { const r = spot.getBoundingClientRect(); return { width: r.width, height: r.height }; }),
+        edges: spots.map((spot) => getComputedStyle(spot, "::after").borderTopColor),
+        key: [...root.querySelectorAll<SVGSVGElement>(".level-legend svg")].map((svg) => svg.dataset.level),
+      };
+    });
+    expect(report.targets).toBe(1);
+    expect(new Set(report.spots)).toEqual(new Set(LEVELS));
+    expect(report.bounds.every((box) => box.width === 24 && box.height === 24)).toBe(true);
+    expect(report.edges.every((edge) => edge !== "rgba(0, 0, 0, 0)")).toBe(true);
+    expect(report.key).toEqual(["extreme", "severe", "moderate", "minor", "unknown"]);
   });
 });
 

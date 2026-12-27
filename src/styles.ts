@@ -210,6 +210,17 @@ export const styles = css`
     border-left-style: double;
   }
 
+  /* Keep the grouped warning level visible beside text even when points sit apart. */
+  .group-control.group-warning-control::before {
+    content: var(--group-glyph);
+    display: inline-block;
+    min-width: 1.25em;
+    margin-right: 5px;
+    color: var(--primary-text-color, #111);
+    font-weight: 800;
+    text-transform: uppercase;
+  }
+
   .group-control span,
   .group-row span {
     display: block;
@@ -316,6 +327,9 @@ export const styles = css`
     width: 24px;
     height: 24px;
     margin: -12px 0 0 -12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
     cursor: pointer;
     pointer-events: auto;
   }
@@ -323,15 +337,29 @@ export const styles = css`
   .group-spot::after {
     content: "";
     position: absolute;
-    inset: 5px;
-    border: 2px solid var(--primary-text-color, #111);
+    inset: 1px;
+    border: 1px solid var(--group-edge, var(--primary-text-color, #111));
     border-radius: 50%;
-    box-shadow: 0 0 0 1px var(--ha-card-background, #fff), inset 0 0 0 1px var(--ha-card-background, #fff);
+    background: var(--group-fill, transparent);
+    box-shadow: 0 0 0 1px var(--ha-card-background, #fff);
+    pointer-events: none;
+  }
+
+  .group-spot.group-warning > svg {
+    position: relative;
+    z-index: 1;
+    width: 14px;
+    height: 14px;
+    color: var(--group-ink, #fff);
+    pointer-events: none;
   }
 
   .group-spot.group-person::after {
-    inset: 2px;
+    inset: 3px;
     border-radius: 2px;
+    background: var(--ha-card-background, #fff);
+    border: 2px solid var(--primary-text-color, #111);
+    box-shadow: 0 0 0 1px var(--ha-card-background, #fff);
   }
 
   .map-wrapper {

@@ -14,7 +14,9 @@ import { alertLevelLabel } from "./incident-popup";
 import { french, type CardLocale } from "./ha-locale";
 import { createPopupContent, popupKey } from "./entity-markers";
 import { buildPlaces, clusterTargets, highestKnownLevel, levelRank, sortItems, TARGET_SIZE, type GroupItem, type Place, type TargetCluster } from "./marker-groups";
-import { getAlertColor, type ABCEmergencyMapCardConfig, type EntityMarkerData } from "./types";
+import { readableOn } from "./contrast";
+import { createLevelSymbol } from "./level-symbol";
+import { getAlertColor, getSeverityColor, type ABCEmergencyMapCardConfig, type EntityMarkerData } from "./types";
 
 export type GroupedEntity = GroupItem & { data: EntityMarkerData };
 
@@ -222,6 +224,18 @@ export class MarkerGrouping {
     return place.warning ? this._level(place.items[0].level) : place.items[0].name;
   }
 
+  private _symbolLevel(level: string): "extreme" | "severe" | "moderate" | "minor" | "unknown" {
+    return level === "extreme" || level === "severe" || level === "moderate" || level === "minor" ? level : "unknown";
+  }
+
+  private _symbolText(level: string): string {
+    return ({ extreme: "▲", severe: "◆", moderate: "!", minor: "ⓘ", unknown: "?" } as const)[this._symbolLevel(level)];
+  }
+
+  private _symbolInk(fill: string): string {
+    return readableOn(fill, "#212121");
+  }
+
   private _describe(place: Place<GroupedEntity>): string {
     if (place.items.length > 1) {
       return this._t(`${place.items.length} warnings, highest known level ${this._highest(place.items)}`,
@@ -403,6 +417,9 @@ export class MarkerGrouping {
       const off = this._offMap(place);
       if (off) lines.push(off);
       this._fill(button, `${this._letter(place)} · ${this._placeTitle(place)}`, lines, place.items[0].level);
+      button.dataset.level = this._symbolLevel(place.items[0].level);
+      button.classList.add("group-warning-control");
+      button.style.setProperty("--group-glyph", `"${this._symbolText(place.items[0].level)}"`);
       button.setAttribute("aria-label", `${this._t("Location", "Lieu")} ${this._letter(place)}: ${this._describe(place)}${off ? `. ${off}` : ""}`);
       return button;
     });
@@ -423,6 +440,7 @@ export class MarkerGrouping {
       const off = this._offMap(place);
       if (off) lines.push(off);
       this._fill(button, `${this._letter(place)} · ${place.items[0].name}`, lines, "");
+      button.dataset.level = "person";
       button.classList.add("group-person");
       button.setAttribute("aria-label", [this._describe(place), ...lines].join(". "));
       return button;
@@ -484,10 +502,19 @@ export class MarkerGrouping {
       entry.button.replaceChildren(...places.map((place) => {
         const point = map.latLngToContainerPoint([place.lat, place.lng]);
         const spot = document.createElement("span");
-        spot.className = `group-spot ${place.warning ? "" : "group-person"}`;
+        spot.className = `group-spot ${place.warning ? "group-warning" : "group-person"}`;
         spot.dataset.glyph = place.key;
         spot.style.left = `${point.x - cluster.left}px`;
         spot.style.top = `${point.y - cluster.top}px`;
+        if (place.warning) {
+          const fill = getSeverityColor(place.items[0].level, this._context.config);
+          const ink = this._symbolInk(fill);
+          spot.style.setProperty("--group-fill", fill);
+          spot.style.setProperty("--group-ink", ink);
+          spot.style.setProperty("--group-edge", ink);
+          spot.dataset.level = this._symbolLevel(place.items[0].level);
+          spot.appendChild(createLevelSymbol(place.items[0].level, 14));
+        }
         return spot;
       }));
       const identical = places.every((p) => p.lat === places[0].lat && p.lng === places[0].lng);
