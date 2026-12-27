@@ -337,7 +337,7 @@ Marker rules apply in this order:
 3. **`marker_min_zoom`** - If set, hide all markers below this zoom level, also those of incidents without a polygon.
 4. **`marker_polygon_threshold`** - If set, hide polygon markers whose largest bounding-box extent is less than this value in meters. At the threshold and above, show the marker. Polygon rendering is unchanged.
 
-When both filters are set, a polygon marker appears only when the current zoom is at least `marker_min_zoom` and the polygon extent is at least `marker_polygon_threshold`. Equality counts as meeting each threshold. The size extent is the largest width or height of the polygon's bounding box, not its area or perimeter.
+These filters apply independently: `marker_min_zoom` controls marker visibility at every zoom level, while `marker_polygon_threshold` controls only markers for polygon incidents based on polygon size. Neither filter changes polygon rendering. When both filters are set, a polygon marker appears only when the current zoom is at least `marker_min_zoom` and the polygon extent is at least `marker_polygon_threshold`; a point-only marker is affected by `marker_min_zoom` but not the polygon-size threshold. Equality counts as meeting each threshold. The size extent is the largest width or height of the polygon's bounding box, not its area or perimeter.
 
 ### Example: Show Markers for All Incidents
 
