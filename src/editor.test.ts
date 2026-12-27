@@ -450,4 +450,31 @@ describe("editor accessible names (#336)", () => {
     expect(names('.color-preview-swatch[role="img"]')).toEqual(levels);
     el.remove();
   });
+
+  it("turns off spelling marks and autofill on the hex fields (#348)", async () => {
+    const el = await mountIn("en", { alert_colors: { extreme: "#cc0000" } });
+    const fields = [...el.shadowRoot!.querySelectorAll<HTMLInputElement>(".color-input")];
+    expect(fields.map((f) => [f.getAttribute("spellcheck"), f.getAttribute("autocomplete")])).toEqual(Array(4).fill(["false", "off"]));
+    expect(fields.every((f) => f.classList.contains("native-control") && f.parentElement!.classList.contains("native-field"))).toBe(true);
+    el.remove();
+  });
+
+  it.each([".color-input", ".color-picker"])("saves a colour from %s with the same payload", async (selector) => {
+    const el = await mountIn("en", { alert_colors: { extreme: "#cc0000" } });
+    const before = { ...(el as unknown as { _config: Record<string, unknown> })._config };
+    const changed = vi.fn();
+    el.addEventListener("config-changed", changed);
+    const field = el.shadowRoot!.querySelectorAll<HTMLInputElement>(selector)[1]!;
+    field.value = "#123456";
+    field.dispatchEvent(new Event("input"));
+    expect(changed).toHaveBeenCalledTimes(1);
+    expect(changed.mock.calls[0]![0].detail).toEqual({ config: { ...before, alert_colors: { extreme: "#cc0000", severe: "#123456" } } });
+    el.remove();
+  });
+
+  it("balances the level names and rounds the help link ring (#348)", () => {
+    const css = (customElements.get("abc-emergency-map-card-editor") as unknown as { styles: { cssText: string } }).styles.cssText;
+    expect(css).toMatch(/\.color-label\s*\{[^}]*text-wrap:\s*balance/);
+    expect(css).toMatch(/\.native-control-help a:focus-visible\s*\{[^}]*border-radius:\s*2px/);
+  });
 });
