@@ -159,6 +159,11 @@ export class MarkerGrouping {
     this._paint();
   }
 
+  /** The controls below the map moved without a change of the map: draw the connectors again. */
+  public refreshConnectors(): void {
+    this._paint();
+  }
+
   public get isOpen(): boolean {
     return !!this._view;
   }

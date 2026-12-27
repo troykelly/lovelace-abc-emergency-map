@@ -849,7 +849,7 @@ describe("browser contract: visible keyboard selection (#129)", () => {
         const region = root.querySelector(".incident-popup-scroll")!.getBoundingClientRect();
         const badge = root.querySelector(".incident-alert-badge")!;
         const b = badge.getBoundingClientRect();
-        const text = badge.firstChild as Text;
+        const text = badge.lastChild as Text; // After the level symbol (#340).
         // A word that sits on two lines has more than one client rectangle.
         const lines = [...text.data.matchAll(/\S+/g)].map((word) => {
           const range = document.createRange();

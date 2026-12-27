@@ -57,6 +57,16 @@ describe("incident popup source details (#116)", () => {
   });
 });
 
+describe("popup level symbol (#340)", () => {
+  it.each(["extreme", "severe", "moderate", "minor", "unknown"])("shows the %s symbol beside the level text, outside the accessible name", (alert_level) => {
+    const badge = createIncidentPopup("geo_location.a", "A", extractIncidentDetails(entity({ alert_level }))).querySelector(".incident-alert-badge")!;
+    const svg = badge.firstElementChild as SVGSVGElement;
+    expect(svg.dataset.level).toBe(alert_level);
+    expect(svg.getAttribute("aria-hidden")).toBe("true");
+    expect(badge.getAttribute("aria-label")).toBe(`Alert level: ${badge.textContent}`);
+  });
+});
+
 describe("French user locale (#135)", () => {
   const locale = { language: "fr-FR", time_format: "24", time_zone: "server" } as unknown as import("./ha-locale").CardLocale;
 

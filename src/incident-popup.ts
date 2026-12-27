@@ -2,6 +2,8 @@ import type { HassEntity } from "home-assistant-js-websocket";
 import type { ABCEmergencyMapCardConfig, EmergencyIncident } from "./types";
 import { getSeverityColor } from "./types";
 import { createElement, safeUrl } from "./safe-content";
+import { readableOn } from "./contrast";
+import { createLevelSymbol } from "./level-symbol";
 import { cardDate, cardNumber, french, type CardLocale } from "./ha-locale";
 
 /** Incident source fields shared by point and polygon popups. */
@@ -104,9 +106,8 @@ export function createIncidentPopup(
   const label = isFrench ? frenchLabels[details.alert_level] ?? "Inconnu" : labels[details.alert_level] ?? "Unknown";
   const badge = createElement("div", "incident-alert-badge", label);
   badge.style.background = color;
-  const rgb = color.replace("#", "");
-  const luminance = (0.299 * parseInt(rgb.slice(0, 2), 16) + 0.587 * parseInt(rgb.slice(2, 4), 16) + 0.114 * parseInt(rgb.slice(4, 6), 16)) / 255;
-  badge.style.color = luminance > 0.5 ? "#000000" : "#ffffff";
+  badge.style.color = readableOn(color, "#000000");
+  badge.prepend(createLevelSymbol(details.alert_level, 14));
   badge.setAttribute("role", "status");
   badge.setAttribute("aria-label", `${isFrench ? "Niveau d’alerte :" : "Alert level:"} ${label}`);
   if (isFrench) badge.setAttribute("lang", "fr");

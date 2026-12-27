@@ -180,6 +180,11 @@ export interface ABCEmergencyMapCardConfig extends LovelaceCardConfig {
    */
   show_incident_list?: boolean;
   /**
+   * Show the collapsed legend of the warning levels below the map (#340).
+   * @default true
+   */
+  show_legend?: boolean;
+  /**
    * Replace point markers with grouped, linked controls so warnings at the same
    * coordinates stay reachable (#134). Default false.
    */

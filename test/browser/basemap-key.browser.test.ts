@@ -140,13 +140,16 @@ describe("basemap key request rules (#351)", () => {
   });
 
   it.each([
-    ["grid", 312, 320, "en", "cartodb"], ["grid", 312, 360, "en", "cartodb"], ["grid", 376, 500, "en", "cartodb"],
+    // Six rows with the closed legend of the levels (#340), five rows without it.
+    ["grid", 376, 320, "en", "cartodb"], ["grid", 376, 360, "en", "cartodb"], ["grid", 376, 500, "en", "cartodb"],
     // The longest texts: four lines on a phone, three on a desktop section.
-    ["grid", 312, 304, "fr", "custom"], ["grid", 312, 344, "fr", "custom"], ["grid", 312, 500, "fr", "custom"], ["grid", 312, 304, "fr", "nope"],
+    ["grid", 376, 304, "fr", "custom"], ["grid", 376, 344, "fr", "custom"], ["grid", 376, 500, "fr", "custom"], ["grid", 376, 304, "fr", "nope"],
+    ["grid", 312, 320, "en", "cartodb", false], ["grid", 312, 360, "en", "cartodb", false], ["grid", 312, 304, "fr", "custom", false],
+    ["grid", 312, 344, "fr", "custom", false], ["grid", 312, 500, "fr", "custom", false], ["grid", 312, 304, "fr", "nope", false],
     ["panel", 584, 320, "fr", "custom"], ["panel", 844, 1224, "en", "cartodb"],
-  ])(
-    "fits the notice in a fixed %s card of %ipx height and %ipx width (%s, %s)", async (layout, height, width, language, tile_provider) => {
-      const { page } = await open({ tile_provider, native_geo_location_sources: ["ABC Emergency"] }, { layout, height, width, language });
+  ] as Array<[string, number, number, string, string, boolean?]>)(
+    "fits the notice in a fixed %s card of %ipx height and %ipx width (%s, %s)", async (layout, height, width, language, tile_provider, show_legend = true) => {
+      const { page } = await open({ tile_provider, show_legend, native_geo_location_sources: ["ABC Emergency"] }, { layout, height, width, language });
       try {
         const box = await page.evaluate(() => {
           const shadow = document.querySelector("abc-emergency-map-card")!.shadowRoot!;
