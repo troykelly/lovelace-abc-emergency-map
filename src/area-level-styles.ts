@@ -81,6 +81,7 @@ export const areaLevelStyles = css`
     outline: 2px solid currentColor;
     outline-offset: -3px;
   }
+  .area-level-row:focus-visible { outline: 3px solid currentColor; outline-offset: -5px; }
   .area-level-row svg {
     flex-shrink: 0;
   }
@@ -111,6 +112,7 @@ export const areaLevelStyles = css`
     .area-level-leaders line:nth-child(even) {
       stroke: CanvasText;
     }
+    .area-level-row:focus-visible { outline-color: Highlight; }
     .area-level-selected {
       stroke: Highlight;
     }

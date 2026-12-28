@@ -79,6 +79,7 @@ function t(t,e,i,n){var o,s=arguments.length,r=s<3?e:null===n?n=Object.getOwnPro
     outline: 2px solid currentColor;
     outline-offset: -3px;
   }
+  .area-level-row:focus-visible { outline: 3px solid currentColor; outline-offset: -5px; }
   .area-level-row svg {
     flex-shrink: 0;
   }
@@ -109,6 +110,7 @@ function t(t,e,i,n){var o,s=arguments.length,r=s<3?e:null===n?n=Object.getOwnPro
     .area-level-leaders line:nth-child(even) {
       stroke: CanvasText;
     }
+    .area-level-row:focus-visible { outline-color: Highlight; }
     .area-level-selected {
       stroke: Highlight;
     }

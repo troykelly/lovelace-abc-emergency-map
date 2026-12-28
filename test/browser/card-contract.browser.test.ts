@@ -1292,24 +1292,43 @@ describe("browser contract: drawn warning area symbols (#362)", () => {
       await page.click(root + ".leaflet-popup-close-button");
       await new Promise(resolve => setTimeout(resolve, 600));
       await map(10);
-      const hidden = (await read()).hidden!;
       await page.waitForFunction(() => !document.querySelector("abc-emergency-map-card")!.shadowRoot!.querySelector(".leaflet-popup"));
-      const rowSelector = root + `.area-level-row[data-area-level="${hidden}"]`;
-      await page.waitForSelector(rowSelector);
-      await page.focus(rowSelector);
-      await page.waitForFunction(id => document.querySelector("abc-emergency-map-card")!.shadowRoot!.activeElement?.getAttribute("data-area-level") === id, {}, hidden);
+      await page.evaluate(() => (document.querySelector("abc-emergency-map-card")!.shadowRoot!.querySelector(".map-container") as HTMLElement).focus());
+      let hidden: string | undefined;
+      for (let i = 0; i < 120 && !hidden; i++) {
+        await page.keyboard.press("Tab");
+        hidden = await page.evaluate(() => {
+          const active = document.querySelector("abc-emergency-map-card")!.shadowRoot!.activeElement as HTMLElement | null;
+          return active?.matches(".area-level-row") ? active.dataset.areaLevel : undefined;
+        });
+      }
+      expect(hidden).toBeTruthy();
+      if (!hidden) throw Error("Tab did not enter the recovery list");
+      const visibleRing = () => page.evaluate(id => {
+        const root = document.querySelector("abc-emergency-map-card")!.shadowRoot!;
+        const row = root.activeElement as HTMLElement;
+        if (!row?.matches(".area-level-row:focus-visible") || row.dataset.areaLevel !== id) return false;
+        const list = root.querySelector<HTMLElement>(".area-level-recovery")!;
+        const box = row.getBoundingClientRect(), outer = list.getBoundingClientRect();
+        const style = getComputedStyle(row), outline = parseFloat(style.outlineWidth);
+        const expansion = outline + parseFloat(style.outlineOffset);
+        const contained = (delta: number) => box.left-delta >= outer.left && box.right+delta <= outer.left+list.clientWidth &&
+          box.top-delta >= outer.top-.5 && box.bottom+delta <= outer.top+list.clientHeight+.5;
+        return outline >= 3 && style.outlineStyle === "solid" && contained(0) && contained(expansion);
+      }, hidden);
+      expect(await visibleRing()).toBe(true);
       await page.keyboard.press("Enter");
       await page.waitForFunction(id => document.querySelector("abc-emergency-map-card")!.shadowRoot!.querySelector('.leaflet-popup')?.textContent?.includes(id), {}, hidden.split(".")[1]);
       expect(await popupText(page)).toContain(hidden.split(".")[1]);
       await page.waitForSelector(root + ".area-level-selected");
       expect((await read()).outlines).toBe(1);
-      const row = root + `.area-level-row[data-area-level="${hidden}"]`;
-      await page.focus(row);
       await page.keyboard.press("Enter");
       await page.waitForFunction(() => !document.querySelector("abc-emergency-map-card")!.shadowRoot!.querySelector(".leaflet-popup"));
       await page.waitForFunction(() => !document.querySelector("abc-emergency-map-card")!.shadowRoot!.querySelector(".area-level-selected"));
+      expect(await visibleRing()).toBe(true);
       await (await page.createCDPSession()).send("Emulation.setEmulatedMedia", {features:[{name:"forced-colors",value:"active"}]});
       expect(await page.evaluate(() => matchMedia("(forced-colors: active)").matches)).toBe(true);
+      expect(await visibleRing()).toBe(true);
       await map(11, -36);
       await page.waitForFunction(() => !document.querySelector("abc-emergency-map-card")!.shadowRoot!.querySelector(".area-level-badge, .area-level-row"));
       await map(10);
