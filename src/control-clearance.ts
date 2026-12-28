@@ -256,9 +256,9 @@ export function panOnMarkerFocus(map: FocusMap, marker: FocusMarker): void {
     const icon = marker.options?.icon?.options;
     const size = (icon?.iconSize ?? [0, 0]) as [number, number];
     const anchor = (icon?.iconAnchor ?? [0, 0]) as [number, number];
-    const focusGutter = 8;
-    const attribution = map.getContainer?.()?.querySelector?.(".leaflet-control-attribution");
-    const footer = attribution?.getBoundingClientRect().height ?? 0;
+    const focusGutter = 10;
+    const container = map.getContainer?.();
+    const footer = container?.querySelector?.(".leaflet-control-attribution")?.getBoundingClientRect().height ?? 0;
     map.panInside?.(latlng as never, {
       paddingTopLeft: [anchor[0] + focusGutter, anchor[1] + focusGutter],
       paddingBottomRight: [size[0] - anchor[0] + focusGutter, size[1] - anchor[1] + focusGutter + footer],
