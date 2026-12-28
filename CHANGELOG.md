@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.6.1] - 2026-12-28
+
+### Fixed
+
+- Prevent a pending map zoom from causing an error after the visual editor closes (#360).
+- Match the Home Assistant dropdown arrow, keep the full French automatic theme option visible on narrow screens, and keep the affected editor fields readable when theme colours are invalid (#360).
+
 ## [1.6.0] - 2026-12-28
 
 ### Added
