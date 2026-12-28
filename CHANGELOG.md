@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-28
+
+### Added
+
+- See how many incidents are hidden by the minimum marker zoom, and use **Show** to reveal them temporarily without changing your settings (#357).
+- Warning areas display the same level symbols as pins. When an area symbol cannot fit on the map, it is available in the warning area list (#362).
+- When animations are disabled or reduced motion is requested, pins and warning areas can show static **New** and **Updated** labels (#363).
+
 ## [1.5.0] - 2026-12-27
 
 ### Added
