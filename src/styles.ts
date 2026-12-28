@@ -424,6 +424,151 @@ export const styles = css`
   }
   .ha-tile-error button:focus-visible { outline: 2px solid var(--primary-color, #005a9c); outline-offset: 2px; }
 
+  /* Incidents that marker_min_zoom hides (#357). Attached under the map: it covers
+     nothing, and the map stays in place when a zoom adds or removes it. It has the
+     weight of the basemap notice, in the theme's information colour. A value that is
+     not a colour gives the text colour: the bar and the icon inherit it. */
+  .hidden-incidents {
+    --hidden-incidents-accent: color-mix(in srgb, var(--info-color, #039be5) 45%, var(--primary-text-color, #182630));
+    position: relative;
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+    min-height: 52px;
+    box-sizing: border-box;
+    padding: 4px 12px;
+    border-inline-start: 4px solid;
+    border-inline-start-color: var(--hidden-incidents-accent);
+    color: var(--primary-text-color, #182630);
+    font-size: 14px;
+    line-height: 1.3;
+  }
+
+  /* Hue from the information colour, lightness from the text colour, moved 20% to the
+     middle. So the contrast follows the text, not the theme's choice of blue: 3:1 or
+     more wherever the text has 4.5:1. "none" takes the part of the other colour. */
+  @supports (color: color-mix(in oklch, oklch(from red calc(l + (0.6 - l) * 0.2) none none / 1), oklch(from red none min(c, 0.12) h / 1))) {
+    .hidden-incidents {
+      --hidden-incidents-accent: color-mix(in oklch,
+        oklch(from var(--primary-text-color, #182630) calc(l + (0.6 - l) * 0.2) none none / 1),
+        oklch(from var(--info-color, #039be5) none min(c, 0.12) h / 1));
+    }
+  }
+
+  .hidden-incidents ha-icon {
+    flex: none;
+    --mdc-icon-size: 20px;
+    color: var(--hidden-incidents-accent);
+  }
+
+  .hidden-incidents span {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .hidden-incidents strong {
+    font-weight: 500;
+  }
+
+  .hidden-incidents button {
+    flex: none;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 12px;
+    border: 1px solid currentColor;
+    border-radius: 6px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+
+  .hidden-incidents button[aria-busy] {
+    border-style: dashed;
+    cursor: progress;
+  }
+
+  .hidden-incidents button:focus-visible {
+    outline: 3px solid currentColor;
+    outline-offset: 2px;
+  }
+
+  /* A shortcut for keyboards and screen readers. With focus it takes the place of the text. */
+  .hidden-incidents .hidden-incidents-go {
+    position: absolute;
+    inset-inline-start: 8px;
+    top: 4px;
+  }
+
+  .hidden-incidents .hidden-incidents-go:not(:focus) {
+    width: 1px;
+    min-width: 0;
+    height: 1px;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .hidden-incidents:has(.hidden-incidents-go:focus) :is(span, ha-icon) {
+    visibility: hidden;
+  }
+
+  /* On a tall map the strip can be far from the empty middle, or below the screen. */
+  .hidden-incidents-line {
+    display: none;
+  }
+
+  @container (min-height: 480px) {
+    .hidden-incidents-line {
+      position: absolute;
+      z-index: 690;
+      inset: 0;
+      display: block;
+      width: fit-content;
+      max-width: calc(100% - 24px);
+      height: fit-content;
+      margin: auto;
+      color: var(--primary-text-color, #182630);
+      font-size: 16px;
+      line-height: 1.35;
+      text-align: center;
+      text-wrap: balance;
+      pointer-events: none;
+    }
+
+    /* Map tiles can be any colour. */
+    .map-wrapper:has(.leaflet-tile-pane > .leaflet-layer) .hidden-incidents-line {
+      box-sizing: border-box;
+      padding: 6px 10px;
+      border-radius: 6px;
+      background: var(--card-background-color, #fff);
+    }
+  }
+
+  /* Map focus: inside the edge, because the card clips an outer ring. The second
+     line keeps it visible over tiles of any colour. */
+  .map-container:focus-visible {
+    outline: none;
+  }
+
+  .map-wrapper:has(> .map-container:focus-visible)::after {
+    content: "";
+    position: absolute;
+    z-index: 1200;
+    inset: 0;
+    border: 3px solid currentColor;
+    border-radius: 0 0 var(--ha-card-border-radius, 12px) var(--ha-card-border-radius, 12px);
+    color: var(--primary-text-color, #182630);
+    box-shadow: inset 0 0 0 2px var(--card-background-color, #fff);
+    pointer-events: none;
+  }
+
   .ha-tile-loading {
     position: absolute;
     z-index: 700;
@@ -1641,6 +1786,34 @@ export const styles = css`
     min-height: 176px;
   }
 
+  /* Five assigned rows also hold the strip for hidden incidents (#357). */
+  :host([layout="grid"]) ha-card:has(.hidden-incidents) .map-wrapper {
+    min-height: 168px;
+  }
+
+  /* A card with more content than its height scrolls; the strip stays in view. */
+  :host([layout="grid"]) .hidden-incidents,
+  :host([layout="panel"]) .hidden-incidents {
+    position: sticky;
+    z-index: 2;
+    bottom: 0;
+    background: var(--ha-card-background, var(--card-background-color, #fff));
+  }
+
+  /* No room for both: the basemap notice keeps its title. The text stays for screen readers. */
+  ha-card[data-compact] .basemap-status-colon {
+    display: none;
+  }
+
+  ha-card[data-compact] .basemap-status > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
   /* Mobile-specific adjustments */
   @container (max-width: 480px) {
     .card-header {
@@ -1648,7 +1821,8 @@ export const styles = css`
       font-size: 1em;
     }
 
-    .basemap-status {
+    .basemap-status,
+    .hidden-incidents {
       padding: 4px 12px 4px 8px;
     }
 
@@ -1674,7 +1848,8 @@ export const styles = css`
       padding: 14px 14px 0;
     }
 
-    .basemap-status {
+    .basemap-status,
+    .hidden-incidents {
       padding: 4px 14px 4px 10px;
     }
   }

@@ -1208,6 +1208,100 @@ describe("browser contract: warnings stay clear of the controls (#336)", () => {
   });
 });
 
+describe("browser contract: incidents hidden by zoom (#357)", () => {
+  it("counts a point but not a tiny drawn warning with a placed badge", async () => {
+    const id = "geo_location.small", point = "geo_location.point";
+    const { page, external } = await openCard({ type: "custom:abc-emergency-map-card", entities: [id, point],
+      tile_provider: "none", default_center: [-33, 150], auto_fit: false, default_zoom: 8, marker_min_zoom: 12 }, 2,
+    { width: 390, height: 800 }, {
+      [id]: entityState(id, "Small warning", -33, 150, { alert_level: "severe", geojson: {
+        type: "Polygon", coordinates: [[[150,-33],[150.001,-33],[150.001,-33.001],[150,-33.001],[150,-33]]],
+      } }),
+      [point]: entityState(point, "Synthetic point", -33.6, 150.6, { alert_level: "minor" }),
+    });
+    try {
+      await page.evaluate(() => {
+        const card = document.querySelector("abc-emergency-map-card")!;
+        const live = card.shadowRoot!.querySelector("#accessibility-live-region")!;
+        const speech: string[] = [];
+        const record = () => {
+          if (live.textContent) speech.push(live.textContent.replaceAll("\u00a0", " "));
+        };
+        record();
+        new MutationObserver(record).observe(live, { childList: true, characterData: true, subtree: true });
+        Object.assign(window, { speech });
+        (card as unknown as { _map: { setView(c: number[], z: number): void } })._map.setView([-33,150],8);
+      });
+      await page.waitForSelector('abc-emergency-map-card >>> .area-level-badge[data-area-level="geo_location.small"]');
+      await page.waitForSelector("abc-emergency-map-card >>> .hidden-incidents");
+      // Lit renders the strip before the live region receives its text on the
+      // next animation frame. Wait for delivery, not a particular translation.
+      await page.waitForFunction(() => document.querySelector("abc-emergency-map-card")!.shadowRoot!
+        .querySelector("#accessibility-live-region")?.textContent, { timeout: 5000 });
+      expect(await page.evaluate(() => (window as unknown as { speech: string[] }).speech))
+        .toEqual(["1 incident hidden at this zoom"]);
+      const result = await page.evaluate(() => {
+        const r = document.querySelector("abc-emergency-map-card")!.shadowRoot!;
+        return ["#hidden-incidents-text", "#accessibility-live-region", ".hidden-incidents-line"].map(s =>
+          r.querySelector(s)?.textContent?.replaceAll("\u00a0", " ") ?? null);
+      });
+      expect(result).toEqual(["1 incident hidden at this zoom", "1 incident hidden at this zoom", null]);
+      expect(external).toEqual([]);
+    } finally { await page.close(); }
+  });
+
+  it("announces once, reveals by keyboard, retains locale focus, and resets when the limit changes", async () => {
+    const id = "geo_location.hidden";
+    const config = { type: "custom:abc-emergency-map-card", entities: [id], tile_provider: "none",
+      auto_fit: false, default_zoom: 8, marker_min_zoom: 12 };
+    const { page, external } = await openCard(config, 1, { width: 360, height: 720 }, {
+      [id]: entityState(id, "Synthetic warning", -33.5, 150.5, { alert_level: "severe" }),
+    });
+    try {
+      const root = "abc-emergency-map-card >>> ";
+      const sel = root + ".hidden-incidents-toggle";
+      await page.waitForSelector(sel);
+      await page.waitForFunction(() => document.querySelector("abc-emergency-map-card")!.shadowRoot!
+        .querySelector("#accessibility-live-region")?.textContent?.includes("hidden at this"));
+      const before = await page.evaluate(() => {
+        const r = document.querySelector("abc-emergency-map-card")!.shadowRoot!;
+        const strip = r.querySelector(".hidden-incidents")!, legend = r.querySelector(".level-legend")!;
+        (r.querySelector(".level-legend summary") as HTMLElement).focus();
+        return { line: r.querySelector(".hidden-incidents-line")?.getAttribute("aria-hidden"),
+          order: !!(strip.compareDocumentPosition(legend) & Node.DOCUMENT_POSITION_FOLLOWING) };
+      });
+      expect(before).toEqual({ line: "true", order: true });
+      await page.keyboard.down("Shift");
+      await page.keyboard.press("Tab");
+      await page.keyboard.up("Shift");
+      const changeCues = () => page.evaluate(() => document.querySelector("abc-emergency-map-card")!.shadowRoot!
+        .querySelectorAll(".incident-change-chip, .incident-change-overlay > *").length);
+      expect(await changeCues()).toBe(0);
+      const button = await page.waitForSelector(sel);
+      expect(await button!.evaluate(el => el.matches(":focus-visible"))).toBe(true);
+      await page.keyboard.press("Enter");
+      await page.waitForSelector(root + ".entity-marker:not(.zoom-hidden)");
+      expect(await changeCues()).toBe(0);
+      expect(await button!.evaluate(el => [el.textContent, el.matches(":focus")])).toEqual(["Hide", true]);
+      await page.evaluate(() => {
+        const c = document.querySelector("abc-emergency-map-card") as unknown as HTMLElement & { hass: Record<string, unknown> };
+        c.hass = { ...c.hass, locale: { language: "fr" } };
+      });
+      await page.waitForFunction(() => document.querySelector("abc-emergency-map-card")!.shadowRoot!
+        .querySelector(".hidden-incidents-toggle")?.textContent === "Masquer");
+      expect(await button!.evaluate(el => el.matches(":focus"))).toBe(true);
+      await page.evaluate(config => {
+        const c = document.querySelector("abc-emergency-map-card") as HTMLElement & { setConfig(c: unknown): void };
+        c.setConfig({ ...config, marker_min_zoom: 13 });
+      }, config);
+      await page.waitForSelector(root + ".entity-marker.zoom-hidden", { visible: false });
+      expect(await button!.evaluate(el => [el.textContent, el.matches(":focus")])).toEqual(["Afficher", true]);
+      expect(await changeCues()).toBe(0);
+      expect(external).toEqual([]);
+    } finally { await page.close(); }
+  });
+});
+
 describe("browser contract: drawn warning area symbols (#362)", () => {
   it("selects the exact overlapping area, recovers a hidden glyph and respects map controls and forced colors", async () => {
     const scale = 256 * 2 ** 10;
