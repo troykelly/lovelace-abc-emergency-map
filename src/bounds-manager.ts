@@ -341,7 +341,7 @@ export class BoundsManager {
     if (!wrapper?.classList.contains("map-wrapper")) return;
     const toolbar = wrapper.previousElementSibling?.querySelector<HTMLElement>(".map-external-controls");
     const footer = wrapper.parentElement?.querySelector<HTMLElement>(".map-external-attribution");
-    if (!toolbar || !(footer instanceof HTMLElement) || !footer.classList.contains("map-external-attribution")) return;
+    if (!toolbar || !footer) return;
     const restore: (() => void)[] = [];
     for (const [node, target] of [
       [map.querySelector(".leaflet-control-zoom"), toolbar],
@@ -563,9 +563,24 @@ export class BoundsManager {
         const options: FitBoundsOptions = { padding, maxZoom, animate };
         if (resize) {
           this._moveChromeOutside();
-          // The external chrome no longer consumes map pixels. Retain the
-          // normal fit's visibility guarantee rather than forcing a lower zoom.
+          // Recheck the normal fit without overlay controls. Do not apply
+          // another zoom-out that would hide a marker or merge two symbols.
           options.maxZoom = Math.min(this._map.getZoom(), maxZoom);
+          const size = this._map.getSize();
+          const projected = this._map.getBoundsZoom(combinedBounds, false,
+            leaflet().point(2 * padding[0], 2 * padding[1]));
+          const zoom = Math.min(options.maxZoom, projected);
+          const middle = this._map.project(combinedBounds.getSouthWest(), zoom)
+            .add(this._map.project(combinedBounds.getNorthEast(), zoom)).divideBy(2);
+          const origin = middle.subtract(size.divideBy(2));
+          const shown = this._shown ?? { pins: positions, areas: [] };
+          const current = this._map.getZoom();
+          const before = this._map.project(this._map.getCenter(), current).subtract(size.divideBy(2));
+          if (zoom < (this._config.marker_min_zoom ?? 0) ||
+            !this._visibilityGuard(shown, current, before)(zoom, origin)) {
+            clearProgrammaticFit();
+            return;
+          }
         }
         this._map.fitBounds(combinedBounds, options);
       }
@@ -599,7 +614,7 @@ export class BoundsManager {
     const fittedZoom = Math.max(map.getMinZoom(), Math.min(map.getMaxZoom(), snapped));
     // Below marker_min_zoom the card hides every pin.
     const pinMinZoom = this._config.marker_min_zoom ?? 0;
-    if (fittedZoom < pinMinZoom) return undefined;
+    if (fittedZoom < pinMinZoom && currentZoom === undefined) return undefined;
 
     const controls = this._visibleBoxes(".leaflet-control-zoom, .fit-control");
     const badges = this._visibleBoxes(".incident-badge, .leaflet-control-attribution");
@@ -611,7 +626,8 @@ export class BoundsManager {
     const pinsAt = (zoom: number) => positions.map((position) => map.project(position, zoom).subtract(originAt(zoom)));
     const touchesBadge = (pin: Point, reach: number) => badges.some((box) => overlapArea(around(pin, reach), box) > 0);
     const plainPins = pinsAt(fittedZoom);
-    const keepsVisible = this._visibilityGuard(shown, fittedZoom, originAt(fittedZoom));
+    const referenceZoom = Math.max(currentZoom ?? fittedZoom, fittedZoom);
+    const keepsVisible = this._visibilityGuard(shown, referenceZoom, originAt(referenceZoom));
 
     for (const zoom of new Set(currentZoom === undefined ? [fittedZoom, fittedZoom - 1] :
       [currentZoom, Math.min(currentZoom, fittedZoom), Math.min(currentZoom, fittedZoom) - 1])) {
@@ -645,8 +661,8 @@ export class BoundsManager {
         // Keep work bounded for a card with thousands of markers. If the
         // candidate grid is dense, the toolbar is safer than blocking input.
         let budget = Math.max(8, Math.floor(50_000 / Math.max(1, pins.length)));
-        for (const x of orderedX) for (const y of orderedY) {
-          if (--budget < 0) break;
+        candidates: for (const x of orderedX) for (const y of orderedY) {
+          if (--budget < 0) break candidates;
           const move = leaflet().point(x, y);
           if (best && move.distanceTo([0, 0]) >= best.distanceTo([0, 0])) break;
           if (pins.some((pin) => obstacles.some((box) => overlapArea(around(pin.add(move), reach), box))) ||

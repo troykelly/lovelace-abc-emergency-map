@@ -1441,7 +1441,6 @@ export class ABCEmergencyMapCard extends LitElement {
       // Initialize bounds manager for auto-fit functionality
       this._boundsManager = new BoundsManager(this._map, this._config!, this.hass?.locale);
       this._boundsManager.addFitControl();
-      this._map.getContainer?.()?.querySelector(".leaflet-overlay-pane > svg")?.setAttribute("aria-hidden", "true");
       this._boundsManager.onFitEnd = () => this._placeOpenPopup();
       this._boundsManager.onChromePlacement = (external) => { this._externalMapChrome = external; };
 
@@ -2115,6 +2114,13 @@ export class ABCEmergencyMapCard extends LitElement {
 
     // Update bounds manager config and fit to all positions
     if (this._boundsManager) {
+      // Leaflet creates its empty SVG renderer lazily, after the first layer.
+      // Do not hide interactive paths (including warning openers) from AX.
+      const overlay = this._map?.getContainer?.()?.querySelector?.(".leaflet-overlay-pane > svg");
+      if (overlay) {
+        if (overlay.querySelector("[tabindex], [role], .leaflet-interactive")) overlay.removeAttribute("aria-hidden");
+        else overlay.setAttribute("aria-hidden", "true");
+      }
       this._boundsManager.updateConfig(this._ignoreMinZoom ? { ...this._config, marker_min_zoom: undefined } : this._config);
 
       // Collect all positions from markers and zones

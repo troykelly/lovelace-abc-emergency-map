@@ -1274,6 +1274,29 @@ describe("browser contract: warnings stay clear of the controls (#336)", () => {
       expect(forced.border).not.toBe(forced.fill);
     } finally { await page.close(); }
   });
+
+  it("moves real controls outside when no clear zoom preserves markers (#353)", async () => {
+    const { page } = await openPhone(580, { tile_provider: "none", marker_min_zoom: 8, fit_padding: 0,
+      fit_excluded_event_types: ["rain"] });
+    try {
+      await page.evaluate(() => {
+        const card = document.querySelector<HTMLElement>("abc-emergency-map-card")!;
+        card.style.width = "240px";
+        card.shadowRoot!.querySelector<HTMLElement>(".map-wrapper")!.style.height = "205px";
+      });
+      await page.waitForFunction(() => document.querySelector("abc-emergency-map-card")!
+        .shadowRoot!.querySelector(".map-external-toolbar:not([hidden])"), { timeout: 3500 });
+      const seen = await measure(page);
+      expect(seen.pins).toHaveLength(4);
+      expect(seen.controls.every((box) => box.bottom <= seen.map.top || box.top >= seen.map.bottom)).toBe(true);
+      expect(seen.pins.every((pin) => pin.left >= seen.map.left && pin.right <= seen.map.right)).toBe(true);
+      const heights = await page.evaluate(() => [...document.querySelector("abc-emergency-map-card")!.shadowRoot!
+        .querySelectorAll(".map-external-controls button, .map-external-controls a")]
+        .map((button) => button.getBoundingClientRect().height));
+      expect(heights).toHaveLength(4);
+      expect(Math.min(...heights)).toBeGreaterThanOrEqual(44);
+    } finally { await page.close(); }
+  });
 });
 
 describe("browser contract: incidents hidden by zoom (#357)", () => {
