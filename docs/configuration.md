@@ -571,6 +571,8 @@ geometry_transitions: false
 
 > **Note:** The card also follows the `prefers-reduced-motion` setting without any option: incident animations, boundary transitions, map pans and zooms, the pin hover scale and fades all stop, and the change applies without a reload.
 
+When `animations_enabled` is `false` or your system requests reduced motion, changed incident pins and warning areas show a still **+ New** or **↻ Updated** label for `animation_duration`. The label does not replace the warning-level symbol or take keyboard focus. In a crowded view, labels that would cover other markers or map controls stay out of the way; the change remains in the incident control's screen-reader description.
+
 ---
 
 ## Badge Settings

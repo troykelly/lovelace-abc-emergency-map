@@ -1620,6 +1620,30 @@ export const styles = css`
     }
   }
 
+  /* Change status is independent of the severity glyph and pointer hit area. */
+  .incident-change-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 625;
+    overflow: hidden;
+    pointer-events: none;
+  }
+
+  .incident-change-chip {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: max-content;
+    white-space: nowrap;
+    padding: 2px 7px;
+    border: 2px solid #17191b;
+    border-radius: 999px;
+    box-shadow: 0 0 0 1px #fff;
+    color: #17191b;
+    background: #fff;
+    font: 700 13px/1.2 system-ui, sans-serif;
+  }
+
   @keyframes incident-pulse {
     0%, 100% {
       filter: drop-shadow(0 0 0 transparent);

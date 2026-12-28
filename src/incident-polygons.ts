@@ -19,7 +19,7 @@ import type {
   LatLngBounds,
 } from "leaflet";
 import type { ABCEmergencyMapCardConfig, EmergencyIncident } from "./types";
-import { isRenderablePolygon } from "./geometry-utils";
+import { effectivePolygon } from "./geometry-utils";
 import {
   clearControlColumn,
   refreshPopupSize,
@@ -138,49 +138,6 @@ function extractIncidentData(
       (attrs.url as string) ||
       undefined,
   };
-}
-
-/**
- * Extracts GeoJSON geometry from entity attributes.
- * Handles both 'geojson' and 'geometry' attribute formats.
- */
-function extractGeoJSON(entity: HassEntity): GeoJSONGeometry | null {
-  const attrs = entity.attributes;
-
-  // Try 'geojson' attribute first (preferred format)
-  if (attrs.geojson) {
-    const geojson = attrs.geojson as unknown;
-    if (isValidGeometry(geojson)) {
-      return geojson;
-    }
-  }
-
-  // Try 'geometry' attribute as fallback
-  if (attrs.geometry) {
-    const geometry = attrs.geometry as unknown;
-    if (isValidGeometry(geometry)) {
-      return geometry;
-    }
-  }
-
-  return null;
-}
-
-/**
- * Type guard to check if an object is a valid GeoJSON geometry.
- */
-function isValidGeometry(obj: unknown): obj is GeoJSONGeometry {
-  if (!obj || typeof obj !== "object") return false;
-
-  const geo = obj as Record<string, unknown>;
-
-  if (typeof geo.type !== "string") return false;
-  if (!Array.isArray(geo.coordinates)) return false;
-
-  const validTypes = ["Polygon", "MultiPolygon", "Point"];
-  // Empty coordinates cannot be drawn and would abort the Leaflet update (#115).
-  if (geo.coordinates.length === 0) return false;
-  return validTypes.includes(geo.type);
 }
 
 /**
@@ -758,19 +715,14 @@ export class IncidentPolygonManager {
       // or empty), has no polygon representation. Drop any footprint that was
       // previously drawn for this ID so it cannot linger on the map or in the
       // fit bounds (#115). The point marker is handled by the card.
-      if (!entity || !hasPolygonData(entity) || !isRenderablePolygon(entity.attributes.geojson || entity.attributes.geometry)) {
+      const geometry = entity && effectivePolygon(entity.attributes);
+      if (!entity || !geometry) {
         this._removeIncidentPolygon(entityId);
         continue;
       }
 
       const incident = extractIncidentData(entityId, entity);
       if (!incident) {
-        this._removeIncidentPolygon(entityId);
-        continue;
-      }
-
-      const geometry = extractGeoJSON(entity);
-      if (!geometry) {
         this._removeIncidentPolygon(entityId);
         continue;
       }
