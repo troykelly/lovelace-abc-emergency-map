@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.6.2] - 2026-12-28
+
+### Fixed
+
+- When the card width changes, automatic fit tries to keep the current zoom and moves controls outside the map if needed. A width change no longer refits the map after a manual pan or zoom (#353).
+- Keep keyboard focus visible and place marker tooltips clear of nearby warning symbols where space permits. Improve contrast for orange pin symbols and the incident count border (#353).
+- Link editor switches and sliders to their help text in supported browsers and show **Always** for a minimum marker zoom of zero (#353).
+
 ## [1.6.1] - 2026-12-28
 
 ### Fixed
