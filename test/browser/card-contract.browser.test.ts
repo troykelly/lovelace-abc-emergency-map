@@ -1294,14 +1294,20 @@ describe("browser contract: drawn warning area symbols (#362)", () => {
       await map(10);
       await page.waitForFunction(() => !document.querySelector("abc-emergency-map-card")!.shadowRoot!.querySelector(".leaflet-popup"));
       await page.evaluate(() => (document.querySelector("abc-emergency-map-card")!.shadowRoot!.querySelector(".map-container") as HTMLElement).focus());
+      // A popup can pan the map and promote the first recovery row to a badge.
+      // Traverse into the dense stack, past every possible leader at this anchor,
+      // so this contract exercises row-to-row return, not row-to-badge transfer.
       let hidden: string | undefined;
-      for (let i = 0; i < 120 && !hidden; i++) {
+      let rows = 0;
+      for (let i = 0; i < 120 && rows < 22; i++) {
         await page.keyboard.press("Tab");
         hidden = await page.evaluate(() => {
           const active = document.querySelector("abc-emergency-map-card")!.shadowRoot!.activeElement as HTMLElement | null;
           return active?.matches(".area-level-row") ? active.dataset.areaLevel : undefined;
         });
+        if (hidden) rows++;
       }
+      expect(rows).toBe(22);
       expect(hidden).toBeTruthy();
       if (!hidden) throw Error("Tab did not enter the recovery list");
       const visibleRing = () => page.evaluate(id => {
@@ -1322,9 +1328,12 @@ describe("browser contract: drawn warning area symbols (#362)", () => {
       expect(await popupText(page)).toContain(hidden.split(".")[1]);
       await page.waitForSelector(root + ".area-level-selected");
       expect((await read()).outlines).toBe(1);
+      await page.waitForSelector(root + `.area-level-row[data-area-level="${hidden}"][aria-pressed=true]`);
+      expect(await visibleRing()).toBe(true);
       await page.keyboard.press("Enter");
       await page.waitForFunction(() => !document.querySelector("abc-emergency-map-card")!.shadowRoot!.querySelector(".leaflet-popup"));
       await page.waitForFunction(() => !document.querySelector("abc-emergency-map-card")!.shadowRoot!.querySelector(".area-level-selected"));
+      await page.waitForSelector(root + `.area-level-row[data-area-level="${hidden}"][aria-pressed=false]`);
       expect(await visibleRing()).toBe(true);
       await (await page.createCDPSession()).send("Emulation.setEmulatedMedia", {features:[{name:"forced-colors",value:"active"}]});
       expect(await page.evaluate(() => matchMedia("(forced-colors: active)").matches)).toBe(true);
