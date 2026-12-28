@@ -257,8 +257,9 @@ describe("ABCEmergencyMapCard focus return on popup close (#122)", () => {
       vi.spyOn(m, "getBounds").mockReturnValue({ contains: () => false });
       pan.mockClear();
       escape(map().getContainer());
-      // Leaflet's own focus handler may also call panInside; assert on the card's call.
-      const own = pan.mock.calls.filter((c) => (c[1] as { animate?: boolean } | undefined)?.animate === false);
+      // The marker focus handler has asymmetric control clearance; check the
+      // Escape-specific correction, which uses the uniform Leaflet padding.
+      const own = pan.mock.calls.filter((c) => (c[1] as { padding?: unknown } | undefined)?.padding);
       expect(own).toHaveLength(1);
     });
 
@@ -269,7 +270,7 @@ describe("ABCEmergencyMapCard focus return on popup close (#122)", () => {
       vi.spyOn(m, "getBounds").mockReturnValue({ contains: () => true });
       pan.mockClear();
       escape(map().getContainer());
-      expect(pan.mock.calls.filter((c) => (c[1] as { animate?: boolean } | undefined)?.animate === false)).toHaveLength(0);
+      expect(pan.mock.calls.filter((c) => (c[1] as { padding?: unknown } | undefined)?.padding)).toHaveLength(0);
     });
 
     it("does not listen on document and removes nothing global on disconnect", () => {
