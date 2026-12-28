@@ -623,6 +623,8 @@ export class EntityMarkerManager {
   /** Last popup inputs per entity; unchanged inputs keep the open popup DOM (#139). */
   private _popupKeys: Map<string, string> = new Map();
   private _markerSize = 40;
+  /** Popup options for the present map size; an open popup is measured again. */
+  private _popupPlacement?: ReturnType<typeof popupAutoPanOptions>;
   /** Card config for incident severity colours (#116 Gate 2). */
   private _colorConfig?: Parameters<typeof createIncidentPopup>[3];
   private _locale?: CardLocale;
@@ -632,6 +634,19 @@ export class EntityMarkerManager {
 
   constructor(map: LeafletMap) {
     this._map = map;
+  }
+
+  /** Makes one marker that stays hidden until the next zoom check (#357). */
+  public addHidden(data: EntityMarkerData): void {
+    this._updateOrCreateMarker(data);
+    const element = this.elementFor(data.entityId);
+    if (!element) return;
+    element.classList.add("zoom-hidden");
+    removeMarkerFocus(element);
+  }
+
+  public elementFor(entityId: string): HTMLElement | undefined {
+    return this._markers.get(entityId)?.getElement();
   }
 
   /**
@@ -646,6 +661,8 @@ export class EntityMarkerManager {
     this._colorConfig = config;
     this._locale = locale;
     this._serverTimeZone = serverTimeZone;
+    // Measured once: every new marker would force a new layout (#357).
+    this._popupPlacement = undefined;
     const currentIds = new Set(entities.map((e) => e.entityId));
 
     // Remove markers for entities that are no longer present
@@ -708,7 +725,7 @@ export class EntityMarkerManager {
           // Same class as the polygon popup, so the card's scoped popup rules
           // (width, close control) apply to the marker popup too (#202).
           className: "incident-popup-container",
-          ...popupAutoPanOptions(this._map),
+          ...(this._popupPlacement ??= popupAutoPanOptions(this._map)),
         })
         .addTo(this._map);
 

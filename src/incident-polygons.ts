@@ -5,7 +5,7 @@
  * with Australian Warning System colors.
  */
 
-import { AreaLevels } from "./area-levels";
+import { AreaLevels, areaMeetsViewport } from "./area-levels";
 import { leaflet } from "./card-leaflet";
 import type { HomeAssistant } from "custom-card-helpers";
 import type { HassEntity } from "home-assistant-js-websocket";
@@ -327,6 +327,40 @@ export class IncidentPolygonManager {
   /** Incident ids with a drawn area. */
   public get drawnIds(): string[] {
     return [...this._layers.keys()];
+  }
+
+  /** Openers whose incident now has a marker leave the Tab order. Returns the incident whose opener had the focus. */
+  public replaceOpeners(ids: ReadonlySet<string>): string | undefined {
+    let focused: string | undefined;
+    for (const [id, { marker }] of this._openers) {
+      const element = marker.getElement();
+      if (!element) continue;
+      const replaced = ids.has(id);
+      element.tabIndex = replaced ? -1 : 0;
+      element.toggleAttribute("data-replaced", replaced);
+      if (replaced) {
+        element.setAttribute("aria-hidden", "true");
+        if ((element.getRootNode() as ShadowRoot | Document).activeElement === element) focused = id;
+      } else {
+        element.removeAttribute("aria-hidden");
+      }
+    }
+    return focused;
+  }
+
+  /** True when a drawn area, other than the given ones, is in the view. */
+  public hasAreaIn(view: LatLngBounds, except: ReadonlySet<string>): boolean {
+    for (const [id, layer] of this._layers) {
+      if (except.has(id)) continue;
+      const bounds = layer.getBounds();
+      if (!bounds.isValid() || !view.intersects(bounds)) continue;
+      const geometry = this.geometryFor(id);
+      if (!geometry) continue;
+      const parts = (geometry.type === "Polygon" ? [geometry.coordinates] : geometry.coordinates) as number[][][][];
+      const polygons = parts.map(part => part.map(ring => ring.map(([x, y]) => ({ x, y: -y }))));
+      if (areaMeetsViewport(polygons, { left: view.getWest(), right: view.getEast(), top: -view.getNorth(), bottom: -view.getSouth() })) return true;
+    }
+    return false;
   }
 
   private _syncOpeners(): void {

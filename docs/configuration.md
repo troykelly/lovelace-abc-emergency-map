@@ -336,12 +336,14 @@ By default, when an incident has polygon data, only the polygon is shown (the ma
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
 | `hide_markers_for_polygons` | boolean | `true` | Hide markers when incident has polygon geometry |
-| `marker_min_zoom` | number | - | Only show markers when zoomed in beyond this level (1-20) |
+| `marker_min_zoom` | number | - | Hide markers below this zoom level (1–20) |
 | `marker_polygon_threshold` | number | - | Show markers for polygons whose largest bounding-box extent is at least this many meters; hide markers below this extent |
 
 ### Configuration Priority
 
-`marker_min_zoom` always hides all incident markers below its configured zoom, whether or not an incident has polygon geometry. At or above that zoom, marker eligibility is also controlled by polygon rendering and `hide_markers_for_polygons`:
+`marker_min_zoom` hides markers below its configured zoom without hiding drawn warning areas. A high value can hide every marker when the card fits widely separated incidents. The strip below the map counts incidents without a readable warning area at that zoom; people and devices do not count. Select **Show** to make the markers visible without changing the saved configuration, or **Hide** to restore the limit. The override lasts until you select **Hide**, change the configured limit, or leave the card. A very small warning area can get a supplemental marker when markers are visible.
+
+ At or above that zoom, marker eligibility is also controlled by polygon rendering and `hide_markers_for_polygons`:
 
 - When `hide_markers_for_polygons` is `true` and a polygon is actually drawn, its pin is suppressed unless `marker_polygon_threshold` is set and the polygon's largest bounding-box extent is at least that many metres. Equality meets the threshold. Without a size threshold, the pin stays suppressed.
 - When `hide_markers_for_polygons` is `false`, or the incident has no drawn polygon, the size threshold does not apply. Point-only incidents are not suppressed by the polygon rule.

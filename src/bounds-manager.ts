@@ -294,6 +294,21 @@ export class BoundsManager {
     if (all) this._lastRequestedBounds = localExtentKey;
   }
 
+  /** Brings positions into the view at any zoom, also in fixed-zoom mode (#357). */
+  public showPositions(positions: [number, number][]): void {
+    if (positions.length === 0) return;
+    // This is the person's choice of view: a waiting automatic fit must not undo it.
+    window.clearTimeout(this._debounceTimer);
+    this._debounceTimer = undefined;
+    this._hasUserInteracted = true;
+    const animate = !window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+    this._map.fitBounds(leaflet().latLngBounds(positions), {
+      padding: normalizePadding(this._config.fit_padding),
+      maxZoom: this._config.fit_max_zoom ?? DEFAULT_FIT_MAX_ZOOM,
+      animate,
+    });
+  }
+
   /** Stores the last known positions for the fit control button */
   private _lastKnownPositions: [number, number][] = [];
   /** Stores the last known polygon bounds for the fit control button */
