@@ -1897,7 +1897,11 @@ export class ABCEmergencyMapCard extends LitElement {
 
     // Remove and cleanup map
     if (this._map) {
-      this._map.remove();
+      const map = this._map as LeafletMap & { _animatingZoom?: boolean };
+      // Leaflet 1.9.4 does not cancel its queued zoom transition fallback on
+      // remove(). Make it return before it accesses the deleted map pane.
+      if (map._animatingZoom) map._animatingZoom = false;
+      map.remove();
       this._map = undefined;
     }
   }
