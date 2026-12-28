@@ -40,14 +40,15 @@ function clearMarkerRing(container: HTMLElement, map: Box, ring: Box, surface: H
   if (!popup || !overlaps(surface.getBoundingClientRect(), ring)) return;
   const rect = surface.getBoundingClientRect();
   const blockers = boxes(container, CHROME);
-  const xs = [0, ring.left - rect.right - 2, ring.right - rect.left + 2];
-  const ys = [0, ring.top - rect.bottom - 2, ring.bottom - rect.top + 2];
+  const edges = [ring, ...blockers];
+  const xs = [0, ...edges.flatMap((box) => [box.left - rect.right - 2, box.right - rect.left + 2])];
+  const ys = [0, ...edges.flatMap((box) => [box.top - rect.bottom - 2, box.bottom - rect.top + 2])];
   const moves = xs.flatMap((x) => ys.map((y) => ({ x, y }))).sort((a, b) =>
     Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y));
   for (const { x, y } of moves) {
     const moved = { left: rect.left + x, top: rect.top + y, right: rect.right + x, bottom: rect.bottom + y };
-    if (moved.left < map.left + 4 || moved.top < map.top + 4 || moved.right > map.right - 4 ||
-      moved.bottom > map.bottom - 4 || overlaps(moved, ring) || blockers.some((b) => overlaps(moved, b))) continue;
+    if (moved.left < map.left + 2 || moved.top < map.top + 2 || moved.right > map.right - 2 ||
+      moved.bottom > map.bottom - 2 || overlaps(moved, ring) || blockers.some((b) => overlaps(moved, b))) continue;
     popup.style.translate = `${x}px ${y}px`;
     popup.classList.add("keyboard-popup-offset");
     return;
