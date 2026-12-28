@@ -22,7 +22,7 @@ import { clearControlColumn, panOnMarkerFocus, popupAutoPanOptions } from "./con
 import { alertLevelLabel, createIncidentPopup, extractIncidentDetails, refreshPopupCue } from "./incident-popup";
 import { cardNumber, french, localizeLeafletPopupClose, type CardLocale } from "./ha-locale";
 import { bindHandoffFit, createMapHandoff } from "./map-handoff";
-import { FOCUS_LABEL_ATTR } from "./focus-reveal";
+import { FOCUS_LABEL_ATTR, FOCUS_TOOLTIP_ATTR } from "./focus-reveal";
 
 /** Domains that support location tracking */
 const LOCATION_DOMAINS: MarkerEntityDomain[] = [
@@ -461,7 +461,8 @@ export function createMarkerIconElement(
   const color = data.incidentDetails
     ? getSeverityColor(data.incidentDetails.alert_level, config)
     : DOMAIN_COLORS[data.domain];
-  const symbolColor = data.incidentDetails ? readableOn(color, DARK_PIN_SYMBOL) : "white";
+  const darkSymbol = color.toLowerCase() === "#cc5500" ? "#000000" : DARK_PIN_SYMBOL;
+  const symbolColor = data.incidentDetails ? readableOn(color, darkSymbol) : "white";
   const picture = safeUrl(data.picture);
 
   const root = document.createElement("div");
@@ -471,7 +472,7 @@ export function createMarkerIconElement(
   if (data.incidentDetails) {
     // The stylesheet draws the edge, because it depends on the basemap.
     root.classList.add("incident-pin");
-    if (symbolColor === DARK_PIN_SYMBOL) root.classList.add("incident-pin-dark-edge");
+    if (symbolColor === darkSymbol) root.classList.add("incident-pin-dark-edge");
     root.style.setProperty("--pin-fill", color);
     root.style.setProperty("--pin-symbol", symbolColor);
   } else {
@@ -767,6 +768,7 @@ export class EntityMarkerManager {
     el.setAttribute("aria-label", [data.name, kind, action].filter(Boolean).join(", "));
     el.setAttribute("aria-haspopup", "dialog");
     el.setAttribute(FOCUS_LABEL_ATTR, `${isFrench ? "Sélection au clavier\u00a0: " : "Keyboard selection: "}${data.name}`);
+    el.setAttribute(FOCUS_TOOLTIP_ATTR, data.name);
     if (!el.hasAttribute("aria-expanded")) el.setAttribute("aria-expanded", "false");
     if (el.dataset.keyboardOpener === "1") return;
     el.dataset.keyboardOpener = "1";

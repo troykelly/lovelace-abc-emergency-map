@@ -10,6 +10,7 @@
 
 /** Visible text of the selection control, localized by the marker's owner. */
 export const FOCUS_LABEL_ATTR = "data-focus-label";
+export const FOCUS_TOOLTIP_ATTR = "data-focus-tooltip";
 /** Set on a focused marker while the selection control stands in for it. */
 export const FOCUS_SELECTED_ATTR = "data-focus-selected";
 const CONTROL_CLASS = "focus-selection";
@@ -58,6 +59,9 @@ export function removeSelectionControl(marker: HTMLElement): void {
   controls.get(marker)?.remove();
   controls.delete(marker);
   marker.removeAttribute(FOCUS_SELECTED_ATTR);
+  marker.closest(".leaflet-container")?.classList.remove("has-keyboard-tooltip");
+  marker.closest(".leaflet-container")?.querySelector(".keyboard-marker-tooltip")?.remove();
+  marker.closest(".map-wrapper")?.nextElementSibling?.querySelector(".keyboard-marker-tooltip")?.remove();
 }
 
 /** A pointer focus draws no ring; only a warning opener always shows its focus. */
@@ -155,6 +159,9 @@ function dock(button: HTMLElement, container: HTMLElement, map: Box, area: Box, 
  */
 export function revealFocusedMarker(container: HTMLElement | undefined, { scroll = false } = {}): void {
   if (!container?.querySelectorAll) return;
+  container.classList.remove("has-keyboard-tooltip");
+  container.querySelector(".keyboard-marker-tooltip")?.remove();
+  container.parentElement?.nextElementSibling?.querySelector(".keyboard-marker-tooltip")?.remove();
   container.querySelectorAll(`.${CONTROL_CLASS}`).forEach((control) => control.remove());
   container.querySelectorAll(`[${FOCUS_SELECTED_ATTR}]`).forEach((m) => m.removeAttribute(FOCUS_SELECTED_ATTR));
   const el = (container.getRootNode() as ShadowRoot | Document).activeElement as HTMLElement | null;
@@ -176,9 +183,25 @@ export function revealFocusedMarker(container: HTMLElement | undefined, { scroll
   const obstacles = boxes(container, `${CHROME}, ${POPUP_SURFACE}`);
   const place = drawnBox(el);
   const room = popup ? onScreen(el, map) : map;
+  const fallback = container.parentElement?.nextElementSibling;
+  const tooltipText = el.getAttribute(FOCUS_TOOLTIP_ATTR);
   if (place.left >= room.left && place.top >= room.top && place.right <= room.right && place.bottom <= room.bottom
     && !obstacles.some((o) => overlaps(inset(place, RING_PX + SLIVER_PX), o))) {
     if (scroll && !popup) el.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    if (tooltipText) {
+      const tooltip = document.createElement("span");
+      tooltip.className = "keyboard-marker-tooltip";
+      tooltip.textContent = tooltipText;
+      // The incident name is already in the focused marker's accessible name.
+      tooltip.setAttribute("aria-hidden", "true");
+      container.classList.add("has-keyboard-tooltip");
+      container.append(tooltip);
+      if (!dock(tooltip, container, map, room, [...obstacles, place])) {
+        tooltip.removeAttribute("style");
+        if (fallback?.classList.contains("map-focus-caption")) fallback.append(tooltip);
+        else tooltip.remove();
+      }
+    }
     return;
   }
 

@@ -1176,6 +1176,48 @@ describe("browser contract: warnings stay clear of the controls (#336)", () => {
     }
   });
 
+  it("refits on a container width change but keeps the keyboard-selected camera (#353)", async () => {
+    const { page } = await openPhone(600, { tile_provider: "none" });
+    const camera = () => page.evaluate(() => {
+      const card = document.querySelector("abc-emergency-map-card") as unknown as { _map: import("leaflet").Map };
+      const { lat, lng } = card._map.getCenter();
+      return { lat, lng, zoom: card._map.getZoom() };
+    });
+    const size = async (width: number) => {
+      await page.evaluate((width) => {
+        document.querySelector<HTMLElement>("abc-emergency-map-card")!.style.width = `${width}px`;
+      }, width);
+      await page.waitForFunction((width) => {
+        const card = document.querySelector("abc-emergency-map-card") as unknown as { _map: import("leaflet").Map };
+        return card._map.getSize().x <= width;
+      }, {}, width);
+      await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+    };
+    try {
+      await size(320);
+      const { pins, controls, map } = await measure(page);
+      expect(pins).toHaveLength(4);
+      expect(pins.every((pin) => pin.left >= map.left && pin.right <= map.right &&
+        !controls.some((c) => pin.left < c.right && pin.right > c.left && pin.top < c.bottom && pin.bottom > c.top))).toBe(true);
+      await page.evaluate(() => document.querySelector("abc-emergency-map-card")!.shadowRoot!.querySelector<HTMLElement>("#map")!.focus());
+      const initial = await camera();
+      await page.keyboard.press("+");
+      await page.waitForFunction((zoom) => (document.querySelector("abc-emergency-map-card") as unknown as { _map: import("leaflet").Map })
+        ._map.getZoom() > zoom, { timeout: 4000 }, initial.zoom);
+      await page.waitForFunction(() => !document.querySelector("abc-emergency-map-card")!.shadowRoot!.querySelector(".leaflet-zoom-anim"));
+      const manual = await camera();
+      await size(290);
+      const resized = await camera();
+      expect(resized.zoom).toBe(manual.zoom);
+      // Leaflet rounds the new pixel origin to the nearest CSS pixel.
+      const pixel = 360 / (256 * 2 ** manual.zoom);
+      expect(Math.abs(resized.lat - manual.lat)).toBeLessThanOrEqual(pixel);
+      expect(Math.abs(resized.lng - manual.lng)).toBeLessThanOrEqual(pixel);
+    } finally {
+      await page.close();
+    }
+  });
+
   it("stacks warnings by level without a change of DOM order, and draws the badge line over tiles", async () => {
     const { page } = await openPhone(360);
     try {
@@ -1205,6 +1247,32 @@ describe("browser contract: warnings stay clear of the controls (#336)", () => {
     } finally {
       await page.close();
     }
+  });
+
+  it("keeps the count boundary and severe preset glyph readable (#353)", async () => {
+    const { page } = await openPhone(360, { tile_provider: "none", alert_color_preset: "high_contrast" });
+    const ink = () => page.evaluate(() => {
+      const root = document.querySelector("abc-emergency-map-card")!.shadowRoot!;
+      const badge = getComputedStyle(root.querySelector(".incident-badge")!);
+      const count = root.querySelector(".badge-count")!;
+      const pin = [...root.querySelectorAll(".entity-marker")].find((marker) => marker.getAttribute("aria-label")?.startsWith("east,"))!;
+      return {
+        border: badge.borderTopColor, fill: badge.backgroundColor, width: badge.borderTopWidth,
+        count: count.textContent, ink: getComputedStyle(count).color,
+        pinInk: getComputedStyle(pin.querySelector(".incident-pin")!).getPropertyValue("--pin-symbol"),
+      };
+    });
+    try {
+      await page.emulateMediaFeatures([{ name: "prefers-contrast", value: "more" }]);
+      const preferred = await ink();
+      expect(preferred).toMatchObject({ width: "2px", count: "4", pinInk: "#000000" });
+      expect(preferred.border).toBe(preferred.ink);
+      expect(preferred.border).not.toBe(preferred.fill);
+      await (await page.createCDPSession()).send("Emulation.setEmulatedMedia", { features: [{ name: "forced-colors", value: "active" }] });
+      const forced = await ink();
+      expect(forced).toMatchObject({ width: "2px", count: "4" });
+      expect(forced.border).not.toBe(forced.fill);
+    } finally { await page.close(); }
   });
 });
 
@@ -1546,7 +1614,8 @@ describe("browser contract: a fit never hides an incident (#336)", () => {
         });
         return {
           hits,
-          contained: Array.from(fit.querySelectorAll("button"), control => control.scrollWidth <= control.clientWidth && control.scrollHeight <= control.clientHeight),
+           contained: Array.from(fit.querySelectorAll("button"), control => control.scrollWidth <= control.clientWidth && control.scrollHeight <= control.clientHeight),
+           widths: Array.from(fit.querySelectorAll("button"), control => control.getBoundingClientRect().width),
           map: { left: map.left, right: map.right },
           fit: { left: fitRect.left, right: fitRect.right, width: fitRect.width },
           button: { width: buttonRect.width, height: buttonRect.height, text: button.innerText, title: button.title, aria: button.getAttribute("aria-label") },
@@ -1572,7 +1641,8 @@ describe("browser contract: a fit never hides an incident (#336)", () => {
       const french = await inspect();
       expect(french.fit.left).toBeGreaterThanOrEqual(french.map.left);
       expect(french.fit.right).toBeLessThanOrEqual(french.map.right);
-      expect(french.contained.every(Boolean)).toBe(true);
+       expect(french.contained.every(Boolean)).toBe(true);
+       expect(french.widths[0]).toBe(french.widths[1]);
       expect(french.hits).toEqual([true, true]);
       expect(french.button.width).toBeLessThanOrEqual(176);
       expect(french.button.height).toBeGreaterThanOrEqual(44);

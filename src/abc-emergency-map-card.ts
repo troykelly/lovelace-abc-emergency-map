@@ -179,6 +179,7 @@ export class ABCEmergencyMapCard extends LitElement {
 
   /** Last container size passed to invalidateSize, as "WxH" (#129) */
   private _lastInvalidatedSize?: string;
+  @state() private _externalMapChrome = false;
 
   /** Card width when an open legend started to hold the map height (#340) */
   private _heldWidth = 0;
@@ -367,6 +368,10 @@ export class ABCEmergencyMapCard extends LitElement {
         ${this._config.group_markers
           ? html`<div class="group-rail group-rail-top" role="group" aria-label=${cardText(CARD_STRINGS.map.warningLocations, this.hass?.locale)}></div>`
           : ""}
+        <div class="map-external-toolbar" ?hidden=${!this._externalMapChrome}>
+          <div class="map-external-controls"></div>
+          ${this._externalMapChrome ? this._renderBadge() : ""}
+        </div>
         <div
           class="map-wrapper"
           role="region"
@@ -379,10 +384,12 @@ export class ABCEmergencyMapCard extends LitElement {
           ${this._basemapNeutral && !this._basemapMessage && this._loadingState === "ready"
             ? html`<div class="basemap-neutral ${this._popupOpen || this._labelMeetsControl ? "is-visually-hidden" : ""}" data-testid="basemap-neutral">${cardText(CARD_STRINGS.basemap.neutral, this.hass?.locale)}</div>`
             : ""}
-          ${this._renderBadge()}
+          ${this._externalMapChrome ? "" : this._renderBadge()}
           ${this._hiddenCount && !this._ignoreMinZoom && this._viewIsEmpty && !this._popupOpen && this._loadingState === "ready"
             ? html`<div class="hidden-incidents-line" aria-hidden="true">${hiddenText(this._hiddenCount, this.hass?.locale)}</div>` : ""}
         </div>
+        <div class="map-focus-caption"></div>
+        <div class="map-external-attribution" ?hidden=${!this._externalMapChrome}></div>
         ${this._renderHiddenNotice()}
         <div class="area-level-recovery"></div>
         ${this._loadingState === "error" ? "" : renderLevelLegend(this._config, this.hass?.locale, (e) => this._holdMapHeight(e), (e) => this._afterLegendToggle(e))}
@@ -1434,7 +1441,9 @@ export class ABCEmergencyMapCard extends LitElement {
       // Initialize bounds manager for auto-fit functionality
       this._boundsManager = new BoundsManager(this._map, this._config!, this.hass?.locale);
       this._boundsManager.addFitControl();
+      this._map.getContainer?.()?.querySelector(".leaflet-overlay-pane > svg")?.setAttribute("aria-hidden", "true");
       this._boundsManager.onFitEnd = () => this._placeOpenPopup();
+      this._boundsManager.onChromePlacement = (external) => { this._externalMapChrome = external; };
 
       // Initialize history trail manager (renders below markers)
       this._historyManager = new HistoryTrailManager(this._map, this._config!);
@@ -1787,11 +1796,14 @@ export class ABCEmergencyMapCard extends LitElement {
     if (this._heldWidth !== this.offsetWidth) wrapper?.style.removeProperty("--map-held-flex");
 
     // invalidateSize tells Leaflet to recalculate its size
+    const widthChanged = this._lastInvalidatedSize !== undefined &&
+      !this._lastInvalidatedSize.startsWith(`${width}x`);
     this._map.invalidateSize({ animate: false });
     this._lastInvalidatedSize = key;
     // Fit all suppression first: the clearance maths read the suppressed state (#135).
     this._syncFitSuppression();
-    this._placeOpenPopup();
+    if (widthChanged) this._boundsManager?.refitAfterWidthChange();
+    if (!widthChanged || !this._boundsManager?.hasManualCamera) this._placeOpenPopup();
     this._scheduleFocusReveal();
     this._fitNotices();
     // A size change can flip list overflow without a card update (#122).

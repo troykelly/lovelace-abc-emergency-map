@@ -379,6 +379,41 @@ export const styles = css`
     isolation: isolate;
   }
 
+  .map-external-toolbar:not([hidden]),
+  .map-external-controls {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 4px 8px;
+  }
+
+  .map-external-toolbar .leaflet-control,
+  .map-external-attribution .leaflet-control {
+    float: none;
+    margin: 0;
+  }
+
+  .map-external-toolbar :is(.leaflet-control-zoom, .fit-control) {
+    display: flex;
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+
+  .map-external-toolbar > .incident-badge {
+    margin-inline-start: auto;
+  }
+
+  .map-external-toolbar .leaflet-control-zoom a {
+    display: grid;
+    place-items: center;
+    min-width: 44px;
+    min-height: 44px;
+    font-size: 20px;
+    background: var(--card-background-color, white);
+    color: var(--primary-text-color, #212121);
+  }
+
   /* Above the map, not over it: the notice stays until the settings change, and
      must not cover incidents (#351). */
   .basemap-status {
@@ -929,6 +964,29 @@ export const styles = css`
     visibility: hidden;
   }
 
+  .leaflet-container.has-keyboard-tooltip .leaflet-tooltip {
+    visibility: hidden;
+  }
+
+  .keyboard-marker-tooltip {
+    display: block;
+    box-sizing: border-box;
+    border: 1px solid currentColor;
+    border-radius: 4px;
+    padding: 4px 8px;
+    overflow-wrap: anywhere;
+    background: var(--card-background-color, white);
+    color: var(--primary-text-color, #212121);
+    font: 600 13px/1.35 system-ui, sans-serif;
+  }
+
+  .leaflet-container > .keyboard-marker-tooltip {
+    position: absolute;
+    z-index: 850;
+    pointer-events: none;
+    max-width: calc(100% - 16px);
+  }
+
   /* The keyboard selection of a hidden marker (#129). A dashed button surface,
      not a marker: it has no place on the map. */
   .leaflet-container .focus-selection {
@@ -1244,6 +1302,7 @@ export const styles = css`
   /* Fit to entities control button */
   .fit-control {
     margin-top: 10px;
+    display: grid;
   }
 
   .fit-control-button {
@@ -1937,7 +1996,7 @@ export const styles = css`
     }
 
     .incident-badge {
-      border: 2px solid currentColor;
+      border: 2px solid var(--badge-text, currentColor);
     }
 
     .leaflet-control-zoom a {
@@ -2093,6 +2152,10 @@ export const styles = css`
   @media (forced-colors: active) {
     .incident-pin {
       box-sizing: border-box;
+      border: 2px solid CanvasText;
+    }
+
+    .incident-badge {
       border: 2px solid CanvasText;
     }
 
