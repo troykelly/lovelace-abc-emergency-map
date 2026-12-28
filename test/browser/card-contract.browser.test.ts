@@ -1892,6 +1892,68 @@ describe("browser contract: reduced motion (#348)", () => {
   });
 });
 
+describe("editor preview close during animated zoom (#360)", () => {
+  it.each([false, true])("runs the real Leaflet fallback with preview removed: %s", async (remove) => {
+    const { page } = await openCard({ type: "custom:abc-emergency-map-card", tile_provider: "none",
+      entities: ["geo_location.fire_a"], default_zoom: 10, auto_fit: false }, 1, undefined, STATES,
+    (p) => p.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "no-preference" }]));
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(String(error)));
+    try {
+      const result = await page.evaluate(async (remove) => {
+        const card = document.querySelector("abc-emergency-map-card") as unknown as HTMLElement & {
+          _map?: import("leaflet").Map & { _animatingZoom?: boolean; _mapPane?: HTMLElement };
+        };
+        const map = card._map!;
+        // Disable CSS transitionend, not Leaflet's animated zoom. Hold only its
+        // 250ms fallback until after real unload (or keep the preview attached).
+        const style = document.createElement("style");
+        style.textContent = ".leaflet-zoom-animated { transition: none !important; }";
+        card.shadowRoot!.append(style);
+        let release: (() => void) | undefined;
+        const timer = window.setTimeout;
+        const queued = new Promise<boolean>((resolve) => {
+          const deadline = timer(() => resolve(false), 2000);
+          map.once("zoomanim", () => {
+            window.setTimeout = (handler: TimerHandler, delay?: number, ...args: unknown[]) => {
+              if (delay !== 250 || typeof handler !== "function") return timer(handler, delay, ...args);
+              return timer(() => {
+                release = () => timer(handler, 0, ...args);
+                window.clearTimeout(deadline);
+                resolve(true);
+              }, 0);
+            };
+            queueMicrotask(() => { window.setTimeout = timer; });
+          });
+        });
+        const zoom = map.getZoom() + 1;
+        map.setZoom(zoom, { animate: true });
+        const started = await queued;
+        const wasAnimating = map._animatingZoom;
+        const late: string[] = [];
+        map.on("zoom move zoomend moveend", (event) => late.push(event.type));
+        let unloaded = false;
+        if (remove) {
+          const unload = new Promise<void>((resolve) => map.once("unload", () => { unloaded = true; resolve(); }));
+          card.remove();
+          await unload;
+        }
+        const paneBeforeFallback = !!map._mapPane;
+        const cardMapBeforeFallback = !!card._map;
+        release?.();
+        // Posted after the released callback; an uncaught exception is also
+        // recorded by pageerror without changing Leaflet's callback.
+        await new Promise<void>((resolve) => timer(resolve, 0));
+        return { started, wasAnimating, unloaded, paneBeforeFallback, cardMapBeforeFallback, late, zoom: map.getZoom(), expectedZoom: zoom };
+      }, remove);
+      expect(result).toMatchObject({ started: true, wasAnimating: true, unloaded: remove,
+        paneBeforeFallback: !remove, cardMapBeforeFallback: !remove,
+        late: remove ? [] : ["zoom", "move", "zoomend", "moveend"], zoom: result.expectedZoom });
+      expect(errors).toEqual([]);
+    } finally { await page.close(); }
+  });
+});
+
 describe("static incident changes (#363)", () => {
   it("redraws and marks fallback geometry when preferred geojson is malformed", async () => {
     const id = "geo_location.polygon";
