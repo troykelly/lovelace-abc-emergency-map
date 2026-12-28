@@ -227,7 +227,8 @@ export function revealFocusedMarker(container: HTMLElement | undefined, { scroll
       tooltip.setAttribute("aria-hidden", "true");
       container.classList.add("has-keyboard-tooltip");
       container.append(tooltip);
-      if (!dock(tooltip, container, map, room, [...obstacles, place])) {
+      const pins = boxes(container, ".entity-marker:not(.zoom-hidden)");
+      if (!dock(tooltip, container, map, room, [...obstacles, ...pins, place])) {
         tooltip.removeAttribute("style");
         if (fallback?.classList.contains("map-focus-caption")) fallback.append(tooltip);
         else tooltip.remove();
