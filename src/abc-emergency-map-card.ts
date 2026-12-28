@@ -994,7 +994,7 @@ export class ABCEmergencyMapCard extends LitElement {
         // The popup's placement pan can push a low marker out of the map; bring it back
         // before focus so the focused opener stays visible. Only this path moves the camera.
         const ll = popup._source?.getLatLng?.();
-        if (ll && !this._map.getBounds().contains(ll)) this._map.panInside(ll, { padding: [24, 24], animate: false });
+        if (ll) this._map.panInside(ll, { padding: [32, 32], animate: false });
         source.focus({ preventScroll: true });
       }
       return;
