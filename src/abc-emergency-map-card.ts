@@ -36,6 +36,7 @@ import { IncidentBadgeTracker, badgeLabel, resolveBadgePosition, type IncidentBa
 import { DEFAULT_SHOW_BADGE, DEFAULT_SHOW_NEW_INDICATOR } from "./types";
 import { clearControlColumn, POPUP_OPEN_CLASS, fitControlCrowdsPopup, isNarrowMap } from "./control-clearance";
 import { followReducedMotion, reducedMotion } from "./reduced-motion";
+import { IncidentChangeStatus, type ChangeTarget } from "./incident-change-status";
 import { refreshPopupCue } from "./incident-popup";
 import { revealFocusedMarker } from "./focus-reveal";
 import { MarkerGrouping } from "./marker-grouping";
@@ -90,6 +91,7 @@ export class ABCEmergencyMapCard extends LitElement {
 
   /** Leaflet map instance */
   private _map?: LeafletMap;
+  private _incidentChanges?: IncidentChangeStatus;
   /** Number of the newest _initializeMap call; an older call must stop (#337). */
   private _initRun = 0;
   /** HA can move a card between columns without destroying the card (#203). */
@@ -1168,6 +1170,7 @@ export class ABCEmergencyMapCard extends LitElement {
       // Initialize incident polygon manager for ABC Emergency
       this._incidentManager = new IncidentPolygonManager(this._map, this._config!);
       this._incidentManager.onKeyboardOpen = (opener, open) => this._openFrom(undefined, opener, open);
+      this._incidentChanges = new IncidentChangeStatus(this._map, mapContainer, (id) => this._changeTargets(id));
 
       this._bindPopupLifecycle();
       localizeLeafletZoom(this.shadowRoot, this.hass?.locale);
@@ -1530,6 +1533,8 @@ export class ABCEmergencyMapCard extends LitElement {
    */
   private _cleanup(): void {
     this._stopHaBasemap();
+    this._incidentChanges?.destroy();
+    this._incidentChanges = undefined;
     this._grouping?.destroy();
     this._grouping = undefined;
     // Clear any pending resize debounce
@@ -1660,6 +1665,16 @@ export class ABCEmergencyMapCard extends LitElement {
    * Updates map data when entity states change.
    * Renders zones, entity markers, history trails, and incident polygons.
    */
+  private _changeTargets(id: string): ChangeTarget[] {
+    const targets: ChangeTarget[] = [];
+    const opener = this._incidentManager?.openerElement(id);
+    const geometry = this._incidentManager?.geometryFor(id);
+    if (opener && geometry) targets.push({ anchor: opener, opener, geometry });
+    const pin = this._grouping?.changeTarget(id) ?? this._markerManager?.changeTarget(id);
+    if (pin) targets.push(pin);
+    return targets;
+  }
+
   private _updateMapData(): void {
     if (!this._map || !this.hass || !this._config) {
       return;
@@ -1763,6 +1778,10 @@ export class ABCEmergencyMapCard extends LitElement {
       this._markerManager.updateMarkers(this._grouping ? [] : entitiesForMarkers, this._config, this.hass.locale, this.hass.config?.time_zone);
       // Apply zoom-based visibility to newly created markers
       this._updateMarkerZoomVisibility();
+      this._incidentChanges?.update(badgeIds.flatMap((id) => {
+        const entity = this.hass.states[id];
+        return entity ? [entity] : [];
+      }), this._config, this.hass.locale);
 
       // Announce marker count changes to screen readers
       const newCount = this._markerManager.markerCount;

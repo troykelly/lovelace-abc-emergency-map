@@ -790,6 +790,11 @@ export class EntityMarkerManager {
     return positions;
   }
 
+  public changeTarget(id: string): { anchor: HTMLElement; opener: HTMLElement } | undefined {
+    const opener = this._markers.get(id)?.getElement();
+    return opener && !opener.classList.contains("zoom-hidden") ? { anchor: opener, opener } : undefined;
+  }
+
   /**
    * Opens a marker's popup and focuses its icon (#122). Returns false when no
    * marker exists for the entity (for example, a polygon-only incident).
