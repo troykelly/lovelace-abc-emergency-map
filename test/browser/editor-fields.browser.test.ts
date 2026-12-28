@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { createViteServer as createServer, type Vite } from "vitest/node";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
-const FIELDS = ["#tile-provider", "#carto_api_key", "#marker_polygon_threshold"];
+const FIELDS = ["#theme-mode", "#tile-provider", "#carto_api_key", "#marker_polygon_threshold"];
 let browser: Browser;
 let vite: Vite.ViteDevServer;
 let origin: string;
@@ -130,6 +130,64 @@ async function stop(): Promise<void> {
 describe("editor field boundaries (#351)", () => {
   beforeAll(start, 60000);
   afterAll(stop);
+
+  it.each([320, 360])("fits the French Auto option at %ipx and keeps native keyboard selection (#360)", async (width) => {
+    const page = await open(LIGHT);
+    try {
+      await page.setViewport({ width, height: 850 });
+      const fields = await page.evaluate(async () => {
+        const editor = document.querySelector("abc-emergency-map-card-editor")! as HTMLElement & {
+          hass: { locale: { language: string } }; updateComplete: Promise<boolean>;
+        };
+        editor.style.display = "block";
+        document.body.style.margin = "0 16px";
+        editor.hass = { ...editor.hass, locale: { language: "fr" } };
+        await editor.updateComplete;
+        const root = editor.shadowRoot!;
+        const provider = root.querySelector<HTMLSelectElement>("#tile-provider")!;
+        const theme = root.querySelector<HTMLSelectElement>("#theme-mode")!;
+        const arrow = getComputedStyle(provider.parentElement!, "::before");
+        const style = getComputedStyle(theme);
+        const context = document.createElement("canvas").getContext("2d")!;
+        context.font = style.font;
+        const text = theme.selectedOptions[0].text;
+        provider.focus();
+        return { text, need: context.measureText(text).width, have: theme.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - 4,
+          pointer: arrow.pointerEvents, shape: arrow.borderTopWidth, appearance: getComputedStyle(provider).appearance,
+          label: theme.labels?.[0].textContent, overflow: document.documentElement.scrollWidth > innerWidth };
+      });
+      expect(fields).toMatchObject({ text: "Auto (selon Home Assistant)", label: "Mode du thème", pointer: "none", shape: "5px", appearance: "none", overflow: false });
+      expect(fields.need).toBeLessThanOrEqual(fields.have);
+      await page.keyboard.press("Tab");
+      await page.evaluate(() => document.querySelector("abc-emergency-map-card-editor")!.shadowRoot!.querySelector<HTMLElement>("#theme-mode")!.focus());
+      await page.keyboard.press("End");
+      expect(await page.evaluate(() => document.querySelector("abc-emergency-map-card-editor")!.shadowRoot!
+        .querySelector<HTMLSelectElement>("#theme-mode")!.value)).toBe("dark");
+    } finally { await page.close(); }
+  });
+
+  it("rechecks the composed dialog and translucent fill on theme changes (#360)", async () => {
+    const page = await open(DARK);
+    try {
+      for (const bg of ["#777777", "#202020", "#eeeeee"]) {
+        await page.evaluate((color) => {
+          document.body.style.backgroundColor = color;
+          document.body.style.setProperty("--card-background-color", "transparent");
+          document.body.style.setProperty("--primary-text-color", "not-a-color");
+          document.body.style.setProperty("--secondary-text-color", "currentColor");
+          document.body.style.setProperty("--mdc-text-field-ink-color", "transparent");
+          document.body.style.setProperty("--mdc-text-field-fill-color", "rgba(255,255,255,.08)");
+        }, bg);
+        for (const field of FIELDS) {
+          await inField(page, field, "focus");
+          const seen = await read(page, field);
+          expect(seen.ink).toBeGreaterThanOrEqual(4.5);
+          expect(seen.line).toBeGreaterThanOrEqual(3);
+          expect(seen.outlineContrast).toBeGreaterThanOrEqual(3);
+        }
+      }
+    } finally { await page.close(); }
+  });
 
   it.each([...THEMES, ...BROKEN])("has a visible line, readable text and clear states in the %s theme", async (_name, theme) => {
     const page = await open(theme);
