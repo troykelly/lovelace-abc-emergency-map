@@ -256,9 +256,10 @@ export function panOnMarkerFocus(map: FocusMap, marker: FocusMarker): void {
     const icon = marker.options?.icon?.options;
     const size = (icon?.iconSize ?? [0, 0]) as [number, number];
     const anchor = (icon?.iconAnchor ?? [0, 0]) as [number, number];
+    const focusGutter = 8;
     map.panInside?.(latlng as never, {
-      paddingTopLeft: anchor,
-      paddingBottomRight: [size[0] - anchor[0], size[1] - anchor[1]],
+      paddingTopLeft: [anchor[0] + focusGutter, anchor[1] + focusGutter],
+      paddingBottomRight: [size[0] - anchor[0] + focusGutter, size[1] - anchor[1] + focusGutter],
     });
     revealAfterFocus(map);
   });

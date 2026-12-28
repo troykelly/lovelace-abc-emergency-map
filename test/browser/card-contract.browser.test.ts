@@ -214,7 +214,8 @@ async function openCard(
   await page.waitForFunction(
     (count: number) => {
       const card = document.querySelector("abc-emergency-map-card");
-      return card?.shadowRoot?.querySelectorAll(".leaflet-marker-icon").length === count;
+      return count < 0 ? !!card?.shadowRoot?.querySelector(".leaflet-container") :
+        card?.shadowRoot?.querySelectorAll(".leaflet-marker-icon").length === count;
     },
     { timeout: 15000 },
     expectedMarkers,
@@ -1289,12 +1290,53 @@ describe("browser contract: warnings stay clear of the controls (#336)", () => {
       const seen = await measure(page);
       expect(seen.pins).toHaveLength(4);
       expect(seen.controls.every((box) => box.bottom <= seen.map.top || box.top >= seen.map.bottom)).toBe(true);
-      expect(seen.pins.every((pin) => pin.left >= seen.map.left && pin.right <= seen.map.right)).toBe(true);
+      expect(seen.pins.every((pin) => pin.left >= seen.map.left && pin.right <= seen.map.right &&
+        pin.top >= seen.map.top && pin.bottom <= seen.map.bottom)).toBe(true);
       const heights = await page.evaluate(() => [...document.querySelector("abc-emergency-map-card")!.shadowRoot!
         .querySelectorAll(".map-external-controls button, .map-external-controls a")]
         .map((button) => button.getBoundingClientRect().height));
       expect(heights).toHaveLength(4);
       expect(Math.min(...heights)).toBeGreaterThanOrEqual(44);
+    } finally { await page.close(); }
+  });
+
+  it("refits visible polygons below the pin threshold and preserves manual pan (#378)", async () => {
+    const polygon = (id: string, x: number) => entityState(id, id, -33, x, {
+      geojson: { type: "Polygon", coordinates: [[[x - .1, -33.1], [x + .1, -33.1],
+        [x + .1, -32.9], [x - .1, -32.9], [x - .1, -33.1]]] },
+    });
+    const states = { "geo_location.west": polygon("geo_location.west", 149), "geo_location.east": polygon("geo_location.east", 151) };
+    const { page } = await openCard({ type: "custom:abc-emergency-map-card", entities: Object.keys(states),
+      tile_provider: "none", marker_min_zoom: 12, fit_max_zoom: 9 }, -1, { width: 1050, height: 800 }, states);
+    const read = () => page.evaluate(() => {
+      const card = document.querySelector<HTMLElement>("abc-emergency-map-card")!;
+      const map = (card as unknown as { _map: import("leaflet").Map })._map;
+      const { lat, lng } = map.getCenter();
+      const box = map.getContainer().getBoundingClientRect();
+      const paths = [...card.shadowRoot!.querySelectorAll(".leaflet-overlay-pane path.leaflet-interactive")];
+      return { zoom: map.getZoom(), lat, lng, count: paths.length, contained: paths.every((path) => {
+        const r = path.getBoundingClientRect();
+        return r.width >= 12 && r.left >= box.left && r.right <= box.right && r.top >= box.top && r.bottom <= box.bottom;
+      }) };
+    });
+    const width = (width: number) => page.evaluate((width) => {
+      document.querySelector<HTMLElement>("abc-emergency-map-card")!.style.width = width + "px";
+    }, width);
+    try {
+      await width(1000);
+      await expect.poll(read).toMatchObject({ zoom: 9, count: 2, contained: true });
+      await width(320);
+      await expect.poll(read).toMatchObject({ zoom: 7, count: 2, contained: true });
+      await page.evaluate(() => document.querySelector("abc-emergency-map-card")!.shadowRoot!.getElementById("map")!.focus());
+      await page.keyboard.press("ArrowRight");
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      const manual = await read();
+      await width(290);
+      await new Promise((resolve) => setTimeout(resolve, 350));
+      const resized = await read();
+      expect(resized.zoom).toBe(manual.zoom);
+      expect(resized.lat).toBeCloseTo(manual.lat, 2);
+      expect(resized.lng).toBeCloseTo(manual.lng, 2);
     } finally { await page.close(); }
   });
 });

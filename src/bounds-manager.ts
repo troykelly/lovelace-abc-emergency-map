@@ -563,28 +563,50 @@ export class BoundsManager {
         const options: FitBoundsOptions = { padding, maxZoom, animate };
         if (resize) {
           this._moveChromeOutside();
-          // Recheck the normal fit without overlay controls. Do not apply
-          // another zoom-out that would hide a marker or merge two symbols.
-          options.maxZoom = Math.min(this._map.getZoom(), maxZoom);
-          const size = this._map.getSize();
-          const projected = this._map.getBoundsZoom(combinedBounds, false,
-            leaflet().point(2 * padding[0], 2 * padding[1]));
-          const zoom = Math.min(options.maxZoom, projected);
-          const middle = this._map.project(combinedBounds.getSouthWest(), zoom)
-            .add(this._map.project(combinedBounds.getNorthEast(), zoom)).divideBy(2);
-          const origin = middle.subtract(size.divideBy(2));
-          const shown = this._shown ?? { pins: positions, areas: [] };
-          const current = this._map.getZoom();
-          const before = this._map.project(this._map.getCenter(), current).subtract(size.divideBy(2));
-          if (zoom < (this._config.marker_min_zoom ?? 0) ||
-            !this._visibilityGuard(shown, current, before)(zoom, origin)) {
-            clearProgrammaticFit();
-            return;
-          }
+          const outside = this._fitWithoutOverlays(combinedBounds, positions, maxZoom);
+          if (outside) this._map.setView(outside.center, outside.zoom, { animate: false });
+          else clearProgrammaticFit();
+          return;
         }
         this._map.fitBounds(combinedBounds, options);
       }
     }
+  }
+
+  /** Fit the painted extent, not just its coordinates, once chrome is outside. */
+  private _fitWithoutOverlays(
+    bounds: LatLngBounds, positions: [number, number][], maxZoom: number
+  ): { center: LatLng; zoom: number } | undefined {
+    const map = this._map;
+    const current = map.getZoom();
+    const threshold = this._config.marker_min_zoom ?? 0;
+    const size = map.getSize();
+    const viewport = { left: 0, top: 0, right: size.x, bottom: size.y };
+    const start = map.project(map.getCenter(), current).subtract(size.divideBy(2));
+    const shown = this._shown ?? { pins: positions, areas: [] };
+    const visiblePins = current >= threshold ? shown.pins : [];
+    const hidesVisiblePin = visiblePins.some((pin) =>
+      overlapArea(around(map.project(pin, current).subtract(start), PIN_RADIUS_PX), viewport) > 0);
+    const keepsVisible = this._visibilityGuard({ pins: hidesVisiblePin ? visiblePins : [], areas: shown.areas }, current, start, false);
+    const step = map.options.zoomSnap || 1;
+    const min = Math.max(map.getMinZoom(), hidesVisiblePin ? threshold : -Infinity);
+
+    for (let zoom = Math.min(current, maxZoom); zoom >= min; zoom -= step) {
+      const sw = map.project(bounds.getSouthWest(), zoom);
+      const ne = map.project(bounds.getNorthEast(), zoom);
+      const edge = { left: sw.x, right: ne.x, top: ne.y, bottom: sw.y };
+      if (zoom >= threshold) for (const pin of positions) {
+        const box = around(map.project(pin, zoom), PIN_REACH_PX + 1);
+        edge.left = Math.min(edge.left, box.left);
+        edge.right = Math.max(edge.right, box.right);
+        edge.top = Math.min(edge.top, box.top);
+        edge.bottom = Math.max(edge.bottom, box.bottom);
+      }
+      if (edge.right - edge.left > size.x || edge.bottom - edge.top > size.y) continue;
+      const center = leaflet().point((edge.left + edge.right) / 2, (edge.top + edge.bottom) / 2);
+      if (keepsVisible(zoom, center.subtract(size.divideBy(2)))) return { center: map.unproject(center, zoom), zoom };
+    }
+    return undefined;
   }
 
   /**
@@ -627,14 +649,16 @@ export class BoundsManager {
     const touchesBadge = (pin: Point, reach: number) => badges.some((box) => overlapArea(around(pin, reach), box) > 0);
     const plainPins = pinsAt(fittedZoom);
     const referenceZoom = Math.max(currentZoom ?? fittedZoom, fittedZoom);
-    const keepsVisible = this._visibilityGuard(shown, referenceZoom, originAt(referenceZoom));
+    const resizeBelowPinThreshold = currentZoom !== undefined && currentZoom < pinMinZoom;
+    const keepsVisible = this._visibilityGuard(resizeBelowPinThreshold ? { ...shown, pins: [] } : shown,
+      referenceZoom, originAt(referenceZoom));
 
     for (const zoom of new Set(currentZoom === undefined ? [fittedZoom, fittedZoom - 1] :
       [currentZoom, Math.min(currentZoom, fittedZoom), Math.min(currentZoom, fittedZoom) - 1])) {
-      if (zoom < Math.max(map.getMinZoom(), pinMinZoom)) break;
+      if (zoom < Math.max(map.getMinZoom(), resizeBelowPinThreshold ? 0 : pinMinZoom)) break;
       const origin = originAt(zoom);
       const east = map.project(bounds.getNorthEast(), zoom).x - origin.x;
-      const pins = pinsAt(zoom);
+      const pins = zoom >= pinMinZoom ? pinsAt(zoom) : [];
 
       if (currentZoom !== undefined) {
         const obstacles = [...controls, ...badges];
@@ -706,11 +730,12 @@ export class BoundsManager {
   private _visibilityGuard(
     shown: ShownIncidents,
     fittedZoom: number,
-    fittedOrigin: Point
+    fittedOrigin: Point,
+    overlays = true
   ): (zoom: number, origin: Point) => boolean {
     const map = this._map;
     const size = map.getSize();
-    const covers = this._visibleBoxes(COVERS);
+    const covers = overlays ? this._visibleBoxes(COVERS) : [];
     const visibleShare = (box: Box) => {
       const total = (box.right - box.left) * (box.bottom - box.top);
       const covered = covers.reduce((sum, cover) => sum + overlapArea(box, cover), 0);
