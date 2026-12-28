@@ -1209,6 +1209,30 @@ describe("browser contract: warnings stay clear of the controls (#336)", () => {
 });
 
 describe("browser contract: incidents hidden by zoom (#357)", () => {
+  it("counts a point but not a tiny drawn warning with a placed badge", async () => {
+    const id = "geo_location.small", point = "geo_location.point";
+    const { page, external } = await openCard({ type: "custom:abc-emergency-map-card", entities: [id, point],
+      tile_provider: "none", default_center: [-33, 150], auto_fit: false, default_zoom: 8, marker_min_zoom: 12 }, 2,
+    { width: 390, height: 800 }, {
+      [id]: entityState(id, "Small warning", -33, 150, { alert_level: "severe", geojson: {
+        type: "Polygon", coordinates: [[[150,-33],[150.001,-33],[150.001,-33.001],[150,-33.001],[150,-33]]],
+      } }),
+      [point]: entityState(point, "Synthetic point", -33.6, 150.6, { alert_level: "minor" }),
+    });
+    try {
+      await page.evaluate(() => (document.querySelector("abc-emergency-map-card") as unknown as { _map: { setView(c: number[], z: number): void } })._map.setView([-33,150],8));
+      await page.waitForSelector('abc-emergency-map-card >>> .area-level-badge[data-area-level="geo_location.small"]');
+      await page.waitForSelector("abc-emergency-map-card >>> .hidden-incidents");
+      const result = await page.evaluate(() => {
+        const r = document.querySelector("abc-emergency-map-card")!.shadowRoot!;
+        return ["#hidden-incidents-text", "#accessibility-live-region", ".hidden-incidents-line"].map(s =>
+          r.querySelector(s)?.textContent?.replaceAll("\u00a0", " ") ?? null);
+      });
+      expect(result).toEqual(["1 incident hidden at this zoom", "1 incident hidden at this zoom", null]);
+      expect(external).toEqual([]);
+    } finally { await page.close(); }
+  });
+
   it("announces once, reveals by keyboard, retains locale focus, and resets when the limit changes", async () => {
     const id = "geo_location.hidden";
     const config = { type: "custom:abc-emergency-map-card", entities: [id], tile_provider: "none",

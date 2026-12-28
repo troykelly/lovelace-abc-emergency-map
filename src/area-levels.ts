@@ -162,6 +162,10 @@ export class AreaLevels {
       ? { id: active.dataset.areaLevel, list: !!this.list?.contains(active) }
       : undefined;
   }
+  /** Placed glyphs count as visible warnings, even on subpixel polygons (#357). */
+  public readonly represented = new Set<string>();
+  public onPlacement?: () => void;
+
   private renderSoon = () => this.schedule();
   private start = () => {
     this.pendingFocus ??= this.captureFocus();
@@ -416,6 +420,11 @@ export class AreaLevels {
       fragment.append(badge);
     }
     this.overlay.replaceChildren(fragment);
+    this.represented.clear();
+    for (const badge of this.overlay.querySelectorAll<HTMLElement>(".area-level-badge")) {
+      this.represented.add(badge.dataset.areaLevel!);
+    }
+    this.onPlacement?.();
     if (this.list) {
       // Retain the selected row when its badge returns, so keyboard focus stays put.
       const selected = items.find((area) => area.id === this.selected);
@@ -484,6 +493,7 @@ export class AreaLevels {
   }
 
   public clear(): void {
+    this.represented.clear();
     this.areas = [];
     this.pendingFocus = undefined;
     this.selected = undefined;

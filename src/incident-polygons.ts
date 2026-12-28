@@ -299,11 +299,15 @@ export class IncidentPolygonManager {
   /** Reports keyboard focus on a warning's opener (#134). */
   public onOpenerFocus?: (id: string | undefined) => void;
 
+  public onAreaPlacement?: () => void;
+  public get representedAreas(): ReadonlySet<string> { return this._areaLevels.represented; }
+
   public onAreaActivate?: (id: string, opener: () => HTMLElement | undefined, toggle: boolean) => void;
 
   constructor(map: LeafletMap, config: ABCEmergencyMapCardConfig) {
     this._map = map;
     this._areaLevels = new AreaLevels(map, (id, opener, toggle) => this.onAreaActivate?.(id, opener, toggle));
+    this._areaLevels.onPlacement = () => this.onAreaPlacement?.();
     this._config = config;
   }
 

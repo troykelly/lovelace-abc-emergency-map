@@ -210,10 +210,10 @@ export class ABCEmergencyMapCard extends LitElement {
   private _zoomGesture = false;
   private _zoomGestureTimer?: number;
   private _hiddenTimer?: number;
-  /** Hidden incidents in the last announcement (#357). */
-  private _announcedHidden = 0;
-  /** Marker count message that waits until the first fit has settled (#357). */
-  private _countMessage?: string;
+  /** Compare the effective wording, not the locale object or the count alone (#357). */
+  private _lastZoomMessage = "";
+  private _previousClearCount = 0;
+  private _lastNotice: "hidden" | "shown" | "clear" | "markers" = "markers";
   /** Every incident with a position, from the last data update (#357). */
   private _mapIncidents: MapIncident[] = [];
   /** Areas that were too small to see while markers were shown; they keep a marker (#357). */
@@ -471,7 +471,10 @@ export class ABCEmergencyMapCard extends LitElement {
 
   /** Incidents that the limit leaves without anything to see at this zoom. "Show" does not change this. */
   private _limitedIncidents(): MapIncident[] {
-    return this._belowLimit() ? withoutVisibleArea(this._mapIncidents, this._map!.getZoom()) : [];
+    if (!this._belowLimit()) return [];
+    const badges = this._incidentManager?.representedAreas;
+    return withoutVisibleArea(this._mapIncidents, this._map!.getZoom())
+      .filter(incident => !incident.areaSize || !badges?.has(incident.id));
   }
 
   /** Shows every marker at any zoom. The stored configuration does not change (#357). */
@@ -488,7 +491,7 @@ export class ABCEmergencyMapCard extends LitElement {
     const view = this._map.getBounds();
     this._ignoreMinZoom = true;
     this._updateMapData();
-    this._sayNow(limited.length ? shownText(limited.length, this.hass?.locale) : "", 0);
+    this._sayNow();
     // Without one of them in the view, the action would seem to do nothing.
     if (!positions.some((position) => view.contains(position))) this._boundsManager?.showPositions(positions);
   }
@@ -520,8 +523,7 @@ export class ABCEmergencyMapCard extends LitElement {
     }
     this._resetShowHidden();
     this._updateMapData();
-    const count = this._limitedIncidents().length;
-    this._sayNow(hiddenText(count, this.hass?.locale), count);
+    this._sayNow();
   }
 
   private _resetShowHidden(): void {
@@ -559,11 +561,16 @@ export class ABCEmergencyMapCard extends LitElement {
     const count = this._limitedIncidents().length;
     const changed = count !== this._hiddenNow;
     this._hiddenNow = count;
-    if (this._hiddenSettled && !this._zoomGesture) this._publishHidden();
-    const hidden = this._ignoreMinZoom ? 0 : count;
-    // Frequent data updates must not postpone a waiting announcement for ever.
+    if (this._hiddenSettled) this._publishHidden();
+    // A pending timer reads the latest locale at delivery. Unrelated refreshes
+    // must not postpone it or cause an intermediate translation.
     if (this._hiddenTimer !== undefined && !changed) return;
-    if (hidden === this._announcedHidden && !this._countMessage && this._hiddenTimer === undefined) return;
+    const message = this._zoomMessage();
+    if (!message || message === this._lastZoomMessage) {
+      window.clearTimeout(this._hiddenTimer);
+      this._hiddenTimer = undefined;
+      return;
+    }
     window.clearTimeout(this._hiddenTimer);
     this._hiddenTimer = window.setTimeout(() => {
       this._hiddenTimer = undefined;
@@ -587,23 +594,40 @@ export class ABCEmergencyMapCard extends LitElement {
       !this._incidentManager?.hasAreaIn(view, small);
   }
 
-  private _announceHidden(): void {
-    const hidden = this._ignoreMinZoom ? 0 : this._hiddenNow;
-    const before = this._announcedHidden;
-    const countMessage = this._countMessage;
-    this._announcedHidden = hidden;
-    this._countMessage = undefined;
-    if (hidden !== before) this._announceChange(hiddenText(hidden, this.hass?.locale));
-    else if (countMessage && this._markersShown()) this._announceChange(countMessage);
+  private _markerText(count: number): string {
+    return cardFormat(count === 1 ? CARD_STRINGS.map.markerCountOne : CARD_STRINGS.map.markerCountMany,
+      this.hass?.locale, { count: cardNumber(count, this.hass?.locale) });
   }
 
-  /** An answer to the button replaces every message that waits. */
-  private _sayNow(message: string, hidden: number): void {
+  private _noticeKind(): typeof this._lastNotice {
+    if (this._hiddenNow) return this._ignoreMinZoom ? "shown" : "hidden";
+    if (this._lastNotice === "hidden" || (this._lastNotice === "clear" && this._previousMarkerCount === this._previousClearCount)) return "clear";
+    return "markers";
+  }
+
+  private _zoomMessage(): string {
+    switch (this._noticeKind()) {
+      case "shown": return shownText(this._hiddenNow, this.hass?.locale);
+      case "hidden": return hiddenText(this._hiddenNow, this.hass?.locale);
+      case "clear": return hiddenText(0, this.hass?.locale);
+      case "markers": return this._previousMarkerCount && this._markersShown() ? this._markerText(this._previousMarkerCount) : "";
+    }
+  }
+
+  private _announceHidden(): void {
+    const message = this._zoomMessage();
+    if (!message || message === this._lastZoomMessage) return;
+    this._lastZoomMessage = message;
+    this._lastNotice = this._noticeKind();
+    this._previousClearCount = this._previousMarkerCount;
+    this._announceChange(message);
+  }
+
+  /** The same localized path handles a user action without the initial fit delay. */
+  private _sayNow(): void {
     window.clearTimeout(this._hiddenTimer);
     this._hiddenTimer = undefined;
-    this._countMessage = undefined;
-    this._announcedHidden = hidden;
-    this._announceChange(message);
+    if (!this._zoomGesture && this._loadingState === "ready") this._announceHidden();
   }
 
   /** While markers are shown, an area that is too small to see also gets one. True when the set grew. */
@@ -1138,19 +1162,7 @@ export class ABCEmergencyMapCard extends LitElement {
         this._zoneManager?.updateLocale?.(this.hass.locale);
         localizeLeafletZoom(this.shadowRoot, this.hass.locale);
         this._boundsManager?.updateLocale(this.hass.locale);
-        // Refresh the live-region copy for the existing marker count; locale
-        // changes do not alter marker identities, so the normal count delta
-        // path below would otherwise leave the previous language in place.
-        const markerCount = this._markerManager?.markerCount ?? 0;
-        if (this._markerLimit() && this._hiddenCount && !this._zoomGesture) {
-          this._announceChange(this._ignoreMinZoom ? shownText(this._hiddenCount, this.hass.locale) : hiddenText(this._hiddenCount, this.hass.locale));
-        } else if (markerCount > 0 && this._markerLimit() === undefined) {
-          this._announceChange(cardFormat(
-            markerCount === 1 ? CARD_STRINGS.map.markerCountOne : CARD_STRINGS.map.markerCountMany,
-            this.hass.locale,
-            { count: cardNumber(markerCount, this.hass.locale) },
-          ));
-        }
+        // The data refresh below resolves counts and locale together, after the zoom settles.
       }
       if (localeChanged && this._loadingState === "error") {
         if (this._lastErrorWasCast && this._lastErrorType !== undefined) {
@@ -1427,6 +1439,7 @@ export class ABCEmergencyMapCard extends LitElement {
 
       // Initialize incident polygon manager for ABC Emergency
       this._incidentManager = new IncidentPolygonManager(this._map, this._config!);
+      this._incidentManager.onAreaPlacement = () => { if (this._markerLimit()) this._refreshHidden(); };
       this._incidentManager.onAreaActivate = (id, opener, toggle) => {
         if (this._grouping) {
           if (toggle) this._grouping.close();
@@ -1808,10 +1821,11 @@ export class ABCEmergencyMapCard extends LitElement {
     this._mapIncidents = [];
     window.clearTimeout(this._zoomGestureTimer);
     this._zoomGesture = false;
-    this._announcedHidden = 0;
+    this._lastZoomMessage = "";
+    this._lastNotice = "markers";
     this._hiddenNow = 0;
     this._hiddenSettled = false;
-    this._countMessage = undefined;
+
     this._hiddenCount = 0;
     this._grouping?.destroy();
     this._grouping = undefined;
@@ -2056,12 +2070,14 @@ export class ABCEmergencyMapCard extends LitElement {
       this._markerManager.updateMarkers(this._grouping ? [] : entitiesForMarkers, this._config, this.hass.locale, this.hass.config?.time_zone);
       // Defer the generic count: the initial fit can still hide these markers.
       const count = this._markerManager.markerCount;
-      if (count !== this._previousMarkerCount) {
-        this._previousMarkerCount = count;
-        const message = count > 0 ? cardFormat(count === 1 ? CARD_STRINGS.map.markerCountOne : CARD_STRINGS.map.markerCountMany,
-          this.hass.locale, { count: cardNumber(count, this.hass.locale) }) : undefined;
-        if (this._markerLimit() === undefined && message) this._announceChange(message);
-        else this._countMessage = message;
+      this._previousMarkerCount = count;
+      if (this._markerLimit() === undefined) {
+        const message = count ? this._markerText(count) : "";
+        if (message !== this._lastZoomMessage) {
+          this._lastZoomMessage = message;
+          this._lastNotice = "markers";
+          if (message) this._announceChange(message);
+        }
       }
       this._updateMarkerZoomVisibility();
     }

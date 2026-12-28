@@ -232,6 +232,64 @@ describe("#357 strip for incidents that marker_min_zoom hides", () => {
     expect(spoken).toEqual(["2 incidents hidden at this zoom", "2 incidents masqués à ce niveau de zoom"]);
   });
 
+  it("does not repeat speech for time zone, date, clock or equivalent language changes", async () => {
+    const states = ALL();
+    await open({}, states);
+    card.hass = { ...hassFor(states), locale: { language: "en-GB", time_zone: "local", time_format: "24", date_format: "DMY", number_format: "comma_decimal" } };
+    await later();
+    expect(spoken).toEqual(["2 incidents hidden at this zoom"]);
+  });
+
+  it("uses the final language once after a pending initial fit", async () => {
+    const states = ALL();
+    await mount({ marker_min_zoom: 12, auto_fit: false, default_zoom: 8 }, states);
+    spoken.length = 0;
+    listen();
+    card.hass = { ...hassFor(states), locale: { language: "fr" } };
+    await settle();
+    expect(spoken).toEqual([]);
+    await later();
+    expect(spoken).toEqual(["2 incidents masqués à ce niveau de zoom"]);
+  });
+
+  it("holds an unchanged count through a long gesture and translates once at the end", async () => {
+    const states = ALL();
+    await open({}, states);
+    card._map.fire("zoomstart");
+    card.hass = { ...hassFor(states), locale: { language: "fr" } };
+    await later();
+    expect(spoken).toEqual(["2 incidents hidden at this zoom"]);
+    card._map.fire("zoomend");
+    await zoomTo(7);
+    await later();
+    expect(spoken).toEqual(["2 incidents hidden at this zoom", "2 incidents masqués à ce niveau de zoom"]);
+  });
+
+  it("does not speak the old count when the locale changes during a pending change", async () => {
+    const states = ALL();
+    await open({}, states);
+    const next = Object.fromEntries(Object.entries(states).filter(([id]) => id !== "geo_location.point"));
+    await push(next);
+    card.hass = { ...hassFor(next), locale: { language: "fr" } };
+    await settle();
+    expect(spoken).toEqual(["2 incidents hidden at this zoom"]);
+    await later();
+    expect(spoken).toEqual(["2 incidents hidden at this zoom", "1 incident masqué à ce niveau de zoom"]);
+  });
+
+  it("excludes tiny areas only when their actual severity badge is placed", async () => {
+    await open();
+    const manager = (card as unknown as { _incidentManager: {representedAreas: Set<string>;onAreaPlacement():void} })._incidentManager;
+    manager.representedAreas.add("geo_location.tiny");
+    manager.onAreaPlacement();
+    await settle();
+    expect(notice()).toBe("1 incident hidden at this zoom");
+    manager.representedAreas.clear();
+    manager.onAreaPlacement();
+    await settle();
+    expect(notice()).toBe("2 incidents hidden at this zoom");
+  });
+
   it("works in grouped mode", async () => {
     await open({ group_markers: true });
     expect(notice()).toBe("2 incidents hidden at this zoom");
