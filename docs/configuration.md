@@ -173,6 +173,10 @@ Neither action changes the policy or enables automatic camera updates. After a u
 pan/zoom, automatic fit stays suppressed. If all geometry is excluded, the camera
 stays unchanged and the local control is disabled; use the all control to see it.
 
+When the card width changes, automatic fit first tries to keep its zoom and
+clear the controls. If the controls cannot fit safely over the map, they move
+outside it. After a manual pan or zoom, the width change does not refit the map.
+
 With `auto_fit: false`, initial placement still occurs, but later updates do not
 move the camera. If `default_zoom` is explicitly set in that mode, the controls say
 **Centre local / Centre all**: they centre the selected extent at that exact zoom,
