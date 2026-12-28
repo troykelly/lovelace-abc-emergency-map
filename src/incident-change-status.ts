@@ -125,6 +125,7 @@ export class IncidentChangeStatus {
     _map.on("move zoom resize popupopen popupclose", this._queue);
     _container.addEventListener("focusin", this._queue);
     _container.addEventListener("focusout", this._queue);
+    _container.addEventListener("abc-area-level-layout", this._queue);
     this._media?.addEventListener?.("change", this._queue);
   }
 
@@ -194,7 +195,7 @@ export class IncidentChangeStatus {
     const container = this._container;
     const view = container.getBoundingClientRect();
     const occupied: Rect[] = Array.from(container.querySelectorAll<HTMLElement>(
-      ".leaflet-control, .leaflet-popup, .leaflet-tooltip, .entity-marker:not(.zoom-hidden), .group-spot, .incident-keyboard-opener:focus, .leaflet-marker-icon:not(.incident-keyboard-opener):not(.group-target-icon):not(.entity-marker)"
+      ".leaflet-control, .leaflet-popup, .leaflet-tooltip, .entity-marker:not(.zoom-hidden), .group-spot, .area-level-badge, .incident-keyboard-opener:focus, .leaflet-marker-icon:not(.incident-keyboard-opener):not(.group-target-icon):not(.entity-marker)"
     ), (el) => el.getBoundingClientRect()).filter((r) => r.width && r.height);
     const descriptions = new Map<HTMLElement, Set<string>>();
     for (const [id, change] of this._tracker.active) {
@@ -205,6 +206,10 @@ export class IncidentChangeStatus {
         let labels = descriptions.get(target.opener);
         if (!labels) descriptions.set(target.opener, labels = new Set());
         labels.add(`${change.name}: ${label}`);
+        if (target.geometry) {
+          const badge = container.querySelector<HTMLElement>(`.area-level-badge[data-area-level="${CSS.escape(id)}"]`);
+          if (badge) descriptions.set(badge, labels);
+        }
         const a = target.anchor.getBoundingClientRect();
         const x = (a.left + a.right) / 2, y = (a.top + a.bottom) / 2;
         if (!target.geometry && (x < view.left || x > view.right || y < view.top || y > view.bottom)) continue;
@@ -244,6 +249,7 @@ export class IncidentChangeStatus {
     this._map.off("move zoom resize popupopen popupclose", this._queue);
     this._container.removeEventListener("focusin", this._queue);
     this._container.removeEventListener("focusout", this._queue);
+    this._container.removeEventListener("abc-area-level-layout", this._queue);
     this._media?.removeEventListener?.("change", this._queue);
     window.clearTimeout(this._expiry);
     if (this._frame !== undefined) window.cancelAnimationFrame(this._frame);
