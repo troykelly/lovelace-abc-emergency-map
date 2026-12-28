@@ -1754,6 +1754,44 @@ describe("browser contract: reduced motion (#348)", () => {
 });
 
 describe("static incident changes (#363)", () => {
+  it("redraws and marks fallback geometry when preferred geojson is malformed", async () => {
+    const id = "geo_location.polygon";
+    const shape = (east: number) => ({ type: "Polygon", coordinates: [[[150.28, -33.69], [east, -33.69], [east, -33.73], [150.28, -33.73], [150.28, -33.69]]] });
+    const fixture = (east: number) => ({ [id]: entityState(id, "Fallback area", -33.71, 150.305, { geojson: {}, geometry: shape(east) }) });
+    const { page } = await openCard({ type: "custom:abc-emergency-map-card", tile_provider: "none", entities: [id],
+      animations_enabled: false, geometry_transitions: false, animation_duration: 4000, auto_fit: false, default_zoom: 11,
+    }, 1, { width: 800, height: 650 }, fixture(150.33));
+    try {
+      const read = () => page.evaluate(() => {
+        const root = document.querySelector("abc-emergency-map-card")!.shadowRoot!;
+        return { path: root.querySelector("path.leaflet-interactive")?.getAttribute("d"), pin: !!root.querySelector(".entity-marker"),
+          status: root.querySelector('.incident-change-chip[data-change="updated"]')?.textContent };
+      });
+      await page.evaluate(() => {
+        const card = document.querySelector("abc-emergency-map-card") as unknown as {
+          _map: { setView(c: number[], zoom: number, options: object): void };
+        };
+        card._map.setView([-33.71, 150.305], 11, { animate: false });
+      });
+      const before = await read();
+      expect(before.path).toMatch(/^M/);
+      expect(before.pin).toBe(false);
+      await page.evaluate((states) => {
+        const card = document.querySelector("abc-emergency-map-card") as unknown as {
+          hass: { states: Record<string, unknown> }; _updateMapData(): void;
+        };
+        card.hass = { ...card.hass, states };
+        card._updateMapData();
+      }, fixture(150.39));
+      await page.waitForFunction(() => !!document.querySelector("abc-emergency-map-card")!.shadowRoot!
+        .querySelector('.incident-change-chip[data-change="updated"]'));
+      const after = await read();
+      expect(after.path).toMatch(/^M/);
+      expect(after.path).not.toBe(before.path);
+      expect(after).toMatchObject({ pin: false, status: "↻ Updated" });
+    } finally { await page.close(); }
+  });
+
   it("marks visible multipolygon islands and clipped areas after popup-only updates", async () => {
     const ids = ["geo_location.islands", "geo_location.clipped"];
     const { page } = await openCard({ type: "custom:abc-emergency-map-card", tile_provider: "none",

@@ -26,12 +26,13 @@ describe("incident change status", () => {
   it("seeds silently, detects source and area changes, and expires without refresh", () => {
     const tracker = new IncidentChangeTracker();
     const a = incident("a", { updated: "a", alert_level: "extreme" });
-    const b = incident("b", { geojson: { type: "Polygon", coordinates: [] } });
+    const shape = (x: number) => ({ type: "Polygon", coordinates: [[[0, 0], [x, 0], [x, 2], [0, 0]]] });
+    const b = incident("b", { geojson: {}, geometry: shape(1) });
     tracker.update([a, b], 0, 20);
     expect(tracker.active.size).toBe(0);
     const c = incident("c");
     tracker.update([incident("a", { ...a.attributes, updated: "b" }),
-      incident("b", { geometry: { type: "Polygon", coordinates: [[[1, 2]]] } }), c], 10, 20);
+      incident("b", { geojson: {}, geometry: shape(2) }), c], 10, 20);
     expect([...tracker.active.values()].map(({kind, until}) => [kind, until])).toEqual([
       ["updated", 30], ["updated", 30], ["new", 30],
     ]);

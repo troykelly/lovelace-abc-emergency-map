@@ -1,6 +1,7 @@
 import type { Map as LeafletMap } from "leaflet";
 import type { HassEntity } from "home-assistant-js-websocket";
 import { extractIncidentDetails } from "./incident-popup";
+import { effectivePolygon } from "./geometry-utils";
 import { french, type CardLocale } from "./ha-locale";
 import { DEFAULT_ANIMATION_DURATION, type ABCEmergencyMapCardConfig } from "./types";
 
@@ -11,8 +12,9 @@ type Active = { kind: ChangeKind; until: number; name: string };
 export function changeSignature(entity: HassEntity): string {
   const a = entity.attributes;
   const { agency, external_link } = extractIncidentDetails(entity);
+  const area = effectivePolygon(a);
   return JSON.stringify([a.updated, a.alert_level, a.alert_text, a.headline, a.event_type, a.status,
-    agency, external_link, a.friendly_name, a.geojson ?? a.geometry, a.latitude, a.longitude]);
+    agency, external_link, a.friendly_name, area?.type, area?.coordinates, a.latitude, a.longitude]);
 }
 
 export class IncidentChangeTracker {

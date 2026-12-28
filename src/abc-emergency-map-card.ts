@@ -19,7 +19,7 @@ import {
   DEFAULT_HIDE_MARKERS_FOR_POLYGONS,
   validateVisibilityConfig,
 } from "./types";
-import { isMarkerHiddenByPolygon, polygonExtentCache } from "./geometry-utils";
+import { polygonExtentCache } from "./geometry-utils";
 import { loadLeaflet, injectLeafletCSS } from "./leaflet-loader";
 import { waitForElementById } from "./wait-for-element";
 import { resolveTileProvider, TILE_PROVIDERS } from "./tile-providers";
@@ -1733,20 +1733,9 @@ export class ABCEmergencyMapCard extends LitElement {
     // Point-only geometry should always render as markers since they have no polygon bounds
     const entitiesForMarkers = hideMarkersForPolygons && polygonsRendered
       ? allEntities.filter(e => {
-          const entity = this.hass.states[e.entityId];
-          if (!entity) return true; // Keep if not found (shouldn't happen)
-
-          const geojson = entity.attributes.geojson || entity.attributes.geometry;
-          if (!geojson) return true; // No geometry = render as marker
-
-          const geometryType = (geojson as { type?: string }).type ||
-            (entity.attributes.geometry_type as string);
-
           // Hide only when the polygon is really drawn; otherwise keep the marker (#115)
-          const drawn = this._incidentManager?.isPolygonDrawn(e.entityId) ?? false;
-          if (!drawn || !isMarkerHiddenByPolygon(geojson, geometryType, polygonsRendered, hideMarkersForPolygons)) {
-            return true;
-          }
+          const geojson = this._incidentManager?.geometryFor(e.entityId);
+          if (!geojson) return true;
 
           if (polygonThreshold !== undefined) {
             const extent = polygonExtentCache.getExtent(e.entityId, geojson as GeoJSON.GeoJSON);
@@ -1759,7 +1748,7 @@ export class ABCEmergencyMapCard extends LitElement {
             return false; // Hide marker for small polygon
           }
 
-          console.log("ABC Emergency Map: Skipping marker for polygon entity:", e.entityId, "type:", geometryType);
+          console.log("ABC Emergency Map: Skipping marker for polygon entity:", e.entityId, "type:", geojson.type);
           return false; // Filter out - will be rendered as polygon
         })
       : allEntities; // Show all entities as markers when hide_markers_for_polygons is false
