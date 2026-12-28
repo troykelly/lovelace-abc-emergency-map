@@ -768,7 +768,7 @@ export class ABCEmergencyMapCardEditor extends LitElement {
 
           ${this._renderOptionalSlider(
             this._t("Marker Minimum Zoom", "Zoom minimal des repères"),
-            this._t("Only show markers when zoomed in", "Masquer les repères en dessous de ce niveau de zoom"),
+            this._t("Only show markers when zoomed in (0 = always visible)", "Masquer les repères en dessous de ce niveau de zoom (0\u00a0=\u00a0toujours visibles)"),
             "marker_min_zoom",
             this._config.marker_min_zoom,
             0,
@@ -1088,7 +1088,7 @@ export class ABCEmergencyMapCardEditor extends LitElement {
         <div class="slider-header">
           <div>
             <span class="slider-label">${label}</span>
-            <div class="toggle-description" id="${configKey}-help">${description}</div>
+            <div class="toggle-description"><span id="${configKey}-help">${description.split(" (")[0]}</span>${description.slice(description.split(" (")[0].length)}</div>
           </div>
           <span class="slider-value">${displayText}</span>
         </div>

@@ -212,6 +212,15 @@ export function clearControlColumn(map: ClearanceMap, popup: ClearancePopup, { m
   }
   dy = wholePixels(Math.max(topFloor - popupRect.top, Math.min(dy, lowest - popupRect.bottom)));
 
+  // Keep a keyboard opener's painted focus ring in view when the popup's
+  // preferred below-control position would otherwise pan it off the map.
+  const active = (container.getRootNode?.() as Document | ShadowRoot | undefined)?.activeElement;
+  if (active?.classList.contains("entity-marker") && container.contains(active) && active.matches(":focus-visible")) {
+    const pin = active.getBoundingClientRect();
+    const limit = Math.floor(mapRect.bottom - 12 - pin.bottom);
+    if (limit < dy && popupRect.top + limit >= topFloor) dy = limit;
+  }
+
   // panBy moves the view, so content moves the opposite way.
   if (dx !== 0 || dy !== 0) map.panBy([0 - dx, 0 - dy], { animate: false });
 }
