@@ -431,6 +431,7 @@ export class AreaLevels {
       );
     }
     this.overlay.dataset.layoutMs = String(performance.now() - began);
+    map.dispatchEvent(new Event("abc-area-level-layout"));
     if (this.list) this.list.scrollTop = scroll;
     if (focusId) {
       const selector = `[data-area-level="${CSS.escape(focusId)}"]`;

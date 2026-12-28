@@ -173,6 +173,17 @@ export class MarkerGrouping {
     return !!this._view;
   }
 
+  public changeTarget(id: string): { anchor: HTMLElement; opener: HTMLElement } | undefined {
+    const place = this._places.find((p) => p.items.some((item) => item.id === id));
+    if (!place) return;
+    const cluster = this._clusters.find((c) => c.keys.includes(place.key));
+    const opener = cluster && this._targets.get(cluster.keys.join("|"))?.button;
+    if (!opener) return;
+    const anchor = Array.from(opener.children).find((el): el is HTMLElement =>
+      el instanceof HTMLElement && el.dataset.glyph === place.key);
+    return anchor ? { anchor, opener } : undefined;
+  }
+
   public setMarkersVisible(visible: boolean): void {
     if (this._markersVisible === visible) return;
     this._markersVisible = visible;

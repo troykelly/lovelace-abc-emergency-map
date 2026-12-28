@@ -1891,3 +1891,155 @@ describe("browser contract: reduced motion (#348)", () => {
     }
   });
 });
+
+describe("static incident changes (#363)", () => {
+  it("redraws and marks fallback geometry when preferred geojson is malformed", async () => {
+    const id = "geo_location.polygon";
+    const shape = (east: number) => ({ type: "Polygon", coordinates: [[[150.28, -33.69], [east, -33.69], [east, -33.73], [150.28, -33.73], [150.28, -33.69]]] });
+    const fixture = (east: number) => ({ [id]: entityState(id, "Fallback area", -33.71, 150.305, { geojson: {}, geometry: shape(east) }) });
+    const { page } = await openCard({ type: "custom:abc-emergency-map-card", tile_provider: "none", entities: [id],
+      animations_enabled: false, geometry_transitions: false, animation_duration: 4000, auto_fit: false, default_zoom: 11,
+    }, 1, { width: 800, height: 650 }, fixture(150.33));
+    try {
+      const read = () => page.evaluate(() => {
+        const root = document.querySelector("abc-emergency-map-card")!.shadowRoot!;
+        return { path: root.querySelector("path.leaflet-interactive")?.getAttribute("d"), pin: !!root.querySelector(".entity-marker"),
+          status: root.querySelector('.incident-change-chip[data-change="updated"]')?.textContent };
+      });
+      await page.evaluate(() => {
+        const card = document.querySelector("abc-emergency-map-card") as unknown as {
+          _map: { setView(c: number[], zoom: number, options: object): void };
+        };
+        card._map.setView([-33.71, 150.305], 11, { animate: false });
+      });
+      const before = await read();
+      expect(before.path).toMatch(/^M/);
+      expect(before.pin).toBe(false);
+      await page.evaluate((states) => {
+        const card = document.querySelector("abc-emergency-map-card") as unknown as {
+          hass: { states: Record<string, unknown> }; _updateMapData(): void;
+        };
+        card.hass = { ...card.hass, states };
+        card._updateMapData();
+      }, fixture(150.39));
+      await page.waitForFunction(() => !!document.querySelector("abc-emergency-map-card")!.shadowRoot!
+        .querySelector('.incident-change-chip[data-change="updated"]'));
+      const after = await read();
+      expect(after.path).toMatch(/^M/);
+      expect(after.path).not.toBe(before.path);
+      expect(after).toMatchObject({ pin: false, status: "↻ Updated" });
+    } finally { await page.close(); }
+  });
+
+  it("marks visible multipolygon islands and clipped areas after popup-only updates", async () => {
+    const ids = ["geo_location.islands", "geo_location.clipped"];
+    const { page } = await openCard({ type: "custom:abc-emergency-map-card", tile_provider: "none",
+      animations_enabled: false, animation_duration: 4000, entities: ["geo_location.fire_a", ...ids], default_zoom: 11, auto_fit: false,
+    }, 1, { width: 800, height: 650 }, { "geo_location.fire_a": STATES["geo_location.fire_a"] });
+    try {
+      await page.evaluate((ids) => {
+        const card = document.querySelector("abc-emergency-map-card") as unknown as {
+          hass: { states: Record<string, { attributes: Record<string, unknown> }> }; _updateMapData: () => void;
+          _map: { getSize(): { x: number; y: number }; containerPointToLatLng(p: number[]): { lat: number; lng: number } };
+        };
+        const map = card._map;
+        const { x, y } = map.getSize();
+        const rect = (cx: number, cy: number, w: number, h: number) => [[-1, -1], [1, -1], [1, 1], [-1, 1], [-1, -1]].map(([dx, dy]) => {
+          const p = map.containerPointToLatLng([cx + dx * w / 2, cy + dy * h / 2]);
+          return [p.lng, p.lat];
+        });
+        const shapes = [
+          { type: "MultiPolygon", coordinates: [[rect(x / 2 - 140, y / 3, 110, 90)], [rect(x / 2 + 140, y / 3, 110, 90)]] },
+          { type: "Polygon", coordinates: [rect(-100, y * 0.72, 600, 90)] },
+        ];
+        const update = (edited: boolean) => {
+          const source = card.hass.states["geo_location.fire_a"];
+          const states = { "geo_location.fire_a": source, ...Object.fromEntries(ids.map((id, index) => [id, {
+            ...source, entity_id: id, attributes: { ...source.attributes, friendly_name: id, geojson: shapes[index],
+              ...(edited ? index ? { agency: "Changed" } : { external_link: "https://example.org/change" } : {}),
+            },
+          }])) };
+          card.hass = { ...card.hass, states };
+          card._updateMapData();
+        };
+        update(false);
+        update(true);
+      }, ids);
+      await page.waitForFunction(() => document.querySelector("abc-emergency-map-card")!.shadowRoot!
+        .querySelectorAll('.incident-change-chip[data-change="updated"]').length === 2, { timeout: 5000 });
+      expect(await page.evaluate(() => {
+        const root = document.querySelector("abc-emergency-map-card")!.shadowRoot!;
+        const view = root.querySelector(".map-container")!.getBoundingClientRect();
+        return [...root.querySelectorAll(".incident-change-chip")].map((el) => {
+          const r = el.getBoundingClientRect();
+          const dx = (r.left + r.right) / 2 - view.left;
+          const dy = (r.top + r.bottom) / 2 - view.top;
+          return dy < view.height / 2 ? Math.abs(Math.abs(dx - view.width / 2) - 140) < 55 : dx > 0 && dx < 200;
+        });
+      })).toEqual([true, true]);
+    } finally { await page.close(); }
+  });
+
+  it.each([false, true])("shows localized point and area changes, reduced-motion setting: %s", async (reduce) => {
+    const id = "geo_location.new_area";
+    const polygon = (lng: number) => ({ type: "Polygon", coordinates: [[[lng - 0.045, -33.48], [lng + 0.045, -33.48],
+      [lng + 0.045, -33.57], [lng - 0.045, -33.57], [lng - 0.045, -33.48]]] });
+    const before = {
+      "geo_location.fire_a": entityState("geo_location.fire_a", "Fire A", -33.45, 150.5),
+      "geo_location.polygon": entityState("geo_location.polygon", "Old area", -33.525, 150.38, { geojson: polygon(150.38) }),
+    };
+    const after = {
+      "geo_location.fire_a": entityState("geo_location.fire_a", "Fire A", -33.45, 150.5, { alert_text: "Changed point" }),
+      "geo_location.polygon": entityState("geo_location.polygon", "Old area", -33.525, 150.38, { geojson: polygon(150.38), alert_text: "Changed area" }),
+      [id]: entityState(id, "New area", -33.525, 150.61, { geojson: polygon(150.61) }),
+      "geo_location.new_pin": entityState("geo_location.new_pin", "New pin", -33.60, 150.5),
+    };
+    const { page, external } = await openCard({ type: "custom:abc-emergency-map-card", tile_provider: "none",
+      animations_enabled: reduce, animation_duration: 1500, entities: Object.keys(after), default_zoom: 11, auto_fit: false,
+    }, 2, { width: 800, height: 650 }, before,
+    (p) => p.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: reduce ? "reduce" : "no-preference" }]), reduce ? "fr" : "en");
+    try {
+      const marks = () => page.evaluate(() => {
+        const root = document.querySelector("abc-emergency-map-card")!.shadowRoot!;
+        return [...root.querySelectorAll(".incident-change-chip")].map((el) => el.textContent);
+      });
+      expect(await marks()).toEqual([]);
+      await page.evaluate((states: Record<string, unknown>) => {
+        const card = document.querySelector("abc-emergency-map-card") as unknown as {
+          hass: { states: Record<string, unknown> }; _updateMapData: () => void;
+          _map: { setView: (point: number[], zoom: number, options: object) => void };
+        };
+        card._map.setView([-33.525, 150.5], 11, { animate: false });
+        card.hass = { ...card.hass, states };
+        card._updateMapData();
+      }, after);
+      await page.waitForFunction(() => document.querySelector("abc-emergency-map-card")!.shadowRoot!
+        .querySelectorAll(".incident-change-chip").length === 4, { timeout: 4000 });
+      expect((await marks()).sort()).toEqual((reduce
+        ? ["+ Nouveau", "+ Nouveau", "↻ Mis à jour", "↻ Mis à jour"]
+        : ["+ New", "+ New", "↻ Updated", "↻ Updated"]).sort());
+      expect(await page.evaluate(() => {
+        const root = document.querySelector("abc-emergency-map-card")!.shadowRoot!;
+        return [...root.querySelectorAll<HTMLElement>(".entity-marker, .incident-keyboard-opener")].map((el) => ({
+          status: root.getElementById(el.getAttribute("aria-describedby") ?? "")?.textContent,
+          symbol: el.classList.contains("entity-marker") && !!el.querySelector("svg"), tabIndex: el.tabIndex,
+        }));
+      })).toEqual(expect.arrayContaining([
+        { status: `New area: ${reduce ? "Nouveau" : "New"}`, symbol: false, tabIndex: 0 },
+        { status: `Old area: ${reduce ? "Mis à jour" : "Updated"}`, symbol: false, tabIndex: 0 },
+        { status: `Fire A: ${reduce ? "Mis à jour" : "Updated"}`, symbol: true, tabIndex: 0 },
+        { status: `New pin: ${reduce ? "Nouveau" : "New"}`, symbol: true, tabIndex: 0 },
+      ]));
+      await page.evaluate(() => document.querySelector("abc-emergency-map-card")!.shadowRoot!
+        .querySelector<HTMLElement>(".incident-keyboard-opener")!.focus());
+      await page.keyboard.press("Enter");
+      await page.waitForFunction(() => !!document.querySelector("abc-emergency-map-card")!.shadowRoot!.querySelector(".leaflet-popup"));
+      await page.waitForFunction(() => !document.querySelector("abc-emergency-map-card")!.shadowRoot!
+        .querySelector(".incident-change-overlay > *"), { timeout: 4000 });
+      expect(await marks()).toEqual([]);
+      expect(external).toEqual([]);
+    } finally {
+      await page.close();
+    }
+  });
+});

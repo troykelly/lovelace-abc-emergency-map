@@ -256,7 +256,10 @@ function isValidPolygonCoordinates(polygon: unknown): boolean {
  * @param geojson - Untrusted geometry value from entity attributes
  * @returns True only for a structurally valid Polygon or MultiPolygon
  */
-export function isRenderablePolygon(geojson: unknown): boolean {
+export type RenderablePolygon = { type: "Polygon"; coordinates: number[][][] } |
+  { type: "MultiPolygon"; coordinates: number[][][][] };
+
+export function isRenderablePolygon(geojson: unknown): geojson is RenderablePolygon {
   if (!geojson || typeof geojson !== "object") return false;
   const geo = geojson as { type?: unknown; coordinates?: unknown };
   if (geo.type === "Polygon") {
@@ -270,6 +273,12 @@ export function isRenderablePolygon(geojson: unknown): boolean {
     );
   }
   return false;
+}
+
+/** Prefer valid geojson; a malformed preferred attribute must not mask a valid fallback. */
+export function effectivePolygon(attributes: Record<string, unknown>): RenderablePolygon | undefined {
+  const { geojson, geometry } = attributes;
+  return isRenderablePolygon(geojson) ? geojson : isRenderablePolygon(geometry) ? geometry : undefined;
 }
 
 /**
