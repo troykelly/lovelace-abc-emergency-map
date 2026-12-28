@@ -5,6 +5,7 @@
  * with Australian Warning System colors.
  */
 
+import { AreaLevels } from "./area-levels";
 import { leaflet } from "./card-leaflet";
 import type { HomeAssistant } from "custom-card-helpers";
 import type { HassEntity } from "home-assistant-js-websocket";
@@ -265,6 +266,7 @@ function getSeverityOrder(alertLevel: string): number {
  */
 export class IncidentPolygonManager {
   private _map: LeafletMap;
+  private _areaLevels: AreaLevels;
   private _config: ABCEmergencyMapCardConfig;
   private _hass?: HomeAssistant;
   private _layers: Map<string, LeafletGeoJSON> = new Map();
@@ -299,6 +301,10 @@ export class IncidentPolygonManager {
 
   constructor(map: LeafletMap, config: ABCEmergencyMapCardConfig) {
     this._map = map;
+    this._areaLevels = new AreaLevels(map, id => {
+      if (this.onPick) this.onPick(id);
+      else this.openPolygonPopup(id);
+    });
     this._config = config;
   }
 
@@ -381,6 +387,7 @@ export class IncidentPolygonManager {
       el.addEventListener("focus", () => this.onOpenerFocus?.(id));
       el.addEventListener("blur", () => this.onOpenerFocus?.(undefined));
       const activate = () => {
+        this.selectAreaLevel(id);
         if (this.onPick) return this.onPick(id);
         const open = () => { this.openPolygonPopup(id); };
         if (this.onKeyboardOpen) this.onKeyboardOpen(() => this._openers.get(id)?.marker.getElement(), open);
@@ -622,6 +629,7 @@ export class IncidentPolygonManager {
       } catch (error) {
         console.error("ABC Emergency Map: Error animating GeoJSON layer:", error);
         this._removeIncidentPolygon(entityId);
+        this._syncAreaLevels();
         return;
       }
 
@@ -634,6 +642,7 @@ export class IncidentPolygonManager {
         this._activeTransitions.delete(entityId);
         // Store final geometry
         this._previousGeometries.set(entityId, toGeometry);
+        this._syncAreaLevels();
       }
     };
 
@@ -670,6 +679,15 @@ export class IncidentPolygonManager {
   public updatePolygonsForEntities(hass: HomeAssistant, entityIds: string[]): void {
     this._updatePolygons(hass, entityIds);
     this._syncOpeners();
+    this._syncAreaLevels();
+  }
+
+  private _syncAreaLevels(): void {
+    this._areaLevels.update([...this._layers].flatMap(([id, layer]) => {
+      const geometry = this._previousGeometries.get(id);
+      const incident = this._incidents.get(id);
+      return geometry && incident ? [{id, title: incident.headline, level: incident.alert_level, geometry, layer}] : [];
+    }), french(this._hass?.locale));
   }
 
   private _updatePolygons(hass: HomeAssistant, entityIds: string[]): void {
@@ -952,6 +970,7 @@ export class IncidentPolygonManager {
    * text uses textContent, and the link is set only when its URL is allowed (#127).
    */
   private _bindPopup(layer: Layer, incident: EmergencyIncident): void {
+    layer.on?.("click", () => this.selectAreaLevel(incident.id));
     if (this.onPick) {
       this._sourceIds.set(layer, incident.id);
       (layer as Layer & { on?: (ev: string, fn: (e: { latlng: LatLng }) => void) => unknown }).on?.("click", (e) => this.onPick?.(incident.id, e.latlng));
@@ -1118,9 +1137,14 @@ export class IncidentPolygonManager {
    * Opens the popup of an incident's drawn polygon (#122). Returns false when no
    * polygon is drawn for the entity.
    */
+  public selectAreaLevel(id?: string): void {
+    this._areaLevels.select(id);
+  }
+
   public openPolygonPopup(entityId: string): boolean {
     const layer = this._layers.get(entityId);
     if (!layer) return false;
+    this.selectAreaLevel(entityId);
     let opened = false;
     (layer as unknown as SubLayerHost).eachLayer?.((sub) => {
       sub.openPopup?.();
@@ -1148,6 +1172,7 @@ export class IncidentPolygonManager {
    * Removes all incident layers from the map.
    */
   public clear(): void {
+    this._areaLevels.clear();
     // Cancel any active geometry transitions
     for (const frameId of this._activeTransitions.values()) {
       cancelAnimationFrame(frameId);
@@ -1171,5 +1196,6 @@ export class IncidentPolygonManager {
    */
   public destroy(): void {
     this.clear();
+    this._areaLevels.destroy();
   }
 }

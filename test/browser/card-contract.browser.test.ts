@@ -1208,6 +1208,76 @@ describe("browser contract: warnings stay clear of the controls (#336)", () => {
   });
 });
 
+describe("browser contract: drawn warning area symbols (#362)", () => {
+  it("selects the exact overlapping area, recovers a hidden glyph and respects map controls and forced colors", async () => {
+    const scale = 256 * 2 ** 10;
+    const point = (x: number, y: number) => [150 + x * 360 / scale,
+      Math.atan(Math.sinh(Math.asinh(Math.tan(-33 * Math.PI / 180)) - y * 2 * Math.PI / scale)) * 180 / Math.PI];
+    const area = (name: string, level: string, x: number, y: number, size: number) => {
+      const id = `geo_location.${name}`;
+      return entityState(id, name, -33, 150, { alert_level: level, geojson: { type: "Polygon", coordinates: [[
+        point(x,y), point(x+size,y), point(x+size,y+size), point(x,y+size), point(x,y),
+      ]] } });
+    };
+    const entities = [area("cedar", "extreme", -110, -95, 145), area("lake", "severe", 10, -40, 105),
+      ...Array.from({length: 50}, (_,i) => area(`inner_${i}`, "minor", 0, 0, 9))];
+    const states = Object.fromEntries(entities.map(entity => [entity.entity_id, entity]));
+    const {page, external} = await openCard({ type: "custom:abc-emergency-map-card", entities: Object.keys(states),
+      tile_provider: "none", auto_fit: false, default_zoom: 10, fit_excluded_event_types: ["rain"],
+    }, entities.length, {width:390,height:800,hasTouch:true}, states);
+    try {
+      const map = async (zoom: number, lat = -33) => page.evaluate(({zoom,lat}) => {
+        const host = document.querySelector("abc-emergency-map-card") as unknown as { _map: {setView(center:number[],zoom:number, options:object):void} };
+        host._map.setView([lat,150],zoom,{animate:false});
+      }, {zoom,lat});
+      await map(10);
+      const root = "abc-emergency-map-card >>> ";
+      const read = () => page.evaluate(() => {
+        const root = document.querySelector("abc-emergency-map-card")!.shadowRoot!;
+        return { hidden: root.querySelector<HTMLButtonElement>(".area-level-row[data-area-level*='inner_']")?.dataset.areaLevel,
+          badges: root.querySelectorAll(".area-level-badge").length,
+          selected: root.querySelector<HTMLButtonElement>(".area-level-badge[aria-pressed=true]")?.dataset.areaLevel,
+          outlines: root.querySelectorAll(".area-level-selected").length,
+          clearance: Array.from(root.querySelectorAll(".area-level-badge"), b => {
+            const r = b.getBoundingClientRect();
+            return Array.from(root.querySelectorAll(".leaflet-control")).every(c => {
+              const k = c.getBoundingClientRect();
+              return r.right <= k.left || r.left >= k.right || r.bottom <= k.top || r.top >= k.bottom || k.width === 0 || k.height === 0;
+            });
+          }).every(Boolean),
+        };
+      });
+      await page.waitForSelector(root + ".area-level-row");
+      const before = await read();
+      expect(before.clearance).toBe(true);
+      expect(before.badges).toBeLessThan(entities.length);
+      expect(before.hidden).toBeTruthy();
+      await page.tap(root + '.area-level-badge[data-area-level="geo_location.cedar"]');
+      await page.waitForSelector(root + '.area-level-badge[data-area-level="geo_location.cedar"][aria-pressed=true]');
+      expect((await read()).outlines).toBe(1);
+      await page.waitForSelector(root + ".leaflet-popup-close-button");
+      await page.click(root + ".leaflet-popup-close-button");
+      await new Promise(resolve => setTimeout(resolve, 600));
+      await map(10);
+      const hidden = before.hidden!;
+      await page.waitForFunction(() => !document.querySelector("abc-emergency-map-card")!.shadowRoot!.querySelector(".leaflet-popup"));
+      await page.focus(root + `.area-level-row[data-area-level="${hidden}"]`);
+      await page.keyboard.press("Enter");
+      await page.waitForSelector(root + `.area-level-badge[data-area-level="${hidden}"][aria-pressed=true]`);
+      expect(await read()).toMatchObject({ selected:hidden, outlines:1, clearance:true });
+      await (await page.createCDPSession()).send("Emulation.setEmulatedMedia", {features:[{name:"forced-colors",value:"active"}]});
+      expect(await page.evaluate(() => matchMedia("(forced-colors: active)").matches)).toBe(true);
+      await map(11);
+      await page.waitForSelector(root + `.area-level-badge[data-area-level="${hidden}"]`);
+      await map(11, -36);
+      await page.waitForFunction(() => !document.querySelector("abc-emergency-map-card")!.shadowRoot!.querySelector(".area-level-badge"));
+      await map(10);
+      await page.waitForSelector(root + `.area-level-badge[data-area-level="${hidden}"][aria-pressed=true]`);
+      expect(external).toEqual([]);
+    } finally { await page.close(); }
+  });
+});
+
 describe("browser contract: a fit never hides an incident (#336)", () => {
   /** Four Advice incidents on one line, 230px wide at zoom 10: no room beside Fit all at 360px. */
   const ROW = Object.fromEntries([-0.5, -0.25, 0.25, 0.5].map((x, index) => {

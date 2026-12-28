@@ -10,6 +10,7 @@ import { LitElement, html, PropertyValues, TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import type { HomeAssistant } from "custom-card-helpers";
 import type { EntitySuggestionHass } from "./entity-suggestion";
+import { areaLevelStyles } from "./area-level-styles";
 import { styles } from "./styles";
 import { getEntitySuggestion } from "./entity-suggestion";
 import { describeSourceHealth, localizedSourceHealth, sourceStatusIcon } from "./source-health";
@@ -193,7 +194,7 @@ export class ABCEmergencyMapCard extends LitElement {
   private _stateEventSubscription = new StateEventSubscription();
   private _stateEventConnection?: HomeAssistant["connection"];
 
-  static styles = styles;
+  static styles = [styles, areaLevelStyles];
 
   /**
    * Sets the card configuration.
@@ -341,6 +342,7 @@ export class ABCEmergencyMapCard extends LitElement {
             : ""}
           ${this._renderBadge()}
         </div>
+        <div class="area-level-recovery"></div>
         ${this._loadingState === "error" ? "" : renderLevelLegend(this._config, this.hass?.locale, (e) => this._holdMapHeight(e), (e) => this._afterLegendToggle(e))}
         ${this._config.group_markers
           ? html`<div class="group-rail group-rail-bottom" role="group" aria-label=${cardText(CARD_STRINGS.map.peopleDevices, this.hass?.locale)}></div>
@@ -411,6 +413,7 @@ export class ABCEmergencyMapCard extends LitElement {
    * into view first, so the popup anchor is on screen.
    */
   private _selectIncident(id: string): void {
+    this._incidentManager?.selectAreaLevel(id);
     if (this._grouping) {
       // Grouped mode shows details under the map and never moves the camera (#134).
       this._grouping.openItem(id, () => this.shadowRoot?.querySelector<HTMLElement>(`[data-incident-id="${CSS.escape(id)}"]`) ?? undefined);
