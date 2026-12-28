@@ -271,6 +271,7 @@ export function panOnMarkerFocus(map: FocusMap, marker: FocusMarker): void {
     map.panInside?.(latlng as never, {
       paddingTopLeft: [anchor[0] + focusGutter, anchor[1] + focusGutter],
       paddingBottomRight: [size[0] - anchor[0] + focusGutter, size[1] - anchor[1] + focusGutter + footer],
+      animate: false,
     });
     revealAfterFocus(map);
   });
