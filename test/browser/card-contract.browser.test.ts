@@ -1911,11 +1911,12 @@ describe("editor preview close during animated zoom (#360)", () => {
         style.textContent = ".leaflet-zoom-animated { transition: none !important; }";
         card.shadowRoot!.append(style);
         let release: (() => void) | undefined;
-        const timer = window.setTimeout;
+        const browserWindow: Window = window;
+        const timer = browserWindow.setTimeout;
         const queued = new Promise<boolean>((resolve) => {
           const deadline = timer(() => resolve(false), 2000);
           map.once("zoomanim", () => {
-            window.setTimeout = (handler: TimerHandler, delay?: number, ...args: unknown[]) => {
+            browserWindow.setTimeout = (handler: TimerHandler, delay?: number, ...args: unknown[]) => {
               if (delay !== 250 || typeof handler !== "function") return timer(handler, delay, ...args);
               return timer(() => {
                 release = () => timer(handler, 0, ...args);
@@ -1923,7 +1924,7 @@ describe("editor preview close during animated zoom (#360)", () => {
                 resolve(true);
               }, 0);
             };
-            queueMicrotask(() => { window.setTimeout = timer; });
+            queueMicrotask(() => { browserWindow.setTimeout = timer; });
           });
         });
         const zoom = map.getZoom() + 1;
