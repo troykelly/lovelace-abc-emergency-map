@@ -413,7 +413,6 @@ export class ABCEmergencyMapCard extends LitElement {
    * into view first, so the popup anchor is on screen.
    */
   private _selectIncident(id: string): void {
-    this._incidentManager?.selectAreaLevel(id);
     if (this._grouping) {
       // Grouped mode shows details under the map and never moves the camera (#134).
       this._grouping.openItem(id, () => this.shadowRoot?.querySelector<HTMLElement>(`[data-incident-id="${CSS.escape(id)}"]`) ?? undefined);
@@ -451,6 +450,7 @@ export class ABCEmergencyMapCard extends LitElement {
       this._grouping = new MarkerGrouping({
         map: this._map,
         root,
+        onActiveItem: id => this._incidentManager?.selectAreaLevel(id),
         geometry: (id) => this._incidentManager?.geometryFor(id),
         polygonOpener: (id) => this._incidentManager?.openerElement(id),
         announce: (message) => this._announceChange(message),
@@ -1170,6 +1170,17 @@ export class ABCEmergencyMapCard extends LitElement {
 
       // Initialize incident polygon manager for ABC Emergency
       this._incidentManager = new IncidentPolygonManager(this._map, this._config!);
+      this._incidentManager.onAreaActivate = (id, opener, toggle) => {
+        if (this._grouping) {
+          if (toggle) this._grouping.close();
+          else this._grouping.openItem(id, opener);
+        } else if (toggle) {
+          this._map?.closePopup();
+          opener()?.focus({preventScroll: true});
+        } else {
+          this._openFrom(undefined, opener, () => this._incidentManager?.openPolygonPopup(id) ?? false);
+        }
+      };
       this._incidentManager.onKeyboardOpen = (opener, open) => this._openFrom(undefined, opener, open);
 
       this._bindPopupLifecycle();

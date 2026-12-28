@@ -66,6 +66,42 @@ function contains(area: Projected, p: Point): boolean {
   );
 }
 
+/** Inclusive line clipping against a rectangular viewport. */
+function segmentMeetsBox(a: Point, b: Point, box: Box): boolean {
+  let start = 0,
+    end = 1;
+  for (const [p, d, low, high] of [
+    [a.x, b.x - a.x, box.left, box.right],
+    [a.y, b.y - a.y, box.top, box.bottom],
+  ] as const) {
+    if (d === 0) {
+      if (p < low || p > high) return false;
+      continue;
+    }
+    const u = (low - p) / d,
+      v = (high - p) / d;
+    start = Math.max(start, Math.min(u, v));
+    end = Math.min(end, Math.max(u, v));
+    if (start > end) return false;
+  }
+  return true;
+}
+
+export function areaMeetsViewport(polygons: Polygon[], viewport: Box): boolean {
+  const corner = { x: viewport.left, y: viewport.top };
+  return polygons.some(
+    ([shell, ...holes]) =>
+      !!shell &&
+      ((ringContains(shell, corner) &&
+        !holes.some((hole) => ringContains(hole, corner))) ||
+        [shell, ...holes].some((ring) =>
+          ring.some((point, i) =>
+            segmentMeetsBox(point, ring[(i + 1) % ring.length]!, viewport),
+          ),
+        )),
+  );
+}
+
 function project(area: LevelArea, map: LeafletMap): Projected | undefined {
   const geometry = area.geometry;
   if (geometry.type !== "Polygon" && geometry.type !== "MultiPolygon") return;
@@ -116,8 +152,19 @@ export class AreaLevels {
   private overlay?: HTMLDivElement;
   private list?: HTMLElement;
   private suspended = false;
+  private pendingFocus?: { id: string; list: boolean };
+  private captureFocus(): { id: string; list: boolean } | undefined {
+    const active = (
+      this.map.getContainer?.()?.getRootNode?.() as
+        Document | ShadowRoot | undefined
+    )?.activeElement as HTMLElement | null;
+    return active?.dataset.areaLevel
+      ? { id: active.dataset.areaLevel, list: !!this.list?.contains(active) }
+      : undefined;
+  }
   private renderSoon = () => this.schedule();
   private start = () => {
+    this.pendingFocus ??= this.captureFocus();
     this.suspended = true;
     if (this.overlay) this.overlay.style.visibility = "hidden";
   };
@@ -127,7 +174,11 @@ export class AreaLevels {
   };
   constructor(
     private map: LeafletMap,
-    private activate: (id: string) => void,
+    private activate: (
+      id: string,
+      opener: () => HTMLElement | undefined,
+      toggle: boolean,
+    ) => void,
   ) {
     map.on?.("movestart zoomstart", this.start);
     map.on?.("moveend zoomend", this.end);
@@ -158,7 +209,8 @@ export class AreaLevels {
   }
 
   public select(id?: string): void {
-    if (id && !this.areas.some((area) => area.id === id)) return;
+    if (id && !this.areas.some((area) => area.id === id)) id = undefined;
+    if (this.selected === id) return;
     this.selected = id;
     this.schedule();
   }
@@ -193,6 +245,7 @@ export class AreaLevels {
       return;
     }
     if (this.suspended) return;
+    const began = performance.now();
     this.overlay ??= document.createElement("div");
     this.overlay.className = "area-level-overlay";
     this.overlay.style.visibility = "";
@@ -203,11 +256,11 @@ export class AreaLevels {
             ".area-level-recovery",
           ) ?? undefined)
         : undefined;
-    const oldFocus = (map.getRootNode() as Document | ShadowRoot)
-      .activeElement as HTMLElement | null;
-    const focusId = oldFocus?.dataset.areaLevel;
+    const focus = this.captureFocus() ?? this.pendingFocus;
+    this.pendingFocus = undefined;
+    const focusId = focus?.id;
     const scroll = this.list?.scrollTop ?? 0;
-    const focusList = !!oldFocus && this.list?.contains(oldFocus);
+    const focusList = focus?.list;
     const { width, height, left, top } = map.getBoundingClientRect();
     const viewport = { left: 0, top: 0, right: width, bottom: height };
     const obstacles = Array.from(
@@ -232,7 +285,10 @@ export class AreaLevels {
     const items = this.areas
       .map((area) => project(area, this.map))
       .filter(
-        (area): area is Projected => !!area && intersects(area.box, viewport),
+        (area): area is Projected =>
+          !!area &&
+          intersects(area.box, viewport) &&
+          areaMeetsViewport(area.polygons, viewport),
       );
     // Local queries normally examine only neighboring features. A large area
     // occupies several cells, but insertion is limited to visible map cells.
@@ -374,14 +430,27 @@ export class AreaLevels {
           : []),
       );
     }
+    this.overlay.dataset.layoutMs = String(performance.now() - began);
     if (this.list) this.list.scrollTop = scroll;
     if (focusId) {
-      const root = focusList ? this.list : this.overlay;
-      root
-        ?.querySelector<HTMLElement>(
-          `[data-area-level="${CSS.escape(focusId)}"]`,
-        )
-        ?.focus({ preventScroll: true });
+      const selector = `[data-area-level="${CSS.escape(focusId)}"]`;
+      const target =
+        (focusList ? this.list : this.overlay)?.querySelector<HTMLElement>(
+          selector,
+        ) ??
+        (focusList ? this.overlay : this.list)?.querySelector<HTMLElement>(
+          selector,
+        ) ??
+        map;
+      target.focus({ preventScroll: true });
+      if (this.list?.contains(target)) {
+        const row = target.getBoundingClientRect(),
+          viewport = this.list.getBoundingClientRect();
+        if (row.top < viewport.top)
+          this.list.scrollTop += row.top - viewport.top;
+        else if (row.bottom > viewport.bottom)
+          this.list.scrollTop += row.bottom - viewport.bottom;
+      }
     }
   }
 
@@ -398,8 +467,16 @@ export class AreaLevels {
     if (list) button.append(document.createTextNode(name));
     button.addEventListener("click", (event) => {
       event.stopPropagation();
-      this.select(this.selected === area.id ? undefined : area.id);
-      if (!list && this.selected) this.activate(area.id);
+      const selector = `[data-area-level="${CSS.escape(area.id)}"]`;
+      const opener = () =>
+        (list ? this.list : this.overlay)?.querySelector<HTMLElement>(
+          selector,
+        ) ??
+        (list ? this.overlay : this.list)?.querySelector<HTMLElement>(
+          selector,
+        ) ??
+        this.map.getContainer();
+      this.activate(area.id, opener, this.selected === area.id);
     });
     for (const type of ["pointerdown", "mousedown", "touchstart", "dblclick"])
       button.addEventListener(type, (event) => event.stopPropagation());
@@ -408,6 +485,7 @@ export class AreaLevels {
 
   public clear(): void {
     this.areas = [];
+    this.pendingFocus = undefined;
     this.selected = undefined;
     if (this.frame) window.cancelAnimationFrame(this.frame);
     this.frame = 0;

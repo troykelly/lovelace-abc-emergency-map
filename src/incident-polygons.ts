@@ -299,12 +299,11 @@ export class IncidentPolygonManager {
   /** Reports keyboard focus on a warning's opener (#134). */
   public onOpenerFocus?: (id: string | undefined) => void;
 
+  public onAreaActivate?: (id: string, opener: () => HTMLElement | undefined, toggle: boolean) => void;
+
   constructor(map: LeafletMap, config: ABCEmergencyMapCardConfig) {
     this._map = map;
-    this._areaLevels = new AreaLevels(map, id => {
-      if (this.onPick) this.onPick(id);
-      else this.openPolygonPopup(id);
-    });
+    this._areaLevels = new AreaLevels(map, (id, opener, toggle) => this.onAreaActivate?.(id, opener, toggle));
     this._config = config;
   }
 
@@ -387,7 +386,6 @@ export class IncidentPolygonManager {
       el.addEventListener("focus", () => this.onOpenerFocus?.(id));
       el.addEventListener("blur", () => this.onOpenerFocus?.(undefined));
       const activate = () => {
-        this.selectAreaLevel(id);
         if (this.onPick) return this.onPick(id);
         const open = () => { this.openPolygonPopup(id); };
         if (this.onKeyboardOpen) this.onKeyboardOpen(() => this._openers.get(id)?.marker.getElement(), open);
@@ -970,7 +968,6 @@ export class IncidentPolygonManager {
    * text uses textContent, and the link is set only when its URL is allowed (#127).
    */
   private _bindPopup(layer: Layer, incident: EmergencyIncident): void {
-    layer.on?.("click", () => this.selectAreaLevel(incident.id));
     if (this.onPick) {
       this._sourceIds.set(layer, incident.id);
       (layer as Layer & { on?: (ev: string, fn: (e: { latlng: LatLng }) => void) => unknown }).on?.("click", (e) => this.onPick?.(incident.id, e.latlng));
@@ -986,8 +983,8 @@ export class IncidentPolygonManager {
     // measure the popup against the column and pan the map so the popup's left
     // edge clears it (#98 repair r3). The pan goes through the map, not the offset.
     this._sourceIds.set(layer, incident.id);
-    (layer as Layer & { on?: (ev: string, fn: () => void) => unknown }).on?.("popupopen", () => this._setOpenerExpanded(incident.id, true));
-    (layer as Layer & { on?: (ev: string, fn: () => void) => unknown }).on?.("popupclose", () => this._setOpenerExpanded(incident.id, false));
+    (layer as Layer & { on?: (ev: string, fn: () => void) => unknown }).on?.("popupopen", () => { this._setOpenerExpanded(incident.id, true); this.selectAreaLevel(incident.id); });
+    (layer as Layer & { on?: (ev: string, fn: () => void) => unknown }).on?.("popupclose", () => { this._setOpenerExpanded(incident.id, false); this.selectAreaLevel(); });
     (layer as Layer & { on?: (ev: string, fn: (e: { popup: { getElement?: () => HTMLElement | undefined } }) => void) => unknown }).on?.(
       "popupopen",
       (e) => {
@@ -1144,7 +1141,6 @@ export class IncidentPolygonManager {
   public openPolygonPopup(entityId: string): boolean {
     const layer = this._layers.get(entityId);
     if (!layer) return false;
-    this.selectAreaLevel(entityId);
     let opened = false;
     (layer as unknown as SubLayerHost).eachLayer?.((sub) => {
       sub.openPopup?.();
