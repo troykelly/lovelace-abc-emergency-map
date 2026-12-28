@@ -129,7 +129,7 @@ describe("marker focus pan (#129 F2)", () => {
   it("pans a focused marker into view once when no popup is open", () => {
     const panInside = setup(false);
     expect(panInside).toHaveBeenCalledTimes(1);
-    expect(panInside).toHaveBeenCalledWith({ lat: 1, lng: 2 }, { paddingTopLeft: [22, 22], paddingBottomRight: [22, 22] });
+    expect(panInside).toHaveBeenCalledWith({ lat: 1, lng: 2 }, { paddingTopLeft: [30, 30], paddingBottomRight: [30, 30] });
   });
 
   it("does not move the map under an open popup", () => {
