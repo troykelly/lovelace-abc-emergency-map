@@ -1,6 +1,6 @@
 import type { Map as LeafletMap } from "leaflet";
 import type { HassEntity } from "home-assistant-js-websocket";
-import { pointInGeometry } from "./marker-groups";
+import { extractIncidentDetails } from "./incident-popup";
 import { french, type CardLocale } from "./ha-locale";
 import { DEFAULT_ANIMATION_DURATION, type ABCEmergencyMapCardConfig } from "./types";
 
@@ -10,8 +10,9 @@ type Active = { kind: ChangeKind; until: number; name: string };
 /** Use source data, not HA write timestamps, distance, or locale. */
 export function changeSignature(entity: HassEntity): string {
   const a = entity.attributes;
+  const { agency, external_link } = extractIncidentDetails(entity);
   return JSON.stringify([a.updated, a.alert_level, a.alert_text, a.headline, a.event_type, a.status,
-    a.friendly_name, a.geojson ?? a.geometry, a.latitude, a.longitude]);
+    agency, external_link, a.friendly_name, a.geojson ?? a.geometry, a.latitude, a.longitude]);
 }
 
 export class IncidentChangeTracker {
@@ -44,6 +45,54 @@ type Rect = Pick<DOMRect, "left" | "top" | "right" | "bottom">;
 export function clearOf(rect: Rect, occupied: Rect[]): boolean {
   return !occupied.some((o) => rect.right + 3 > o.left && rect.left - 3 < o.right &&
     rect.bottom + 3 > o.top && rect.top - 3 < o.bottom);
+}
+
+/** Scan each visible component separately. Even/odd crossings exclude holes,
+ * including when the viewport clips away the opener and both ring edges.
+ * Never use a truncated ring: on budget exhaustion keep the accessible cue. */
+export function visibleInterior(geometry: unknown, view: Rect, project: (lat: number, lng: number) => { x: number; y: number },
+  fits: (x: number, y: number) => boolean): [number, number] | undefined {
+  type Polygon = number[][][];
+  const g = geometry as { type: "Polygon"; coordinates: Polygon } | { type: "MultiPolygon"; coordinates: Polygon[] };
+  const polygons = g.type === "MultiPolygon" ? g.coordinates : g.type === "Polygon" ? [g.coordinates] : [];
+  let vertices = 8192, attempts = 64;
+  for (const polygon of polygons.slice(0, 32)) {
+    let top = Infinity, bottom = -Infinity;
+    const rings = [];
+    for (const ring of polygon) {
+      vertices -= ring.length + 1;
+      if (vertices < 0) return;
+      const points = ring.map(([lng, lat]) => project(lat, lng));
+      rings.push(points);
+      if (rings.length === 1) for (const p of points) {
+        top = Math.min(top, p.y);
+        bottom = Math.max(bottom, p.y);
+      }
+    }
+    top = Math.max(top, view.top);
+    bottom = Math.min(bottom, view.bottom);
+    if (top >= bottom) continue;
+    for (const fraction of [0.5, 0.25, 0.75, 0.125, 0.875]) {
+      const y = top + fraction * (bottom - top);
+      const crossings: number[] = [];
+      for (const ring of rings) {
+        for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+          const a = ring[j], b = ring[i];
+          if ((a.y > y) !== (b.y > y)) crossings.push(a.x + (y - a.y) * (b.x - a.x) / (b.y - a.y));
+        }
+      }
+      crossings.sort((a, b) => a - b);
+      for (let i = 1; i < crossings.length; i += 2) {
+        const left = Math.max(view.left, crossings[i - 1]), right = Math.min(view.right, crossings[i]);
+        if (left >= right) continue;
+        for (const f of [0.5, 0.25, 0.75]) {
+          const x = left + (right - left) * f;
+          if (fits(x, y)) return [x, y];
+          if (--attempts === 0) return;
+        }
+      }
+    }
+  }
 }
 
 export interface ChangeTarget {
@@ -156,7 +205,7 @@ export class IncidentChangeStatus {
         labels.add(`${change.name}: ${label}`);
         const a = target.anchor.getBoundingClientRect();
         const x = (a.left + a.right) / 2, y = (a.top + a.bottom) / 2;
-        if (x < view.left || x > view.right || y < view.top || y > view.bottom) continue;
+        if (!target.geometry && (x < view.left || x > view.right || y < view.top || y > view.bottom)) continue;
         const chip = document.createElement("span");
         chip.className = "incident-change-chip";
         chip.dataset.change = change.kind;
@@ -167,15 +216,18 @@ export class IncidentChangeStatus {
         const gap = 4;
         const pinPositions = [[a.right - 3, a.top - height - gap], [a.left - width + 3, a.top - height - gap],
           [x - width / 2, a.bottom + gap], [x - width / 2, a.top - height - gap]];
-        const areaPositions = [[0, 0], [-24, -24], [24, -24], [-24, 24], [24, 24], [0, -52], [0, 52], [-52, 0], [52, 0]]
-          .map(([dx, dy]) => [x + dx - width / 2, y + dy - height / 2]);
-        const spot = (target.geometry ? areaPositions : pinPositions).find(([left, top]) => {
+        const fits = (left: number, top: number) => {
           const r = { left, top, right: left + width, bottom: top + height };
-          if (left < view.left + gap || top < view.top + gap || r.right > view.right - gap || r.bottom > view.bottom - gap || !clearOf(r, occupied)) return false;
-          if (!target.geometry) return true;
-          const point = this._map.containerPointToLatLng([left + width / 2 - view.left, top + height / 2 - view.top]);
-          return pointInGeometry(point.lat, point.lng, target.geometry);
-        });
+          return left >= view.left + gap && top >= view.top + gap && r.right <= view.right - gap && r.bottom <= view.bottom - gap && clearOf(r, occupied);
+        };
+        let spot = target.geometry ? undefined : pinPositions.find(([left, top]) => fits(left, top));
+        if (target.geometry) {
+          const interior = visibleInterior(target.geometry, view, (lat, lng) => {
+            const p = this._map.latLngToContainerPoint([lat, lng]);
+            return { x: p.x + view.left, y: p.y + view.top };
+          }, (cx, cy) => fits(cx - width / 2, cy - height / 2));
+          if (interior) spot = [interior[0] - width / 2, interior[1] - height / 2];
+        }
         if (spot) {
           const [left, top] = spot;
           Object.assign(chip.style, { left: `${left - view.left}px`, top: `${top - view.top}px` });

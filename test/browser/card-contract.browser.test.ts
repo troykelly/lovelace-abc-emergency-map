@@ -1754,6 +1754,55 @@ describe("browser contract: reduced motion (#348)", () => {
 });
 
 describe("static incident changes (#363)", () => {
+  it("marks visible multipolygon islands and clipped areas after popup-only updates", async () => {
+    const ids = ["geo_location.islands", "geo_location.clipped"];
+    const { page } = await openCard({ type: "custom:abc-emergency-map-card", tile_provider: "none",
+      animations_enabled: false, animation_duration: 4000, entities: ["geo_location.fire_a", ...ids], default_zoom: 11, auto_fit: false,
+    }, 1, { width: 800, height: 650 }, { "geo_location.fire_a": STATES["geo_location.fire_a"] });
+    try {
+      await page.evaluate((ids) => {
+        const card = document.querySelector("abc-emergency-map-card") as unknown as {
+          hass: { states: Record<string, { attributes: Record<string, unknown> }> }; _updateMapData: () => void;
+          _map: { getSize(): { x: number; y: number }; containerPointToLatLng(p: number[]): { lat: number; lng: number } };
+        };
+        const map = card._map;
+        const { x, y } = map.getSize();
+        const rect = (cx: number, cy: number, w: number, h: number) => [[-1, -1], [1, -1], [1, 1], [-1, 1], [-1, -1]].map(([dx, dy]) => {
+          const p = map.containerPointToLatLng([cx + dx * w / 2, cy + dy * h / 2]);
+          return [p.lng, p.lat];
+        });
+        const shapes = [
+          { type: "MultiPolygon", coordinates: [[rect(x / 2 - 140, y / 3, 110, 90)], [rect(x / 2 + 140, y / 3, 110, 90)]] },
+          { type: "Polygon", coordinates: [rect(-100, y * 0.72, 600, 90)] },
+        ];
+        const update = (edited: boolean) => {
+          const source = card.hass.states["geo_location.fire_a"];
+          const states = { "geo_location.fire_a": source, ...Object.fromEntries(ids.map((id, index) => [id, {
+            ...source, entity_id: id, attributes: { ...source.attributes, friendly_name: id, geojson: shapes[index],
+              ...(edited ? index ? { agency: "Changed" } : { external_link: "https://example.org/change" } : {}),
+            },
+          }])) };
+          card.hass = { ...card.hass, states };
+          card._updateMapData();
+        };
+        update(false);
+        update(true);
+      }, ids);
+      await page.waitForFunction(() => document.querySelector("abc-emergency-map-card")!.shadowRoot!
+        .querySelectorAll('.incident-change-chip[data-change="updated"]').length === 2, { timeout: 5000 });
+      expect(await page.evaluate(() => {
+        const root = document.querySelector("abc-emergency-map-card")!.shadowRoot!;
+        const view = root.querySelector(".map-container")!.getBoundingClientRect();
+        return [...root.querySelectorAll(".incident-change-chip")].map((el) => {
+          const r = el.getBoundingClientRect();
+          const dx = (r.left + r.right) / 2 - view.left;
+          const dy = (r.top + r.bottom) / 2 - view.top;
+          return dy < view.height / 2 ? Math.abs(Math.abs(dx - view.width / 2) - 140) < 55 : dx > 0 && dx < 200;
+        });
+      })).toEqual([true, true]);
+    } finally { await page.close(); }
+  });
+
   it.each([false, true])("shows localized point and area changes, reduced-motion setting: %s", async (reduce) => {
     const id = "geo_location.new_area";
     const polygon = (lng: number) => ({ type: "Polygon", coordinates: [[[lng - 0.045, -33.48], [lng + 0.045, -33.48],
