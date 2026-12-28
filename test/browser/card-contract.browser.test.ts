@@ -788,7 +788,7 @@ async function focusState(page: Page) {
 }
 
 describe("browser contract: visible keyboard selection (#129)", () => {
-  it("keeps the Tab focus ring clear of a different incident's popup without moving the camera (#353)", async () => {
+  it.each(["Escape", "pointer"])("keeps Tab focus and Close clear before %s dismissal (#353, #378)", async (dismiss) => {
     const states = {
       "geo_location.west": entityState("geo_location.west", "West", -33, 149.5),
       "geo_location.mid": entityState("geo_location.mid", "Middle", -33, 149.75),
@@ -835,8 +835,27 @@ describe("browser contract: visible keyboard selection (#129)", () => {
           occluded: [panel, close, tooltip].some((box) => hit(ring, box, 8)), toolbarHit: hit(panel, tooltip, 0) || hit(close, tooltip, 0) };
       });
       expect(geometry).toEqual({ ringInside: true, occluded: false, toolbarHit: false });
-      await page.keyboard.press("Escape");
-      expect((await focusState(page)).name).toContain("West");
+      if (dismiss === "Escape") {
+        await page.keyboard.press("Escape");
+        expect((await focusState(page)).name).toContain("West");
+      } else {
+        const close = () => page.evaluate(() => {
+          const root = document.querySelector("abc-emergency-map-card")!.shadowRoot!;
+          const button = root.querySelector(".leaflet-popup-close-button")!;
+          const { x, y, width, height } = button.getBoundingClientRect();
+          const cx = x + width / 2, cy = y + height / 2;
+          return { x: cx, y: cy, hit: button.contains(root.elementFromPoint(cx, cy)) };
+        });
+        const target = await close();
+        expect(target.hit).toBe(true);
+        await page.mouse.move(target.x, target.y);
+        await page.mouse.down();
+        expect(await close()).toEqual(target);
+        expect(await page.evaluate(() => document.querySelector("abc-emergency-map-card")!.shadowRoot!
+          .activeElement?.classList.contains("leaflet-popup-close-button"))).toBe(true);
+        await page.mouse.up();
+        expect((await focusState(page)).popup).toBeNull();
+      }
     } finally { await page.close(); }
   });
 

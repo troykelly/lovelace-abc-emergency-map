@@ -55,7 +55,7 @@ function clearMarkerRing(container: HTMLElement, map: Box, ring: Box, surface: H
   }
 }
 
-function restorePopup(container: Element | null): void {
+export function restorePopup(container: Element | null | undefined): void {
   const popup = container?.querySelector<HTMLElement>(".keyboard-popup-offset");
   popup?.style.removeProperty("translate");
   popup?.classList.remove("keyboard-popup-offset");
@@ -83,7 +83,6 @@ function boxes(container: HTMLElement, selector: string): Box[] {
 
 /** Removes the selection control that stands in for a marker. */
 export function removeSelectionControl(marker: HTMLElement): void {
-  restorePopup(marker.closest(".leaflet-container"));
   controls.get(marker)?.remove();
   controls.delete(marker);
   marker.removeAttribute(FOCUS_SELECTED_ATTR);
@@ -187,7 +186,6 @@ function dock(button: HTMLElement, container: HTMLElement, map: Box, area: Box, 
  */
 export function revealFocusedMarker(container: HTMLElement | undefined, { scroll = false } = {}): void {
   if (!container?.querySelectorAll) return;
-  restorePopup(container);
   container.classList.remove("has-keyboard-tooltip");
   container.querySelector(".keyboard-marker-tooltip")?.remove();
   container.parentElement?.nextElementSibling?.querySelector(".keyboard-marker-tooltip")?.remove();
@@ -195,6 +193,10 @@ export function revealFocusedMarker(container: HTMLElement | undefined, { scroll
   container.querySelectorAll(`[${FOCUS_SELECTED_ATTR}]`).forEach((m) => m.removeAttribute(FOCUS_SELECTED_ATTR));
   const el = (container.getRootNode() as ShadowRoot | Document).activeElement as HTMLElement | null;
   if (!el || !container.contains(el) || !el.classList.contains("leaflet-marker-icon") || !showsFocus(el)) return;
+  // Keep the popup fixed when focus leaves a marker. In particular pressing
+  // Close moves focus on mousedown, before the click can activate the link.
+  // Only another keyboard marker or popup close can change this placement.
+  restorePopup(container);
   // Native focus scrolls the clipped map towards a marker outside it, which
   // shifts the whole map under the popup. The map moves by panning only.
   for (const box of [container, container.parentElement]) {

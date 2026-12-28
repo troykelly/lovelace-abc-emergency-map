@@ -39,7 +39,7 @@ import { clearControlColumn, POPUP_OPEN_CLASS, fitControlCrowdsPopup, isNarrowMa
 import { followReducedMotion, reducedMotion } from "./reduced-motion";
 import { IncidentChangeStatus, type ChangeTarget } from "./incident-change-status";
 import { refreshPopupCue } from "./incident-popup";
-import { revealFocusedMarker } from "./focus-reveal";
+import { restorePopup, revealFocusedMarker } from "./focus-reveal";
 import { MarkerGrouping } from "./marker-grouping";
 import { areaSizeAtZoom0, countSuffix, hiddenText, incidentCount, shownText, toggleAction, withoutVisibleArea, type MapIncident } from "./hidden-incidents";
 import { composing } from "./map-handoff";
@@ -827,6 +827,7 @@ export class ABCEmergencyMapCard extends LitElement {
     // The marker moves with the camera: judge its visibility again (#129).
     this._map.on("moveend zoomend", () => this._scheduleFocusReveal());
     this._map.on("popupclose", (e?: { popup?: unknown }) => {
+      restorePopup(this._map?.getContainer?.());
       this._popupOpen = false;
       this._fitPopup = undefined;
       this._map?.getContainer?.()?.classList.remove("fit-control-suppressed", POPUP_OPEN_CLASS);
@@ -1834,6 +1835,7 @@ export class ABCEmergencyMapCard extends LitElement {
    * Called on disconnectedCallback to prevent memory leaks.
    */
   private _cleanup(): void {
+    restorePopup(this._map?.getContainer?.());
     this._stopHaBasemap();
     window.clearTimeout(this._hiddenTimer);
     this._hiddenTimer = undefined;
