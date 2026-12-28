@@ -345,6 +345,8 @@ By default, when an incident has polygon data, only the polygon is shown (the ma
 
 - When `hide_markers_for_polygons` is `true` and a polygon is actually drawn, its pin is suppressed unless `marker_polygon_threshold` is set and the polygon's largest bounding-box extent is at least that many metres. Equality meets the threshold. Without a size threshold, the pin stays suppressed.
 - When `hide_markers_for_polygons` is `false`, or the incident has no drawn polygon, the size threshold does not apply. Point-only incidents are not suppressed by the polygon rule.
+
+Drawn warning areas use the same severity shapes as pins, even when the point pin is suppressed. A short line connects a symbol to a small or overlapping area if it cannot fit clearly inside. If a symbol cannot be placed, select the warning under **Areas in this view** to highlight its exact outline and show its symbol when space permits. The **Warning levels** legend explains the shapes.
 - `show_warning_levels: false` disables polygon rendering, so polygon-based pin suppression does not apply.
 
 The size extent is the largest width or height of the polygon's bounding box, not its area or perimeter. These settings affect marker visibility only; neither `marker_min_zoom` nor `marker_polygon_threshold` guarantees that any pin will be visible.

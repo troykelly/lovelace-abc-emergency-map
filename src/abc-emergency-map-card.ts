@@ -10,6 +10,7 @@ import { LitElement, html, PropertyValues, TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import type { HomeAssistant } from "custom-card-helpers";
 import type { EntitySuggestionHass } from "./entity-suggestion";
+import { areaLevelStyles } from "./area-level-styles";
 import { styles } from "./styles";
 import { getEntitySuggestion } from "./entity-suggestion";
 import { describeSourceHealth, localizedSourceHealth, sourceStatusIcon } from "./source-health";
@@ -195,7 +196,7 @@ export class ABCEmergencyMapCard extends LitElement {
   private _stateEventSubscription = new StateEventSubscription();
   private _stateEventConnection?: HomeAssistant["connection"];
 
-  static styles = styles;
+  static styles = [styles, areaLevelStyles];
 
   /**
    * Sets the card configuration.
@@ -343,6 +344,7 @@ export class ABCEmergencyMapCard extends LitElement {
             : ""}
           ${this._renderBadge()}
         </div>
+        <div class="area-level-recovery"></div>
         ${this._loadingState === "error" ? "" : renderLevelLegend(this._config, this.hass?.locale, (e) => this._holdMapHeight(e), (e) => this._afterLegendToggle(e))}
         ${this._config.group_markers
           ? html`<div class="group-rail group-rail-bottom" role="group" aria-label=${cardText(CARD_STRINGS.map.peopleDevices, this.hass?.locale)}></div>
@@ -450,6 +452,7 @@ export class ABCEmergencyMapCard extends LitElement {
       this._grouping = new MarkerGrouping({
         map: this._map,
         root,
+        onActiveItem: id => this._incidentManager?.selectAreaLevel(id),
         geometry: (id) => this._incidentManager?.geometryFor(id),
         polygonOpener: (id) => this._incidentManager?.openerElement(id),
         announce: (message) => this._announceChange(message),
@@ -1169,6 +1172,17 @@ export class ABCEmergencyMapCard extends LitElement {
 
       // Initialize incident polygon manager for ABC Emergency
       this._incidentManager = new IncidentPolygonManager(this._map, this._config!);
+      this._incidentManager.onAreaActivate = (id, opener, toggle) => {
+        if (this._grouping) {
+          if (toggle) this._grouping.close();
+          else this._grouping.openItem(id, opener);
+        } else if (toggle) {
+          this._map?.closePopup();
+          opener()?.focus({preventScroll: true});
+        } else {
+          this._openFrom(undefined, opener, () => this._incidentManager?.openPolygonPopup(id) ?? false);
+        }
+      };
       this._incidentManager.onKeyboardOpen = (opener, open) => this._openFrom(undefined, opener, open);
       this._incidentChanges = new IncidentChangeStatus(this._map, mapContainer, (id) => this._changeTargets(id));
 

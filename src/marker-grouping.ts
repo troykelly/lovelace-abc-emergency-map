@@ -21,6 +21,7 @@ import { getAlertColor, getSeverityColor, type ABCEmergencyMapCardConfig, type E
 export type GroupedEntity = GroupItem & { data: EntityMarkerData };
 
 export interface GroupingHost {
+  onActiveItem?: (id?: string) => void;
   map: LeafletMap;
   root: ShadowRoot;
   /** Drawn warning area of an incident, if any. */
@@ -729,6 +730,7 @@ export class MarkerGrouping {
     const panel = this._el(".group-panel");
     if (!panel) return;
     const view = this._view;
+    this._host.onActiveItem?.(view?.kind === "item" ? view.id : undefined);
     if (!view) {
       this._panelView = this._panelSignature = "";
       panel.replaceChildren();
