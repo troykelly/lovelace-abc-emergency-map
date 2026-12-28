@@ -19,6 +19,7 @@ import { ALERT_COLOR_PRESETS, ALERT_COLORS, validateVisibilityConfig } from "./t
 import { NativeGeoLocationSourceIndex } from "./entity-markers";
 import { NativeSourceSubscription } from "./native-source-subscription";
 import { cardNumber, french } from "./ha-locale";
+import { updateEditorFieldTheme } from "./editor-field-theme";
 import { readableOn } from "./contrast";
 
 /** Available tile provider options */
@@ -188,9 +189,47 @@ export class ABCEmergencyMapCardEditor extends LitElement {
       }
     }
 
-    /* Chromium indents the text of a list by 4px. */
+    .native-select::before {
+      content: "";
+      position: absolute;
+      inset-inline-end: 12px;
+      top: calc(50% - 2px);
+      border: 5px solid transparent;
+      border-bottom: 0;
+      border-top-color: var(--editor-ink, currentColor);
+      pointer-events: none;
+    }
+
     select.native-control {
-      padding-inline: 12px;
+      appearance: none;
+      font-size: 14px;
+      padding-inline: 12px 28px;
+      min-width: 0;
+    }
+
+    .native-field:not(.color-row *) .native-control {
+      color: var(--editor-ink, var(--primary-text-color));
+    }
+
+    .native-field:not(.color-row *) .native-control::placeholder,
+    .native-field:not(.color-row *) .native-control:disabled {
+      color: var(--editor-placeholder, var(--editor-ink, currentColor));
+    }
+
+    .native-field:not(.color-row *)::after {
+      border-bottom-color: var(--editor-boundary, currentColor);
+      outline-color: var(--editor-focus, currentColor);
+    }
+
+    @media (forced-colors: active) {
+      .native-select::before {
+        forced-color-adjust: none;
+        border-top-color: ButtonText;
+      }
+      .native-field:not(.color-row *)::after {
+        border-bottom-color: ButtonText;
+        outline-color: Highlight;
+      }
     }
 
     .native-control:disabled {
@@ -220,16 +259,22 @@ export class ABCEmergencyMapCardEditor extends LitElement {
       }
     }
 
+    .editor-container .form-row:has(.input-with-unit) .input-label,
     .native-control-label {
       display: block;
       margin-bottom: 6px;
-      color: var(--primary-text-color);
+      color: var(--editor-label, var(--primary-text-color));
       font-size: 14px;
+    }
+
+    .editor-container .form-row:has(.input-with-unit) .toggle-description,
+    .editor-container .form-row:has(.input-with-unit) .unit-label {
+      color: var(--editor-help, var(--secondary-text-color));
     }
 
     .native-control-help {
       margin-top: 4px;
-      color: var(--secondary-text-color);
+      color: var(--editor-help, var(--secondary-text-color));
       font-size: 12px;
     }
 
@@ -241,7 +286,7 @@ export class ABCEmergencyMapCardEditor extends LitElement {
        that of the help text. */
     .native-control-help a:focus-visible {
       outline: 2px solid;
-      outline-color: var(--field-ring);
+      outline-color: var(--editor-focus, var(--field-ring));
       outline-offset: 2px;
       border-radius: 2px;
     }
@@ -502,21 +547,26 @@ export class ABCEmergencyMapCardEditor extends LitElement {
 
   protected updated(): void {
     this._bindFieldThemeObserver();
+    this._refreshFieldTheme();
+  }
+
+  private _refreshFieldTheme(): void {
     this._updateColorInputInk();
+    updateEditorFieldTheme(this);
   }
 
   private _bindFieldThemeObserver(): void {
-    const targets: Element[] = [];
-    const start = this.parentElement ?? this;
-    for (let node: Element | null = start; node;) {
+    const targets: Element[] = [this];
+    const owner = this.getRootNode();
+    for (let node: Element | null = this.assignedSlot ?? this.parentElement ?? (owner instanceof ShadowRoot ? owner.host : null); node;) {
       targets.push(node);
       const root = node.getRootNode();
-      node = node.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
+      node = node.assignedSlot ?? node.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
     }
     const uniqueTargets = [...new Set(targets)];
     if (uniqueTargets.length === this._fieldThemeTargets.length && uniqueTargets.every((target, index) => target === this._fieldThemeTargets[index])) return;
     this._fieldThemeObserver?.disconnect();
-    this._fieldThemeObserver ??= new MutationObserver(() => this._updateColorInputInk());
+    this._fieldThemeObserver ??= new MutationObserver(() => this._refreshFieldTheme());
     this._fieldThemeTargets = uniqueTargets;
     for (const target of uniqueTargets) {
       this._fieldThemeObserver.observe(target, { attributes: true, attributeFilter: ["style", "class"] });
@@ -599,7 +649,7 @@ export class ABCEmergencyMapCardEditor extends LitElement {
 
           <div class="form-row">
             <label class="native-control-label" for="tile-provider">${this._t("Tile Provider", "Fournisseur du fond de carte")}</label>
-            <div class="native-field"><select id="tile-provider" class="native-control" aria-describedby=${tileHelp ? "tile-provider-help" : nothing}
+            <div class="native-field native-select"><select id="tile-provider" class="native-control" aria-describedby=${tileHelp ? "tile-provider-help" : nothing}
               @change=${this._tileProviderChanged}>
               ${TILE_PROVIDERS.map((provider) => html`<option value=${provider.value} ?selected=${(this._config?.tile_provider || "none") === provider.value}>${this._t(provider.en, provider.fr)}</option>`)}
             </select></div>
@@ -640,20 +690,12 @@ export class ABCEmergencyMapCardEditor extends LitElement {
             : nothing}
 
           <div class="form-row">
-            <ha-select
-              label=${this._t("Theme Mode", "Mode du thème")}
-              .value=${this._normalizeDarkMode(this._config.dark_mode)}
-              @selected=${this._darkModeChanged}
-              @closed=${(e: Event) => e.stopPropagation()}
-            >
-              ${DARK_MODE_OPTIONS.map(
-                (option) => html`
-                  <mwc-list-item .value=${option.value}>
-                    ${this._t(option.en, option.fr)}
-                  </mwc-list-item>
-                `
-              )}
-            </ha-select>
+            <label class="native-control-label" for="theme-mode">${this._t("Theme Mode", "Mode du thème")}</label>
+            <div class="native-field native-select"><select id="theme-mode" class="native-control"
+              @change=${this._darkModeChanged}>
+              ${DARK_MODE_OPTIONS.map((mode) => html`<option value=${mode.value}
+                ?selected=${this._normalizeDarkMode(this._config?.dark_mode) === mode.value}>${this._t(mode.en, mode.fr)}</option>`)}
+            </select></div>
           </div>
 
           ${this._renderToggle(
@@ -1166,7 +1208,7 @@ export class ABCEmergencyMapCardEditor extends LitElement {
   /**
    * Handles dark mode dropdown selection.
    */
-  private _darkModeChanged(ev: CustomEvent): void {
+  private _darkModeChanged(ev: Event): void {
     const target = ev.target as HTMLSelectElement;
     const value = target.value as DarkModeSetting;
     this._updateConfig({ dark_mode: value });
