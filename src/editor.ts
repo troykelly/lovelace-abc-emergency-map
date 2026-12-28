@@ -548,6 +548,41 @@ export class ABCEmergencyMapCardEditor extends LitElement {
   protected updated(): void {
     this._bindFieldThemeObserver();
     this._refreshFieldTheme();
+    void this._connectEditorAccessibility();
+  }
+
+  private async _connectEditorAccessibility(): Promise<void> {
+    const controls = this.shadowRoot?.querySelectorAll<HTMLElement & { updateComplete?: Promise<unknown> }>(
+      "ha-switch[aria-describedby], ha-select, ha-slider[aria-valuetext]"
+    );
+    if (!controls) return;
+    await Promise.all([...controls].map(async (control) => {
+      if (!customElements.get(control.localName)) await customElements.whenDefined(control.localName);
+      await control.updateComplete;
+      if (!control.isConnected) return;
+      const root = control.shadowRoot;
+      if (control.localName === "ha-switch") {
+        const id = control.getAttribute("aria-describedby");
+        const help = id ? this.shadowRoot?.getElementById(id) : undefined;
+        // The actual control is in the switch's shadow root. The reflected
+        // relationship can point from that root to visible help in the editor.
+        const input = root?.querySelector<HTMLInputElement>('input[role="switch"]');
+        if (input && help && "ariaDescribedByElements" in input) input.ariaDescribedByElements = [help];
+      } else if (control.localName === "ha-slider") {
+        const slider = root?.querySelector<HTMLElement>('[role="slider"]');
+        const help = this.shadowRoot?.getElementById(control.getAttribute("aria-describedby") ?? "");
+        if (slider && help && "ariaDescribedByElements" in slider) {
+          // Chromium may omit the formatted value of a custom range in AX.
+          // Include the visible zero label there too, but do not repeat numbers.
+          const value = control.closest(".slider-row")?.querySelector(".slider-value");
+          slider.ariaDescribedByElements = value && slider.getAttribute("aria-valuenow") === "0" ? [value, help] : [help];
+        }
+      } else {
+        for (const icon of root?.querySelectorAll(".mdc-select__dropdown-icon-graphic") ?? []) {
+          icon.setAttribute("aria-hidden", "true");
+        }
+      }
+    }));
   }
 
   private _refreshFieldTheme(): void {
@@ -820,7 +855,6 @@ export class ABCEmergencyMapCardEditor extends LitElement {
                   role="img"
                   aria-label=${label}
                   style="background: ${color}; color: ${textColor};"
-                  title="${label}"
                 >
                   ${label.charAt(0)}
                 </div>
@@ -993,10 +1027,11 @@ export class ABCEmergencyMapCardEditor extends LitElement {
       <div class="toggle-row">
         <div>
           <div class="toggle-label">${label}</div>
-          <div class="toggle-description">${description}</div>
+          <div class="toggle-description" id="${configKey}-help">${description}</div>
         </div>
         <ha-switch
           aria-label="${label}"
+          aria-describedby="${configKey}-help"
           .checked=${value}
           @change=${(e: Event) => this._toggleChanged(e, configKey)}
         ></ha-switch>
@@ -1053,13 +1088,16 @@ export class ABCEmergencyMapCardEditor extends LitElement {
         <div class="slider-header">
           <div>
             <span class="slider-label">${label}</span>
-            <div class="toggle-description">${description}</div>
+            <div class="toggle-description"><span id="${configKey}-help">${description.split(" (")[0]}</span>${description.slice(description.split(" (")[0].length)}</div>
           </div>
           <span class="slider-value">${displayText}</span>
         </div>
         <ha-slider
           .label=${label}
           .value=${displayValue}
+          aria-describedby="${configKey}-help"
+          aria-valuetext=${displayText}
+          .valueFormatter=${(shown: number) => shown === 0 ? this._t("Always", "Toujours") : String(shown)}
           .min=${min}
           .max=${max}
           .step=${1}

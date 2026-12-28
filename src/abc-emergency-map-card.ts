@@ -39,7 +39,7 @@ import { clearControlColumn, POPUP_OPEN_CLASS, fitControlCrowdsPopup, isNarrowMa
 import { followReducedMotion, reducedMotion } from "./reduced-motion";
 import { IncidentChangeStatus, type ChangeTarget } from "./incident-change-status";
 import { refreshPopupCue } from "./incident-popup";
-import { revealFocusedMarker } from "./focus-reveal";
+import { restorePopup, revealFocusedMarker } from "./focus-reveal";
 import { MarkerGrouping } from "./marker-grouping";
 import { areaSizeAtZoom0, countSuffix, hiddenText, incidentCount, shownText, toggleAction, withoutVisibleArea, type MapIncident } from "./hidden-incidents";
 import { composing } from "./map-handoff";
@@ -179,6 +179,7 @@ export class ABCEmergencyMapCard extends LitElement {
 
   /** Last container size passed to invalidateSize, as "WxH" (#129) */
   private _lastInvalidatedSize?: string;
+  @state() private _externalMapChrome = false;
 
   /** Card width when an open legend started to hold the map height (#340) */
   private _heldWidth = 0;
@@ -367,6 +368,10 @@ export class ABCEmergencyMapCard extends LitElement {
         ${this._config.group_markers
           ? html`<div class="group-rail group-rail-top" role="group" aria-label=${cardText(CARD_STRINGS.map.warningLocations, this.hass?.locale)}></div>`
           : ""}
+        <div class="map-external-toolbar" ?hidden=${!this._externalMapChrome}>
+          <div class="map-external-controls"></div>
+          ${this._externalMapChrome ? this._renderBadge() : ""}
+        </div>
         <div
           class="map-wrapper"
           role="region"
@@ -379,10 +384,12 @@ export class ABCEmergencyMapCard extends LitElement {
           ${this._basemapNeutral && !this._basemapMessage && this._loadingState === "ready"
             ? html`<div class="basemap-neutral ${this._popupOpen || this._labelMeetsControl ? "is-visually-hidden" : ""}" data-testid="basemap-neutral">${cardText(CARD_STRINGS.basemap.neutral, this.hass?.locale)}</div>`
             : ""}
-          ${this._renderBadge()}
+          ${this._externalMapChrome ? "" : this._renderBadge()}
           ${this._hiddenCount && !this._ignoreMinZoom && this._viewIsEmpty && !this._popupOpen && this._loadingState === "ready"
             ? html`<div class="hidden-incidents-line" aria-hidden="true">${hiddenText(this._hiddenCount, this.hass?.locale)}</div>` : ""}
         </div>
+        <div class="map-focus-caption"></div>
+        <div class="map-external-attribution" ?hidden=${!this._externalMapChrome}></div>
         ${this._renderHiddenNotice()}
         <div class="area-level-recovery"></div>
         ${this._loadingState === "error" ? "" : renderLevelLegend(this._config, this.hass?.locale, (e) => this._holdMapHeight(e), (e) => this._afterLegendToggle(e))}
@@ -820,6 +827,7 @@ export class ABCEmergencyMapCard extends LitElement {
     // The marker moves with the camera: judge its visibility again (#129).
     this._map.on("moveend zoomend", () => this._scheduleFocusReveal());
     this._map.on("popupclose", (e?: { popup?: unknown }) => {
+      restorePopup(this._map?.getContainer?.());
       this._popupOpen = false;
       this._fitPopup = undefined;
       this._map?.getContainer?.()?.classList.remove("fit-control-suppressed", POPUP_OPEN_CLASS);
@@ -987,7 +995,13 @@ export class ABCEmergencyMapCard extends LitElement {
         // The popup's placement pan can push a low marker out of the map; bring it back
         // before focus so the focused opener stays visible. Only this path moves the camera.
         const ll = popup._source?.getLatLng?.();
-        if (ll && !this._map.getBounds().contains(ll)) this._map.panInside(ll, { padding: [24, 24], animate: false });
+        const mapBox = this._map.getContainer?.()?.getBoundingClientRect?.();
+        const pin = source.getBoundingClientRect?.();
+        const clipped = mapBox && pin && pin.width > 0 && (pin.left < mapBox.left + 10 ||
+          pin.right > mapBox.right - 10 || pin.top < mapBox.top + 10 || pin.bottom > mapBox.bottom - 10);
+        if (ll && (clipped || !this._map.getBounds().contains(ll))) {
+          this._map.panInside(ll, { padding: [32, 32], animate: false });
+        }
         source.focus({ preventScroll: true });
       }
       return;
@@ -1435,6 +1449,7 @@ export class ABCEmergencyMapCard extends LitElement {
       this._boundsManager = new BoundsManager(this._map, this._config!, this.hass?.locale);
       this._boundsManager.addFitControl();
       this._boundsManager.onFitEnd = () => this._placeOpenPopup();
+      this._boundsManager.onChromePlacement = (external) => { this._externalMapChrome = external; };
 
       // Initialize history trail manager (renders below markers)
       this._historyManager = new HistoryTrailManager(this._map, this._config!);
@@ -1787,11 +1802,14 @@ export class ABCEmergencyMapCard extends LitElement {
     if (this._heldWidth !== this.offsetWidth) wrapper?.style.removeProperty("--map-held-flex");
 
     // invalidateSize tells Leaflet to recalculate its size
+    const widthChanged = this._lastInvalidatedSize !== undefined &&
+      !this._lastInvalidatedSize.startsWith(`${width}x`);
     this._map.invalidateSize({ animate: false });
     this._lastInvalidatedSize = key;
     // Fit all suppression first: the clearance maths read the suppressed state (#135).
     this._syncFitSuppression();
-    this._placeOpenPopup();
+    if (widthChanged) this._boundsManager?.refitAfterWidthChange();
+    if (!widthChanged || !this._boundsManager?.hasManualCamera) this._placeOpenPopup();
     this._scheduleFocusReveal();
     this._fitNotices();
     // A size change can flip list overflow without a card update (#122).
@@ -1817,6 +1835,7 @@ export class ABCEmergencyMapCard extends LitElement {
    * Called on disconnectedCallback to prevent memory leaks.
    */
   private _cleanup(): void {
+    restorePopup(this._map?.getContainer?.());
     this._stopHaBasemap();
     window.clearTimeout(this._hiddenTimer);
     this._hiddenTimer = undefined;
@@ -2103,6 +2122,12 @@ export class ABCEmergencyMapCard extends LitElement {
 
     // Update bounds manager config and fit to all positions
     if (this._boundsManager) {
+      // The renderer has no name of its own. Preserve any interactive paths
+      // as separate accessible descendants, not as an unnamed graphic.
+      const overlay = this._map?.getContainer?.()?.querySelector?.(".leaflet-overlay-pane > svg");
+      if (overlay) {
+        overlay.setAttribute("role", "presentation");
+      }
       this._boundsManager.updateConfig(this._ignoreMinZoom ? { ...this._config, marker_min_zoom: undefined } : this._config);
 
       // Collect all positions from markers and zones

@@ -212,6 +212,15 @@ export function clearControlColumn(map: ClearanceMap, popup: ClearancePopup, { m
   }
   dy = wholePixels(Math.max(topFloor - popupRect.top, Math.min(dy, lowest - popupRect.bottom)));
 
+  // Keep a keyboard opener's painted focus ring in view when the popup's
+  // preferred below-control position would otherwise pan it off the map.
+  const active = (container.getRootNode?.() as Document | ShadowRoot | undefined)?.activeElement;
+  if (active?.classList.contains("entity-marker") && container.contains(active) && active.matches(":focus-visible")) {
+    const pin = active.getBoundingClientRect();
+    const limit = Math.floor(mapRect.bottom - 12 - pin.bottom);
+    if (limit < dy && popupRect.top + limit >= topFloor) dy = limit;
+  }
+
   // panBy moves the view, so content moves the opposite way.
   if (dx !== 0 || dy !== 0) map.panBy([0 - dx, 0 - dy], { animate: false });
 }
@@ -256,9 +265,13 @@ export function panOnMarkerFocus(map: FocusMap, marker: FocusMarker): void {
     const icon = marker.options?.icon?.options;
     const size = (icon?.iconSize ?? [0, 0]) as [number, number];
     const anchor = (icon?.iconAnchor ?? [0, 0]) as [number, number];
+    const focusGutter = 10;
+    const container = map.getContainer?.();
+    const footer = container?.querySelector?.(".leaflet-control-attribution")?.getBoundingClientRect().height ?? 0;
     map.panInside?.(latlng as never, {
-      paddingTopLeft: anchor,
-      paddingBottomRight: [size[0] - anchor[0], size[1] - anchor[1]],
+      paddingTopLeft: [anchor[0] + focusGutter, anchor[1] + focusGutter],
+      paddingBottomRight: [size[0] - anchor[0] + focusGutter, size[1] - anchor[1] + focusGutter + footer],
+      animate: false,
     });
     revealAfterFocus(map);
   });

@@ -10,6 +10,7 @@
 
 /** Visible text of the selection control, localized by the marker's owner. */
 export const FOCUS_LABEL_ATTR = "data-focus-label";
+export const FOCUS_TOOLTIP_ATTR = "data-focus-tooltip";
 /** Set on a focused marker while the selection control stands in for it. */
 export const FOCUS_SELECTED_ATTR = "data-focus-selected";
 const CONTROL_CLASS = "focus-selection";
@@ -32,6 +33,33 @@ const SIBLING_OBSTACLES = ".incident-badge, .basemap-neutral:not(.is-visually-hi
 type Box = { left: number; top: number; right: number; bottom: number };
 
 const controls = new WeakMap<HTMLElement, HTMLElement>();
+
+/** Shift only the popup surface. Leaflet still owns the anchor and camera. */
+function clearMarkerRing(container: HTMLElement, map: Box, ring: Box, surface: HTMLElement): void {
+  const popup = surface.closest<HTMLElement>(".leaflet-popup");
+  if (!popup || !overlaps(surface.getBoundingClientRect(), ring)) return;
+  const rect = surface.getBoundingClientRect();
+  const blockers = boxes(container, CHROME);
+  const edges = [ring, ...blockers];
+  const xs = [0, ...edges.flatMap((box) => [box.left - rect.right - 2, box.right - rect.left + 2])];
+  const ys = [0, ...edges.flatMap((box) => [box.top - rect.bottom - 2, box.bottom - rect.top + 2])];
+  const moves = xs.flatMap((x) => ys.map((y) => ({ x, y }))).sort((a, b) =>
+    Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y));
+  for (const { x, y } of moves) {
+    const moved = { left: rect.left + x, top: rect.top + y, right: rect.right + x, bottom: rect.bottom + y };
+    if (moved.left < map.left + 2 || moved.top < map.top + 2 || moved.right > map.right - 2 ||
+      moved.bottom > map.bottom - 2 || overlaps(moved, ring) || blockers.some((b) => overlaps(moved, b))) continue;
+    popup.style.translate = `${x}px ${y}px`;
+    popup.classList.add("keyboard-popup-offset");
+    return;
+  }
+}
+
+export function restorePopup(container: Element | null | undefined): void {
+  const popup = container?.querySelector<HTMLElement>(".keyboard-popup-offset");
+  popup?.style.removeProperty("translate");
+  popup?.classList.remove("keyboard-popup-offset");
+}
 
 const overlaps = (a: Box, b: Box): boolean =>
   a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
@@ -58,6 +86,9 @@ export function removeSelectionControl(marker: HTMLElement): void {
   controls.get(marker)?.remove();
   controls.delete(marker);
   marker.removeAttribute(FOCUS_SELECTED_ATTR);
+  marker.closest(".leaflet-container")?.classList.remove("has-keyboard-tooltip");
+  marker.closest(".leaflet-container")?.querySelector(".keyboard-marker-tooltip")?.remove();
+  marker.closest(".map-wrapper")?.nextElementSibling?.querySelector(".keyboard-marker-tooltip")?.remove();
 }
 
 /** A pointer focus draws no ring; only a warning opener always shows its focus. */
@@ -155,10 +186,17 @@ function dock(button: HTMLElement, container: HTMLElement, map: Box, area: Box, 
  */
 export function revealFocusedMarker(container: HTMLElement | undefined, { scroll = false } = {}): void {
   if (!container?.querySelectorAll) return;
+  container.classList.remove("has-keyboard-tooltip");
+  container.querySelector(".keyboard-marker-tooltip")?.remove();
+  container.parentElement?.nextElementSibling?.querySelector(".keyboard-marker-tooltip")?.remove();
   container.querySelectorAll(`.${CONTROL_CLASS}`).forEach((control) => control.remove());
   container.querySelectorAll(`[${FOCUS_SELECTED_ATTR}]`).forEach((m) => m.removeAttribute(FOCUS_SELECTED_ATTR));
   const el = (container.getRootNode() as ShadowRoot | Document).activeElement as HTMLElement | null;
   if (!el || !container.contains(el) || !el.classList.contains("leaflet-marker-icon") || !showsFocus(el)) return;
+  // Keep the popup fixed when focus leaves a marker. In particular pressing
+  // Close moves focus on mousedown, before the click can activate the link.
+  // Only another keyboard marker or popup close can change this placement.
+  restorePopup(container);
   // Native focus scrolls the clipped map towards a marker outside it, which
   // shifts the whole map under the popup. The map moves by panning only.
   for (const box of [container, container.parentElement]) {
@@ -173,12 +211,31 @@ export function revealFocusedMarker(container: HTMLElement | undefined, { scroll
   if (own.right <= own.left || own.bottom <= own.top) return;
 
   const map = container.getBoundingClientRect();
-  const obstacles = boxes(container, `${CHROME}, ${POPUP_SURFACE}`);
   const place = drawnBox(el);
   const room = popup ? onScreen(el, map) : map;
+  if (popup && el.classList.contains("entity-marker") && place.top >= room.top && place.bottom <= room.bottom &&
+    place.left >= room.left && place.right <= room.right) clearMarkerRing(container, room, place, popup);
+  const obstacles = boxes(container, `${CHROME}, ${POPUP_SURFACE}`);
+  const fallback = container.parentElement?.nextElementSibling;
+  const tooltipText = el.getAttribute(FOCUS_TOOLTIP_ATTR);
   if (place.left >= room.left && place.top >= room.top && place.right <= room.right && place.bottom <= room.bottom
     && !obstacles.some((o) => overlaps(inset(place, RING_PX + SLIVER_PX), o))) {
     if (scroll && !popup) el.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    if (tooltipText) {
+      const tooltip = document.createElement("span");
+      tooltip.className = "keyboard-marker-tooltip";
+      tooltip.textContent = tooltipText;
+      // The incident name is already in the focused marker's accessible name.
+      tooltip.setAttribute("aria-hidden", "true");
+      container.classList.add("has-keyboard-tooltip");
+      container.append(tooltip);
+      const pins = boxes(container, ".entity-marker:not(.zoom-hidden)");
+      if (!dock(tooltip, container, map, room, [...obstacles, ...pins, place])) {
+        tooltip.removeAttribute("style");
+        if (fallback?.classList.contains("map-focus-caption")) fallback.append(tooltip);
+        else tooltip.remove();
+      }
+    }
     return;
   }
 

@@ -214,7 +214,8 @@ async function openCard(
   await page.waitForFunction(
     (count: number) => {
       const card = document.querySelector("abc-emergency-map-card");
-      return card?.shadowRoot?.querySelectorAll(".leaflet-marker-icon").length === count;
+      return count < 0 ? !!card?.shadowRoot?.querySelector(".leaflet-container") :
+        card?.shadowRoot?.querySelectorAll(".leaflet-marker-icon").length === count;
     },
     { timeout: 15000 },
     expectedMarkers,
@@ -787,6 +788,77 @@ async function focusState(page: Page) {
 }
 
 describe("browser contract: visible keyboard selection (#129)", () => {
+  it.each(["Escape", "pointer"])("keeps Tab focus and Close clear before %s dismissal (#353, #378)", async (dismiss) => {
+    const states = {
+      "geo_location.west": entityState("geo_location.west", "West", -33, 149.5),
+      "geo_location.mid": entityState("geo_location.mid", "Middle", -33, 149.75),
+      "geo_location.east": entityState("geo_location.east", "East", -32.05, 150.5),
+    };
+    const { page } = await openCard({ type: "custom:abc-emergency-map-card", entities: Object.keys(states),
+      tile_provider: "none", show_zones: false, fit_excluded_event_types: ["rain"] }, 3, { width: 480, height: 880 }, states);
+    try {
+      await page.evaluate(() => {
+        const card = document.querySelector<HTMLElement>("abc-emergency-map-card")!;
+        card.style.width = "320px";
+        const css = document.createElement("style");
+        css.textContent = ".map-wrapper { height: 300px !important }";
+        card.shadowRoot!.append(css);
+      });
+      await new Promise((resolve) => setTimeout(resolve, 700));
+      await page.evaluate(() => document.querySelector("abc-emergency-map-card")!.shadowRoot!.getElementById("map")!.focus());
+      for (let i = 0; i < 15; i++) {
+        await page.keyboard.press("Tab");
+        if (await page.evaluate(() => document.querySelector("abc-emergency-map-card")!.shadowRoot!.activeElement?.getAttribute("aria-label")?.includes("West"))) break;
+      }
+      await page.keyboard.press("Enter");
+      const opened = await focusState(page);
+      expect(opened.popup).not.toBeNull();
+      for (let i = 0; i < 15; i++) {
+        await page.keyboard.press("Tab");
+        if (await page.evaluate(() => document.querySelector("abc-emergency-map-card")!.shadowRoot!.activeElement?.getAttribute("aria-label")?.includes("East"))) break;
+      }
+      const east = await focusState(page);
+      expect(east).toMatchObject({ marker: true, name: expect.stringContaining("East"), camera: opened.camera,
+        hit: true, closeHit: true, headerHit: true, drift: 0, selected: "" });
+      const geometry = await page.evaluate(() => {
+        const root = document.querySelector("abc-emergency-map-card")!.shadowRoot!;
+        const rect = (s: string) => root.querySelector(s)!.getBoundingClientRect();
+        const ring = root.activeElement!.getBoundingClientRect();
+        const bounds = rect("#map");
+        const tooltip = rect(".keyboard-marker-tooltip");
+        const panel = rect(".leaflet-popup-content-wrapper");
+        const close = rect(".leaflet-popup-close-button");
+        const hit = (a: DOMRect, b: DOMRect, gap: number) => a.right + gap > b.left && a.left - gap < b.right &&
+          a.bottom + gap > b.top && a.top - gap < b.bottom;
+        return { ringInside: ring.left - 8 >= bounds.left && ring.right + 8 <= bounds.right &&
+          ring.top - 8 >= bounds.top && ring.bottom + 8 <= bounds.bottom,
+          occluded: [panel, close, tooltip].some((box) => hit(ring, box, 8)), toolbarHit: hit(panel, tooltip, 0) || hit(close, tooltip, 0) };
+      });
+      expect(geometry).toEqual({ ringInside: true, occluded: false, toolbarHit: false });
+      if (dismiss === "Escape") {
+        await page.keyboard.press("Escape");
+        expect((await focusState(page)).name).toContain("West");
+      } else {
+        const close = () => page.evaluate(() => {
+          const root = document.querySelector("abc-emergency-map-card")!.shadowRoot!;
+          const button = root.querySelector(".leaflet-popup-close-button")!;
+          const { x, y, width, height } = button.getBoundingClientRect();
+          const cx = x + width / 2, cy = y + height / 2;
+          return { x: cx, y: cy, hit: button.contains(root.elementFromPoint(cx, cy)) };
+        });
+        const target = await close();
+        expect(target.hit).toBe(true);
+        await page.mouse.move(target.x, target.y);
+        await page.mouse.down();
+        expect(await close()).toEqual(target);
+        expect(await page.evaluate(() => document.querySelector("abc-emergency-map-card")!.shadowRoot!
+          .activeElement?.classList.contains("leaflet-popup-close-button"))).toBe(true);
+        await page.mouse.up();
+        expect((await focusState(page)).popup).toBeNull();
+      }
+    } finally { await page.close(); }
+  });
+
   it.each([320, 390])("names every focused marker at %spx, with the popup open and closed", async (width) => {
     const { page, external } = await openCard(
       { type: "custom:abc-emergency-map-card", entities: ["geo_location.polygon", "geo_location.point", "geo_location.far"], auto_fit: false, default_zoom: 12 },
@@ -1176,6 +1248,48 @@ describe("browser contract: warnings stay clear of the controls (#336)", () => {
     }
   });
 
+  it("refits on a container width change but keeps the keyboard-selected camera (#353)", async () => {
+    const { page } = await openPhone(600, { tile_provider: "none" });
+    const camera = () => page.evaluate(() => {
+      const card = document.querySelector("abc-emergency-map-card") as unknown as { _map: import("leaflet").Map };
+      const { lat, lng } = card._map.getCenter();
+      return { lat, lng, zoom: card._map.getZoom() };
+    });
+    const size = async (width: number) => {
+      await page.evaluate((width) => {
+        document.querySelector<HTMLElement>("abc-emergency-map-card")!.style.width = `${width}px`;
+      }, width);
+      await page.waitForFunction((width) => {
+        const card = document.querySelector("abc-emergency-map-card") as unknown as { _map: import("leaflet").Map };
+        return card._map.getSize().x <= width;
+      }, {}, width);
+      await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+    };
+    try {
+      await size(320);
+      const { pins, controls, map } = await measure(page);
+      expect(pins).toHaveLength(4);
+      expect(pins.every((pin) => pin.left >= map.left && pin.right <= map.right &&
+        !controls.some((c) => pin.left < c.right && pin.right > c.left && pin.top < c.bottom && pin.bottom > c.top))).toBe(true);
+      await page.evaluate(() => document.querySelector("abc-emergency-map-card")!.shadowRoot!.querySelector<HTMLElement>("#map")!.focus());
+      const initial = await camera();
+      await page.keyboard.press("+");
+      await page.waitForFunction((zoom) => (document.querySelector("abc-emergency-map-card") as unknown as { _map: import("leaflet").Map })
+        ._map.getZoom() > zoom, { timeout: 4000 }, initial.zoom);
+      await page.waitForFunction(() => !document.querySelector("abc-emergency-map-card")!.shadowRoot!.querySelector(".leaflet-zoom-anim"));
+      const manual = await camera();
+      await size(290);
+      const resized = await camera();
+      expect(resized.zoom).toBe(manual.zoom);
+      // Leaflet rounds the new pixel origin to the nearest CSS pixel.
+      const pixel = 360 / (256 * 2 ** manual.zoom);
+      expect(Math.abs(resized.lat - manual.lat)).toBeLessThanOrEqual(pixel);
+      expect(Math.abs(resized.lng - manual.lng)).toBeLessThanOrEqual(pixel);
+    } finally {
+      await page.close();
+    }
+  });
+
   it("stacks warnings by level without a change of DOM order, and draws the badge line over tiles", async () => {
     const { page } = await openPhone(360);
     try {
@@ -1205,6 +1319,96 @@ describe("browser contract: warnings stay clear of the controls (#336)", () => {
     } finally {
       await page.close();
     }
+  });
+
+  it("keeps the count boundary and severe preset glyph readable (#353)", async () => {
+    const { page } = await openPhone(360, { tile_provider: "none", alert_color_preset: "high_contrast" });
+    const ink = () => page.evaluate(() => {
+      const root = document.querySelector("abc-emergency-map-card")!.shadowRoot!;
+      const badge = getComputedStyle(root.querySelector(".incident-badge")!);
+      const count = root.querySelector(".badge-count")!;
+      const pin = [...root.querySelectorAll(".entity-marker")].find((marker) => marker.getAttribute("aria-label")?.startsWith("east,"))!;
+      return {
+        border: badge.borderTopColor, fill: badge.backgroundColor, width: badge.borderTopWidth,
+        count: count.textContent, ink: getComputedStyle(count).color,
+        pinInk: getComputedStyle(pin.querySelector(".incident-pin")!).getPropertyValue("--pin-symbol"),
+      };
+    });
+    try {
+      await page.emulateMediaFeatures([{ name: "prefers-contrast", value: "more" }]);
+      const preferred = await ink();
+      expect(preferred).toMatchObject({ width: "2px", count: "4", pinInk: "#000000" });
+      expect(preferred.border).toBe(preferred.ink);
+      expect(preferred.border).not.toBe(preferred.fill);
+      await (await page.createCDPSession()).send("Emulation.setEmulatedMedia", { features: [{ name: "forced-colors", value: "active" }] });
+      const forced = await ink();
+      expect(forced).toMatchObject({ width: "2px", count: "4" });
+      expect(forced.border).not.toBe(forced.fill);
+    } finally { await page.close(); }
+  });
+
+  it("moves real controls outside when no clear zoom preserves markers (#353)", async () => {
+    const { page } = await openPhone(580, { tile_provider: "none", marker_min_zoom: 8, fit_padding: 0,
+      fit_excluded_event_types: ["rain"] });
+    try {
+      await page.evaluate(() => {
+        const card = document.querySelector<HTMLElement>("abc-emergency-map-card")!;
+        card.style.width = "240px";
+        card.shadowRoot!.querySelector<HTMLElement>(".map-wrapper")!.style.height = "205px";
+      });
+      await page.waitForFunction(() => document.querySelector("abc-emergency-map-card")!
+        .shadowRoot!.querySelector(".map-external-toolbar:not([hidden])"), { timeout: 3500 });
+      const seen = await measure(page);
+      expect(seen.pins).toHaveLength(4);
+      expect(seen.controls.every((box) => box.bottom <= seen.map.top || box.top >= seen.map.bottom)).toBe(true);
+      expect(seen.pins.every((pin) => pin.left >= seen.map.left && pin.right <= seen.map.right &&
+        pin.top >= seen.map.top && pin.bottom <= seen.map.bottom)).toBe(true);
+      const heights = await page.evaluate(() => [...document.querySelector("abc-emergency-map-card")!.shadowRoot!
+        .querySelectorAll(".map-external-controls button, .map-external-controls a")]
+        .map((button) => button.getBoundingClientRect().height));
+      expect(heights).toHaveLength(4);
+      expect(Math.min(...heights)).toBeGreaterThanOrEqual(44);
+    } finally { await page.close(); }
+  });
+
+  it("refits visible polygons below the pin threshold and preserves manual pan (#378)", async () => {
+    const polygon = (id: string, x: number) => entityState(id, id, -33, x, {
+      geojson: { type: "Polygon", coordinates: [[[x - .1, -33.1], [x + .1, -33.1],
+        [x + .1, -32.9], [x - .1, -32.9], [x - .1, -33.1]]] },
+    });
+    const states = { "geo_location.west": polygon("geo_location.west", 149), "geo_location.east": polygon("geo_location.east", 151) };
+    const { page } = await openCard({ type: "custom:abc-emergency-map-card", entities: Object.keys(states),
+      tile_provider: "none", marker_min_zoom: 12, fit_max_zoom: 9 }, -1, { width: 1050, height: 800 }, states);
+    const read = () => page.evaluate(() => {
+      const card = document.querySelector<HTMLElement>("abc-emergency-map-card")!;
+      const map = (card as unknown as { _map: import("leaflet").Map })._map;
+      const { lat, lng } = map.getCenter();
+      const box = map.getContainer().getBoundingClientRect();
+      const paths = [...card.shadowRoot!.querySelectorAll(".leaflet-overlay-pane path.leaflet-interactive")];
+      return { zoom: map.getZoom(), lat, lng, count: paths.length, contained: paths.every((path) => {
+        const r = path.getBoundingClientRect();
+        return r.width >= 12 && r.left >= box.left && r.right <= box.right && r.top >= box.top && r.bottom <= box.bottom;
+      }) };
+    });
+    const width = (width: number) => page.evaluate((width) => {
+      document.querySelector<HTMLElement>("abc-emergency-map-card")!.style.width = width + "px";
+    }, width);
+    try {
+      await width(1000);
+      await expect.poll(read).toMatchObject({ zoom: 9, count: 2, contained: true });
+      await width(320);
+      await expect.poll(read).toMatchObject({ zoom: 7, count: 2, contained: true });
+      await page.evaluate(() => document.querySelector("abc-emergency-map-card")!.shadowRoot!.getElementById("map")!.focus());
+      await page.keyboard.press("ArrowRight");
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      const manual = await read();
+      await width(290);
+      await new Promise((resolve) => setTimeout(resolve, 350));
+      const resized = await read();
+      expect(resized.zoom).toBe(manual.zoom);
+      expect(resized.lat).toBeCloseTo(manual.lat, 2);
+      expect(resized.lng).toBeCloseTo(manual.lng, 2);
+    } finally { await page.close(); }
   });
 });
 
@@ -1546,7 +1750,8 @@ describe("browser contract: a fit never hides an incident (#336)", () => {
         });
         return {
           hits,
-          contained: Array.from(fit.querySelectorAll("button"), control => control.scrollWidth <= control.clientWidth && control.scrollHeight <= control.clientHeight),
+           contained: Array.from(fit.querySelectorAll("button"), control => control.scrollWidth <= control.clientWidth && control.scrollHeight <= control.clientHeight),
+           widths: Array.from(fit.querySelectorAll("button"), control => control.getBoundingClientRect().width),
           map: { left: map.left, right: map.right },
           fit: { left: fitRect.left, right: fitRect.right, width: fitRect.width },
           button: { width: buttonRect.width, height: buttonRect.height, text: button.innerText, title: button.title, aria: button.getAttribute("aria-label") },
@@ -1572,7 +1777,8 @@ describe("browser contract: a fit never hides an incident (#336)", () => {
       const french = await inspect();
       expect(french.fit.left).toBeGreaterThanOrEqual(french.map.left);
       expect(french.fit.right).toBeLessThanOrEqual(french.map.right);
-      expect(french.contained.every(Boolean)).toBe(true);
+       expect(french.contained.every(Boolean)).toBe(true);
+       expect(french.widths[0]).toBe(french.widths[1]);
       expect(french.hits).toEqual([true, true]);
       expect(french.button.width).toBeLessThanOrEqual(176);
       expect(french.button.height).toBeGreaterThanOrEqual(44);
