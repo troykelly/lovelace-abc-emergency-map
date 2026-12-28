@@ -1220,9 +1220,26 @@ describe("browser contract: incidents hidden by zoom (#357)", () => {
       [point]: entityState(point, "Synthetic point", -33.6, 150.6, { alert_level: "minor" }),
     });
     try {
-      await page.evaluate(() => (document.querySelector("abc-emergency-map-card") as unknown as { _map: { setView(c: number[], z: number): void } })._map.setView([-33,150],8));
+      await page.evaluate(() => {
+        const card = document.querySelector("abc-emergency-map-card")!;
+        const live = card.shadowRoot!.querySelector("#accessibility-live-region")!;
+        const speech: string[] = [];
+        const record = () => {
+          if (live.textContent) speech.push(live.textContent.replaceAll("\u00a0", " "));
+        };
+        record();
+        new MutationObserver(record).observe(live, { childList: true, characterData: true, subtree: true });
+        Object.assign(window, { speech });
+        (card as unknown as { _map: { setView(c: number[], z: number): void } })._map.setView([-33,150],8);
+      });
       await page.waitForSelector('abc-emergency-map-card >>> .area-level-badge[data-area-level="geo_location.small"]');
       await page.waitForSelector("abc-emergency-map-card >>> .hidden-incidents");
+      // Lit renders the strip before the live region receives its text on the
+      // next animation frame. Wait for delivery, not a particular translation.
+      await page.waitForFunction(() => document.querySelector("abc-emergency-map-card")!.shadowRoot!
+        .querySelector("#accessibility-live-region")?.textContent, { timeout: 5000 });
+      expect(await page.evaluate(() => (window as unknown as { speech: string[] }).speech))
+        .toEqual(["1 incident hidden at this zoom"]);
       const result = await page.evaluate(() => {
         const r = document.querySelector("abc-emergency-map-card")!.shadowRoot!;
         return ["#hidden-incidents-text", "#accessibility-live-region", ".hidden-incidents-line"].map(s =>
