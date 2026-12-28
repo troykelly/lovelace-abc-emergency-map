@@ -788,6 +788,58 @@ async function focusState(page: Page) {
 }
 
 describe("browser contract: visible keyboard selection (#129)", () => {
+  it("keeps the Tab focus ring clear of a different incident's popup without moving the camera (#353)", async () => {
+    const states = {
+      "geo_location.west": entityState("geo_location.west", "West", -33, 149.5),
+      "geo_location.mid": entityState("geo_location.mid", "Middle", -33, 149.75),
+      "geo_location.east": entityState("geo_location.east", "East", -32.05, 150.5),
+    };
+    const { page } = await openCard({ type: "custom:abc-emergency-map-card", entities: Object.keys(states),
+      tile_provider: "none", show_zones: false, fit_excluded_event_types: ["rain"] }, 3, { width: 480, height: 880 }, states);
+    try {
+      await page.evaluate(() => {
+        const card = document.querySelector<HTMLElement>("abc-emergency-map-card")!;
+        card.style.width = "320px";
+        const css = document.createElement("style");
+        css.textContent = ".map-wrapper { height: 300px !important }";
+        card.shadowRoot!.append(css);
+      });
+      await new Promise((resolve) => setTimeout(resolve, 700));
+      await page.evaluate(() => document.querySelector("abc-emergency-map-card")!.shadowRoot!.getElementById("map")!.focus());
+      for (let i = 0; i < 15; i++) {
+        await page.keyboard.press("Tab");
+        if (await page.evaluate(() => document.querySelector("abc-emergency-map-card")!.shadowRoot!.activeElement?.getAttribute("aria-label")?.includes("West"))) break;
+      }
+      await page.keyboard.press("Enter");
+      const opened = await focusState(page);
+      expect(opened.popup).not.toBeNull();
+      for (let i = 0; i < 15; i++) {
+        await page.keyboard.press("Tab");
+        if (await page.evaluate(() => document.querySelector("abc-emergency-map-card")!.shadowRoot!.activeElement?.getAttribute("aria-label")?.includes("East"))) break;
+      }
+      const east = await focusState(page);
+      expect(east).toMatchObject({ marker: true, name: expect.stringContaining("East"), camera: opened.camera,
+        hit: true, closeHit: true, headerHit: true, drift: 0, selected: "" });
+      const geometry = await page.evaluate(() => {
+        const root = document.querySelector("abc-emergency-map-card")!.shadowRoot!;
+        const rect = (s: string) => root.querySelector(s)!.getBoundingClientRect();
+        const ring = root.activeElement!.getBoundingClientRect();
+        const bounds = rect("#map");
+        const tooltip = rect(".keyboard-marker-tooltip");
+        const panel = rect(".leaflet-popup-content-wrapper");
+        const close = rect(".leaflet-popup-close-button");
+        const hit = (a: DOMRect, b: DOMRect, gap: number) => a.right + gap > b.left && a.left - gap < b.right &&
+          a.bottom + gap > b.top && a.top - gap < b.bottom;
+        return { ringInside: ring.left - 8 >= bounds.left && ring.right + 8 <= bounds.right &&
+          ring.top - 8 >= bounds.top && ring.bottom + 8 <= bounds.bottom,
+          occluded: [panel, close, tooltip].some((box) => hit(ring, box, 8)), toolbarHit: hit(panel, tooltip, 0) || hit(close, tooltip, 0) };
+      });
+      expect(geometry).toEqual({ ringInside: true, occluded: false, toolbarHit: false });
+      await page.keyboard.press("Escape");
+      expect((await focusState(page)).name).toContain("West");
+    } finally { await page.close(); }
+  });
+
   it.each([320, 390])("names every focused marker at %spx, with the popup open and closed", async (width) => {
     const { page, external } = await openCard(
       { type: "custom:abc-emergency-map-card", entities: ["geo_location.polygon", "geo_location.point", "geo_location.far"], auto_fit: false, default_zoom: 12 },

@@ -34,6 +34,32 @@ type Box = { left: number; top: number; right: number; bottom: number };
 
 const controls = new WeakMap<HTMLElement, HTMLElement>();
 
+/** Shift only the popup surface. Leaflet still owns the anchor and camera. */
+function clearMarkerRing(container: HTMLElement, map: Box, ring: Box, surface: HTMLElement): void {
+  const popup = surface.closest<HTMLElement>(".leaflet-popup");
+  if (!popup || !overlaps(surface.getBoundingClientRect(), ring)) return;
+  const rect = surface.getBoundingClientRect();
+  const blockers = boxes(container, CHROME);
+  const xs = [0, ring.left - rect.right - 2, ring.right - rect.left + 2];
+  const ys = [0, ring.top - rect.bottom - 2, ring.bottom - rect.top + 2];
+  const moves = xs.flatMap((x) => ys.map((y) => ({ x, y }))).sort((a, b) =>
+    Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y));
+  for (const { x, y } of moves) {
+    const moved = { left: rect.left + x, top: rect.top + y, right: rect.right + x, bottom: rect.bottom + y };
+    if (moved.left < map.left + 4 || moved.top < map.top + 4 || moved.right > map.right - 4 ||
+      moved.bottom > map.bottom - 4 || overlaps(moved, ring) || blockers.some((b) => overlaps(moved, b))) continue;
+    popup.style.translate = `${x}px ${y}px`;
+    popup.classList.add("keyboard-popup-offset");
+    return;
+  }
+}
+
+function restorePopup(container: Element | null): void {
+  const popup = container?.querySelector<HTMLElement>(".keyboard-popup-offset");
+  popup?.style.removeProperty("translate");
+  popup?.classList.remove("keyboard-popup-offset");
+}
+
 const overlaps = (a: Box, b: Box): boolean =>
   a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
 
@@ -56,6 +82,7 @@ function boxes(container: HTMLElement, selector: string): Box[] {
 
 /** Removes the selection control that stands in for a marker. */
 export function removeSelectionControl(marker: HTMLElement): void {
+  restorePopup(marker.closest(".leaflet-container"));
   controls.get(marker)?.remove();
   controls.delete(marker);
   marker.removeAttribute(FOCUS_SELECTED_ATTR);
@@ -159,6 +186,7 @@ function dock(button: HTMLElement, container: HTMLElement, map: Box, area: Box, 
  */
 export function revealFocusedMarker(container: HTMLElement | undefined, { scroll = false } = {}): void {
   if (!container?.querySelectorAll) return;
+  restorePopup(container);
   container.classList.remove("has-keyboard-tooltip");
   container.querySelector(".keyboard-marker-tooltip")?.remove();
   container.parentElement?.nextElementSibling?.querySelector(".keyboard-marker-tooltip")?.remove();
@@ -180,9 +208,11 @@ export function revealFocusedMarker(container: HTMLElement | undefined, { scroll
   if (own.right <= own.left || own.bottom <= own.top) return;
 
   const map = container.getBoundingClientRect();
-  const obstacles = boxes(container, `${CHROME}, ${POPUP_SURFACE}`);
   const place = drawnBox(el);
   const room = popup ? onScreen(el, map) : map;
+  if (popup && el.classList.contains("entity-marker") && place.top >= room.top && place.bottom <= room.bottom &&
+    place.left >= room.left && place.right <= room.right) clearMarkerRing(container, room, place, popup);
+  const obstacles = boxes(container, `${CHROME}, ${POPUP_SURFACE}`);
   const fallback = container.parentElement?.nextElementSibling;
   const tooltipText = el.getAttribute(FOCUS_TOOLTIP_ATTR);
   if (place.left >= room.left && place.top >= room.top && place.right <= room.right && place.bottom <= room.bottom

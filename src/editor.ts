@@ -571,7 +571,12 @@ export class ABCEmergencyMapCardEditor extends LitElement {
       } else if (control.localName === "ha-slider") {
         const slider = root?.querySelector<HTMLElement>('[role="slider"]');
         const help = this.shadowRoot?.getElementById(control.getAttribute("aria-describedby") ?? "");
-        if (slider && help && "ariaDescribedByElements" in slider) slider.ariaDescribedByElements = [help];
+        if (slider && help && "ariaDescribedByElements" in slider) {
+          // Chromium may omit the formatted value of a custom range in AX.
+          // Include the visible zero label there too, but do not repeat numbers.
+          const value = control.closest(".slider-row")?.querySelector(".slider-value");
+          slider.ariaDescribedByElements = value && slider.getAttribute("aria-valuenow") === "0" ? [value, help] : [help];
+        }
       } else {
         for (const icon of root?.querySelectorAll(".mdc-select__dropdown-icon-graphic") ?? []) {
           icon.setAttribute("aria-hidden", "true");
@@ -763,7 +768,7 @@ export class ABCEmergencyMapCardEditor extends LitElement {
 
           ${this._renderOptionalSlider(
             this._t("Marker Minimum Zoom", "Zoom minimal des repères"),
-            this._t("Only show markers when zoomed in (0 = always visible)", "Masquer les repères en dessous de ce niveau de zoom (0\u00a0=\u00a0toujours visibles)"),
+            this._t("Only show markers when zoomed in", "Masquer les repères en dessous de ce niveau de zoom"),
             "marker_min_zoom",
             this._config.marker_min_zoom,
             0,

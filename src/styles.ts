@@ -968,6 +968,11 @@ export const styles = css`
     visibility: hidden;
   }
 
+  /* A displaced popup tip would point to a different incident. */
+  .keyboard-popup-offset .leaflet-popup-tip-container {
+    visibility: hidden;
+  }
+
   .keyboard-marker-tooltip {
     display: block;
     box-sizing: border-box;
