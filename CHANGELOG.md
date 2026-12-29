@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.6.3] - 2026-12-29
+
+### Changed
+
+- Update the GitHub release action to 3.1.1 (#380), ESLint to 10.17.0 (#382) and @eslint/js to 9.39.5 (#383).
+- Update Rollup to 5.2.1 and typescript-eslint to 8.77.0 (#381). Refresh the tracked source map to match reproducible builds with Rollup 5.2.1 (#384). Card behaviour is unchanged.
+
 ## [1.6.2] - 2026-12-28
 
 ### Fixed
